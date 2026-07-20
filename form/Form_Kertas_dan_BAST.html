@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Form Kertas Lapangan & Kerangka BAST — Persemaian Kakao</title>
+<style>
+  @page { size: A4; margin: 12mm 12mm 10mm 12mm; }
+
+  * { box-sizing: border-box; }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.35;
+    color: #000;
+    background: #f3f4f6;
+    margin: 0;
+    padding: 20px;
+  }
+
+  .sheet {
+    background: #fff;
+    width: 210mm;
+    min-height: 297mm;
+    padding: 12mm;
+    margin: 0 auto 24px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.18);
+  }
+
+  /* ---------- generic ---------- */
+  h1 { font-size: 13pt; text-align: center; margin: 0 0 1mm; letter-spacing: .3px; }
+  h2 { font-size: 10pt; text-align: center; margin: 0 0 3mm; font-weight: normal; }
+  .doc-code { font-size: 8pt; text-align: right; margin-bottom: 2mm; letter-spacing: .5px; }
+
+  table { width: 100%; border-collapse: collapse; }
+  td, th { vertical-align: top; }
+
+  .box { border: 1px solid #000; }
+  .box + .box { border-top: none; }
+
+  .sec-hd {
+    background: #e5e5e5;
+    font-weight: bold;
+    font-size: 9pt;
+    padding: 1.5mm 2mm;
+    border-bottom: 1px solid #000;
+    letter-spacing: .4px;
+  }
+  .sec-body { padding: 2.5mm 2mm 3mm; }
+
+  /* field with writing line */
+  .f { display: inline-block; border-bottom: 1px solid #000; min-width: 18mm; }
+  .f.w1 { min-width: 12mm; }
+  .f.w3 { min-width: 30mm; }
+  .f.w4 { min-width: 42mm; }
+  .f.w5 { min-width: 60mm; }
+  .f.grow { min-width: 0; width: 100%; }
+
+  .row { margin-bottom: 3mm; }
+  .row:last-child { margin-bottom: 0; }
+  .lbl { display: inline-block; }
+
+  .cols { display: table; width: 100%; }
+  .col { display: table-cell; padding-right: 5mm; }
+  .col:last-child { padding-right: 0; }
+
+  /* grid tables inside sections */
+  table.grid { border: 1px solid #000; }
+  table.grid th, table.grid td { border: 1px solid #000; padding: 1.2mm 1.5mm; font-size: 8.5pt; }
+  table.grid th { background: #efefef; font-weight: bold; text-align: center; }
+  table.grid td.h { height: 7mm; }
+  table.grid td.h2 { height: 9mm; }
+
+  .chk { display: inline-block; width: 3.2mm; height: 3.2mm; border: 1px solid #000; vertical-align: -0.4mm; margin-right: 1mm; }
+
+  .ttd-bar {
+    border-top: 1px dashed #999;
+    margin-top: 3mm;
+    padding-top: 1.5mm;
+    font-size: 8pt;
+    display: table;
+    width: 100%;
+  }
+  .ttd-bar .l { display: table-cell; }
+  .ttd-bar .r { display: table-cell; text-align: right; }
+
+  .note { font-size: 7.5pt; font-style: italic; color: #333; }
+  .hdr-strip {
+    border: 1px solid #000;
+    padding: 2mm;
+    margin-bottom: 0;
+    background: #fafafa;
+  }
+  .hdr-strip .cols .col { padding-right: 3mm; }
+
+  .kop {
+    border: 1px dashed #999;
+    text-align: center;
+    padding: 9mm 2mm;
+    font-size: 8pt;
+    color: #666;
+    margin-bottom: 5mm;
+    letter-spacing: 1px;
+  }
+
+  .sign-grid { width: 100%; margin-top: 8mm; }
+  .sign-grid td { text-align: center; font-size: 9pt; padding: 0 4mm; vertical-align: top; }
+  .sign-space { height: 22mm; }
+  .sign-name { border-bottom: 1px solid #000; display: block; margin: 0 auto 1mm; }
+
+  .footer-code { margin-top: 4mm; font-size: 7.5pt; color: #444; text-align: center; }
+
+  @media print {
+    body { background: #fff; padding: 0; }
+    .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; page-break-after: always; }
+    .sheet:last-child { page-break-after: auto; }
+    .screen-only { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- =========================================================
+     PANDUAN (layar saja)
+     ========================================================= -->
+<div class="sheet screen-only" style="min-height:0">
+  <h1>Form Kertas Lapangan &amp; Kerangka BAST</h1>
+  <h2>Persemaian Benih Kakao Sambung Pucuk — CV Bangun Nusa Sejahtera</h2>
+  <div style="margin-top:6mm; font-size:10pt">
+    <p><strong>Cara mencetak:</strong> buka berkas ini di browser lalu <em>Print</em> → ukuran <strong>A4</strong>, margin <em>Default</em>, dan aktifkan <strong>Background graphics</strong> agar arsiran judul bagian ikut tercetak.</p>
+    <table class="grid" style="margin-top:4mm">
+      <tr><th style="width:22mm">Kode</th><th>Formulir</th><th style="width:38mm">Satuan</th><th style="width:34mm">Bahan</th></tr>
+      <tr><td style="text-align:center">F-A</td><td>Kartu Riwayat Bedeng (2 halaman, bolak-balik)</td><td>per bedeng, seumur siklus</td><td>karton tebal 160–220 gsm</td></tr>
+      <tr><td style="text-align:center">F-B</td><td>Log Pemeliharaan</td><td>per blok, per minggu</td><td>HVS 70–80 gsm</td></tr>
+      <tr><td style="text-align:center">F-C</td><td>Muat &amp; Serah Terima</td><td>per trip</td><td>HVS, rangkap 3</td></tr>
+      <tr><td style="text-align:center">—</td><td>Kerangka BAST</td><td>per kelompok tani</td><td>HVS, rangkap 4</td></tr>
+    </table>
+    <p style="margin-top:4mm"><strong>Penomoran.</strong> F-A bernomor mengikuti bedeng (<code>KB-A-07</code>), ditulis tangan saat kartu dibuka. F-B dan F-C bernomor urut <em>pre-printed</em> per buku. Setiap record digital merujuk nomor form — untuk F-A ditambah nama bagian, misalnya <code>KB-A-07 / Sambung</code>.</p>
+    <p class="note">Halaman panduan ini tidak ikut tercetak.</p>
+  </div>
+</div>
+
+<!-- =========================================================
+     F-A HALAMAN 1
+     ========================================================= -->
+<div class="sheet">
+  <div class="doc-code">F-A · hal. 1 dari 2</div>
+  <h1>KARTU RIWAYAT BEDENG</h1>
+  <h2>Persemaian Benih Kakao Sambung Pucuk — CV Bangun Nusa Sejahtera</h2>
+
+  <!-- header = replika papan bedeng -->
+  <div class="hdr-strip">
+    <div class="cols" style="margin-bottom:2mm">
+      <div class="col" style="width:28%"><span class="lbl">No. Kartu</span> <span class="f w3">KB-</span></div>
+      <div class="col" style="width:18%"><span class="lbl">Blok</span> <span class="f w1"></span></div>
+      <div class="col" style="width:24%"><span class="lbl">No. Bedeng</span> <span class="f w1"></span></div>
+      <div class="col" style="width:30%"><span class="lbl">Kartu lanjutan ke-</span> <span class="f w1"></span></div>
+    </div>
+    <div class="cols">
+      <div class="col" style="width:46%"><span class="lbl">Batang bawah</span> <span class="f w3">F1 Hybrida</span></div>
+      <div class="col" style="width:54%"><span class="lbl">Klon entres</span> <span class="f w4"></span>
+        <span class="note">(MCC 02 / Sulawesi 2 — satu bedeng satu klon)</span></div>
+    </div>
+  </div>
+
+  <!-- 1. SEMAI -->
+  <div class="box">
+    <div class="sec-hd">1 · PENYEMAIAN BENIH</div>
+    <div class="sec-body">
+      <div class="row cols">
+        <div class="col" style="width:34%"><span class="lbl">Tanggal semai</span> <span class="f w3"></span></div>
+        <div class="col" style="width:33%"><span class="lbl">No. DO</span> <span class="f w3"></span></div>
+        <div class="col" style="width:33%"><span class="lbl">Jumlah disemai</span> <span class="f w3"></span> butir</div>
+      </div>
+      <div class="row"><span class="lbl">Media tanam</span> <span class="f grow"></span></div>
+      <div class="ttd-bar">
+        <div class="l">Supervisor: <span class="f w4"></span> &nbsp; Tanda tangan: <span class="f w3"></span></div>
+        <div class="r"><span class="chk"></span>diinput, tgl <span class="f w1"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. KESIAPAN BATANG BAWAH -->
+  <div class="box">
+    <div class="sec-hd">2 · KESIAPAN BATANG BAWAH</div>
+    <div class="sec-body">
+      <div class="row cols">
+        <div class="col" style="width:26%"><span class="lbl">Tanggal periksa</span> <span class="f w3"></span></div>
+        <div class="col" style="width:24%"><span class="lbl">Tinggi rata-rata</span> <span class="f w1"></span> cm</div>
+        <div class="col" style="width:24%"><span class="lbl">Diameter</span> <span class="f w1"></span> mm</div>
+        <div class="col" style="width:26%"></div>
+      </div>
+      <div class="row cols">
+        <div class="col" style="width:50%"><span class="lbl">Jumlah siap sambung</span> <span class="f w3"></span> batang</div>
+        <div class="col" style="width:50%"><span class="lbl">Jumlah belum siap</span> <span class="f w3"></span> batang</div>
+      </div>
+      <div class="ttd-bar">
+        <div class="l">Supervisor: <span class="f w4"></span> &nbsp; Tanda tangan: <span class="f w3"></span></div>
+        <div class="r"><span class="chk"></span>diinput, tgl <span class="f w1"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. SAMBUNG PUCUK -->
+  <div class="box">
+    <div class="sec-hd">3 · SAMBUNG PUCUK</div>
+    <div class="sec-body">
+      <div class="row cols">
+        <div class="col" style="width:34%"><span class="lbl">Tanggal mulai</span> <span class="f w3"></span></div>
+        <div class="col" style="width:40%"><span class="lbl">Tanggal <strong>selesai</strong></span> <span class="f w3"></span></div>
+        <div class="col" style="width:26%"><span class="note">tgl selesai = acuan monitoring</span></div>
+      </div>
+      <div class="row cols">
+        <div class="col" style="width:34%"><span class="lbl">Klon entres</span> <span class="f w3"></span></div>
+        <div class="col" style="width:66%"><span class="lbl">Asal entres</span> <span class="f w5"></span></div>
+      </div>
+      <div class="row"><span class="lbl">No. sertifikat entres</span> <span class="f grow"></span></div>
+      <div class="row cols">
+        <div class="col" style="width:34%"><span class="lbl">Jumlah disambung</span> <span class="f w3"></span> batang</div>
+        <div class="col" style="width:66%"><span class="lbl">Sisa <em>tidak</em> disambung</span> <span class="f w1"></span> batang &nbsp;
+          Alasan <span class="f w4"></span></div>
+      </div>
+      <div class="row cols">
+        <div class="col" style="width:34%"><span class="lbl">Metode</span> <span class="f w3"></span></div>
+        <div class="col" style="width:44%"><span class="lbl">Petugas penyambung</span> <span class="f w4"></span></div>
+        <div class="col" style="width:22%"><span class="chk"></span>ada foto</div>
+      </div>
+      <div class="ttd-bar">
+        <div class="l">Supervisor: <span class="f w4"></span> &nbsp; Tanda tangan: <span class="f w3"></span></div>
+        <div class="r"><span class="chk"></span>diinput, tgl <span class="f w1"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-code">
+    Jumlah wajib seimbang: <strong>siap sambung = disambung + sisa tidak disambung</strong>.
+    Bila entres habis di tengah bedeng, sisa batang bawah <strong>menunggu klon yang sama</strong> — jangan dicampur klon lain.
+  </div>
+</div>
+
+<!-- =========================================================
+     F-A HALAMAN 2
+     ========================================================= -->
+<div class="sheet">
+  <div class="doc-code">F-A · hal. 2 dari 2</div>
+
+  <div class="hdr-strip" style="margin-bottom:0">
+    <div class="cols">
+      <div class="col" style="width:34%"><span class="lbl">No. Kartu</span> <span class="f w3">KB-</span></div>
+      <div class="col" style="width:22%"><span class="lbl">Blok</span> <span class="f w1"></span></div>
+      <div class="col" style="width:22%"><span class="lbl">Bedeng</span> <span class="f w1"></span></div>
+      <div class="col" style="width:22%"><span class="lbl">Klon</span> <span class="f w3"></span></div>
+    </div>
+  </div>
+
+  <!-- 4. MONITORING -->
+  <div class="box">
+    <div class="sec-hd">4 · MONITORING KEBERHASILAN SAMBUNG &nbsp;<span style="font-weight:normal">(H+14 s.d. H+21 dari tanggal selesai sambung)</span></div>
+    <div class="sec-body">
+      <div class="row cols">
+        <div class="col" style="width:34%"><span class="lbl">Tanggal periksa</span> <span class="f w3"></span></div>
+        <div class="col" style="width:33%"><span class="lbl">Jumlah berhasil</span> <span class="f w3"></span> batang</div>
+        <div class="col" style="width:33%"><span class="lbl">Jumlah gagal</span> <span class="f w3"></span> batang</div>
+      </div>
+      <div class="row"><span class="lbl">Penyebab kegagalan</span> <span class="f grow"></span></div>
+      <div class="ttd-bar">
+        <div class="l">Supervisor: <span class="f w4"></span> &nbsp; Tanda tangan: <span class="f w3"></span></div>
+        <div class="r"><span class="chk"></span>diinput, tgl <span class="f w1"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. SELEKSI -->
+  <div class="box">
+    <div class="sec-hd">5 · SELEKSI BIBIT &nbsp;<span style="font-weight:normal">(boleh berulang — bibit "perlu perawatan" kembali dipelihara lalu diseleksi lagi)</span></div>
+    <div class="sec-body">
+      <table class="grid">
+        <tr>
+          <th style="width:20mm">Tanggal</th>
+          <th>Layak salur</th>
+          <th>Perlu perawatan</th>
+          <th>Reject</th>
+          <th style="width:52mm">Alasan reject</th>
+          <th style="width:16mm">Ttd</th>
+        </tr>
+        <tr><td class="h"></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h"></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h"></td><td></td><td></td><td></td><td></td><td></td></tr>
+      </table>
+
+      <div class="row" style="margin-top:3mm; border-top:1px dotted #666; padding-top:2.5mm">
+        <strong style="font-size:8.5pt">Pemeriksaan BPSB</strong>
+        <div class="cols" style="margin-top:2mm">
+          <div class="col" style="width:26%"><span class="lbl">Tanggal</span> <span class="f w3"></span></div>
+          <div class="col" style="width:34%"><span class="lbl">Petugas / instansi</span> <span class="f w4"></span></div>
+          <div class="col" style="width:24%"><span class="lbl">No. label</span> <span class="f w3"></span></div>
+          <div class="col" style="width:16%"><span class="lbl">Lolos</span> <span class="f w1"></span></div>
+        </div>
+      </div>
+      <div class="ttd-bar">
+        <div class="l">Supervisor: <span class="f w4"></span></div>
+        <div class="r"><span class="chk"></span>diinput, tgl <span class="f w1"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. MUTASI -->
+  <div class="box">
+    <div class="sec-hd">6 · MUTASI / PINDAH BIBIT</div>
+    <div class="sec-body">
+      <table class="grid">
+        <tr>
+          <th style="width:20mm">Tanggal</th>
+          <th style="width:18mm">Masuk / Keluar</th>
+          <th style="width:26mm">Bedeng lawan</th>
+          <th style="width:20mm">Jumlah</th>
+          <th>Alasan</th>
+          <th style="width:16mm">Ttd</th>
+        </tr>
+        <tr><td class="h"></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h"></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h"></td><td></td><td></td><td></td><td></td><td></td></tr>
+      </table>
+      <div class="note" style="margin-top:1.5mm">Bedeng asal dan bedeng tujuan sama-sama mencatat mutasi ini. Bedeng tujuan harus berklon entres sama.</div>
+      <div class="ttd-bar">
+        <div class="l">Supervisor: <span class="f w4"></span></div>
+        <div class="r"><span class="chk"></span>diinput, tgl <span class="f w1"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CATATAN -->
+  <div class="box">
+    <div class="sec-hd">CATATAN LAIN</div>
+    <div class="sec-body">
+      <div class="row"><span class="f grow"></span></div>
+      <div class="row"><span class="f grow"></span></div>
+      <div class="row"><span class="f grow"></span></div>
+    </div>
+  </div>
+
+  <div class="footer-code">
+    Kartu disimpan dalam map per blok. Setelah tiap bagian diisi &amp; ditandatangani, <strong>fotokan bagian tersebut dan kirim via WhatsApp ke operator</strong> pada hari yang sama.
+  </div>
+</div>
+
+<!-- =========================================================
+     F-B LOG PEMELIHARAAN
+     ========================================================= -->
+<div class="sheet">
+  <div class="doc-code">F-B · No. <span class="f w3"></span></div>
+  <h1>LOG PEMELIHARAAN</h1>
+  <h2>Persemaian Benih Kakao Sambung Pucuk — CV Bangun Nusa Sejahtera</h2>
+
+  <div class="hdr-strip">
+    <div class="cols">
+      <div class="col" style="width:20%"><span class="lbl">Blok</span> <span class="f w1"></span></div>
+      <div class="col" style="width:44%"><span class="lbl">Periode</span> <span class="f w3"></span> s.d. <span class="f w3"></span></div>
+      <div class="col" style="width:36%"><span class="lbl">Supervisor</span> <span class="f w4"></span></div>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="sec-hd">A · KEGIATAN HARIAN &nbsp;<span style="font-weight:normal">(beri tanda ✓ pada kegiatan yang dilakukan)</span></div>
+    <div class="sec-body">
+      <table class="grid">
+        <tr>
+          <th style="width:22mm">Tanggal</th>
+          <th style="width:17mm">Siram</th>
+          <th style="width:17mm">Pupuk</th>
+          <th style="width:19mm">Penyiangan</th>
+          <th style="width:17mm">Hama</th>
+          <th style="width:19mm">Pemangkasan</th>
+          <th>Catatan</th>
+        </tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="sec-hd">B · KEMATIAN BIBIT &nbsp;<span style="font-weight:normal">— ISI HANYA BILA ADA KEMATIAN. Bedeng tanpa kematian tidak perlu ditulis.</span></div>
+    <div class="sec-body">
+      <table class="grid">
+        <tr>
+          <th style="width:22mm">Tanggal</th>
+          <th style="width:24mm">No. Bedeng</th>
+          <th style="width:24mm">Jumlah mati</th>
+          <th>Penyebab</th>
+        </tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2"></td><td></td><td></td><td></td></tr>
+      </table>
+      <div class="note" style="margin-top:1.5mm">Angka kematian di sini otomatis menjelaskan penyusutan jumlah pada tahap berikutnya di Kartu Riwayat Bedeng.</div>
+    </div>
+  </div>
+
+  <table class="sign-grid">
+    <tr>
+      <td style="width:50%">
+        Dicatat oleh — Supervisor Blok
+        <div class="sign-space"></div>
+        <span class="sign-name" style="width:58mm">&nbsp;</span>
+        Nama jelas &amp; tanggal
+      </td>
+      <td style="width:50%">
+        Diterima operator
+        <div class="sign-space"></div>
+        <span class="sign-name" style="width:58mm">&nbsp;</span>
+        Nama jelas &amp; tanggal
+      </td>
+    </tr>
+  </table>
+
+  <div class="footer-code"><span class="chk"></span>Seluruh isi form ini sudah diinput ke aplikasi, tgl <span class="f w3"></span></div>
+</div>
+
+<!-- =========================================================
+     F-C MUAT & SERAH TERIMA
+     ========================================================= -->
+<div class="sheet">
+  <div class="doc-code">F-C · No. <span class="f w3"></span></div>
+  <h1>MUAT &amp; SERAH TERIMA BIBIT</h1>
+  <h2>Persemaian Benih Kakao Sambung Pucuk — CV Bangun Nusa Sejahtera</h2>
+
+  <div class="hdr-strip">
+    <div class="cols" style="margin-bottom:2mm">
+      <div class="col" style="width:30%"><span class="lbl">Tanggal muat</span> <span class="f w3"></span></div>
+      <div class="col" style="width:34%"><span class="lbl">Armada</span> <span class="f w3"></span> <span class="note">(Fuso 1–5)</span></div>
+      <div class="col" style="width:36%"><span class="lbl">Sopir</span> <span class="f w4"></span></div>
+    </div>
+    <div class="cols">
+      <div class="col" style="width:50%"><span class="lbl">Koridor</span>
+        <span class="chk"></span>Amolengu–Labuan &nbsp; <span class="chk"></span>Kabaena</div>
+      <div class="col" style="width:50%"><span class="lbl">Tanggal berangkat feri</span> <span class="f w3"></span></div>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="sec-hd">A · TUJUAN — SATU TRIP UNTUK SATU KELOMPOK TANI</div>
+    <div class="sec-body">
+      <div class="row cols">
+        <div class="col" style="width:56%"><span class="lbl">Kelompok tani</span> <span class="f w5"></span></div>
+        <div class="col" style="width:44%"><span class="lbl">Ketua</span> <span class="f w4"></span></div>
+      </div>
+      <div class="row cols">
+        <div class="col" style="width:34%"><span class="lbl">Desa</span> <span class="f w3"></span></div>
+        <div class="col" style="width:33%"><span class="lbl">Kecamatan</span> <span class="f w3"></span></div>
+        <div class="col" style="width:33%"><span class="lbl">Kabupaten</span> <span class="f w3"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="sec-hd">B · RINCIAN MUATAN</div>
+    <div class="sec-body">
+      <table class="grid">
+        <tr>
+          <th style="width:14mm">No.</th>
+          <th style="width:32mm">Bedeng asal</th>
+          <th style="width:38mm">Klon entres</th>
+          <th style="width:32mm">Jumlah (batang)</th>
+          <th>Keterangan</th>
+        </tr>
+        <tr><td class="h2" style="text-align:center">1</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2" style="text-align:center">2</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2" style="text-align:center">3</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2" style="text-align:center">4</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td class="h2" style="text-align:center">5</td><td></td><td></td><td></td><td></td></tr>
+        <tr>
+          <td colspan="3" style="text-align:right; font-weight:bold">TOTAL MUATAN</td>
+          <td class="h2" style="font-weight:bold"></td>
+          <td></td>
+        </tr>
+      </table>
+      <div class="row" style="margin-top:3mm"><span class="lbl">No. BAST terkait</span> <span class="f w4"></span></div>
+    </div>
+  </div>
+
+  <table class="sign-grid">
+    <tr>
+      <td style="width:33%">
+        Petugas muat
+        <div class="sign-space"></div>
+        <span class="sign-name" style="width:44mm">&nbsp;</span>
+        Nama jelas
+      </td>
+      <td style="width:33%">
+        Sopir
+        <div class="sign-space"></div>
+        <span class="sign-name" style="width:44mm">&nbsp;</span>
+        Nama jelas
+      </td>
+      <td style="width:34%">
+        Penerima di lokasi
+        <div class="sign-space"></div>
+        <span class="sign-name" style="width:44mm">&nbsp;</span>
+        Nama jelas
+      </td>
+    </tr>
+  </table>
+
+  <div class="footer-code">
+    Rangkap 3 — lembar 1 arsip persemaian, lembar 2 sopir, lembar 3 kelompok tani.
+    &nbsp;·&nbsp; <span class="chk"></span>diinput, tgl <span class="f w3"></span>
+  </div>
+</div>
+
+<!-- =========================================================
+     KERANGKA BAST
+     ========================================================= -->
+<div class="sheet">
+  <div class="kop">— RUANG KOP SURAT / KEPALA DOKUMEN —</div>
+
+  <h1 style="font-size:12pt; text-decoration:underline; margin-bottom:2mm">BERITA ACARA SERAH TERIMA</h1>
+  <h2 style="font-size:10pt; margin-bottom:1mm">BIBIT KAKAO SAMBUNG PUCUK</h2>
+  <div style="text-align:center; margin-bottom:7mm">Nomor: <span class="f w5"></span></div>
+
+  <p style="text-align:justify; margin:0 0 4mm">
+    Pada hari ini <span class="f w3"></span> tanggal <span class="f w3"></span>
+    bulan <span class="f w3"></span> tahun <span class="f w3"></span>,
+    kami yang bertanda tangan di bawah ini:
+  </p>
+
+  <table style="margin-bottom:4mm">
+    <tr>
+      <td style="width:8mm">1.</td>
+      <td style="width:34mm">Nama</td>
+      <td>: <span class="f w5"></span></td>
+    </tr>
+    <tr><td></td><td>Jabatan</td><td>: <span class="f w5"></span></td></tr>
+    <tr><td></td><td>Perusahaan</td><td>: <span class="f w5">CV Bangun Nusa Sejahtera</span></td></tr>
+    <tr><td></td><td>Alamat</td><td>: <span class="f grow"></span></td></tr>
+    <tr>
+      <td></td>
+      <td colspan="2" style="padding-top:1.5mm">Selanjutnya disebut sebagai <strong>PIHAK PERTAMA</strong>.</td>
+    </tr>
+  </table>
+
+  <table style="margin-bottom:4mm">
+    <tr>
+      <td style="width:8mm">2.</td>
+      <td style="width:34mm">Nama</td>
+      <td>: <span class="f w5"></span></td>
+    </tr>
+    <tr><td></td><td>Jabatan</td><td>: <span class="f w5">Ketua Kelompok Tani</span></td></tr>
+    <tr><td></td><td>Kelompok Tani</td><td>: <span class="f w5"></span></td></tr>
+    <tr><td></td><td>Desa / Kecamatan</td><td>: <span class="f w5"></span></td></tr>
+    <tr><td></td><td>Kabupaten</td><td>: <span class="f w5"></span></td></tr>
+    <tr>
+      <td></td>
+      <td colspan="2" style="padding-top:1.5mm">Selanjutnya disebut sebagai <strong>PIHAK KEDUA</strong>.</td>
+    </tr>
+  </table>
+
+  <p style="text-align:justify; margin:0 0 3mm">
+    PIHAK PERTAMA menyerahkan dan PIHAK KEDUA menerima bantuan bibit kakao sambung pucuk
+    dengan rincian sebagai berikut:
+  </p>
+
+  <table class="grid" style="margin-bottom:4mm">
+    <tr>
+      <th style="width:12mm">No.</th>
+      <th style="width:38mm">Batang bawah</th>
+      <th style="width:38mm">Klon entres</th>
+      <th style="width:30mm">Jumlah (batang)</th>
+      <th>Keterangan</th>
+    </tr>
+    <tr><td class="h2" style="text-align:center">1</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td class="h2" style="text-align:center">2</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td class="h2" style="text-align:center">3</td><td></td><td></td><td></td><td></td></tr>
+    <tr>
+      <td colspan="3" style="text-align:right; font-weight:bold">JUMLAH</td>
+      <td class="h2" style="font-weight:bold"></td>
+      <td></td>
+    </tr>
+  </table>
+
+  <p style="text-align:justify; margin:0 0 3mm">
+    Terbilang: <span class="f grow"></span>
+  </p>
+
+  <p style="text-align:justify; margin:0 0 3mm">
+    PIHAK KEDUA menyatakan telah menerima bibit tersebut di atas dalam keadaan baik dan sesuai jumlah,
+    serta bersedia memelihara dan memanfaatkannya sebagaimana peruntukannya.
+  </p>
+
+  <p style="text-align:justify; margin:0 0 4mm">
+    Demikian Berita Acara Serah Terima ini dibuat dengan sebenarnya, dalam rangkap
+    <span class="f w1"></span> (<span class="f w3"></span>), untuk dipergunakan sebagaimana mestinya.
+  </p>
+
+  <table class="sign-grid">
+    <tr>
+      <td style="width:50%">
+        <strong>PIHAK PERTAMA</strong><br>Yang Menyerahkan
+        <div class="sign-space"></div>
+        <span class="sign-name" style="width:60mm">&nbsp;</span>
+        Nama jelas &amp; jabatan
+      </td>
+      <td style="width:50%">
+        <strong>PIHAK KEDUA</strong><br>Yang Menerima
+        <div class="sign-space"></div>
+        <span class="sign-name" style="width:60mm">&nbsp;</span>
+        Ketua Kelompok Tani
+      </td>
+    </tr>
+  </table>
+
+  <table class="sign-grid" style="margin-top:6mm">
+    <tr>
+      <td style="width:100%">
+        <strong>SAKSI</strong><br>Perangkat Desa
+        <div class="sign-space" style="height:20mm"></div>
+        <span class="sign-name" style="width:60mm">&nbsp;</span>
+        Nama jelas &amp; jabatan
+      </td>
+    </tr>
+  </table>
+
+  <div class="footer-code" style="margin-top:6mm">
+    Nomor BAST tidak didaur ulang. BAST yang dibatalkan tetap diarsipkan dengan keterangan pembatalan.
+  </div>
+</div>
+
+</body>
+</html>

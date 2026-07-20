@@ -243,20 +243,31 @@ Laporan mingguan memakai **cutoff tanggal aktivitas** (bukan tanggal input). Ang
 
 ## 10. Komponen Aplikasi
 
-### 10.1 Form Kertas Lapangan (8 form bernomor)
+### 10.1 Form Kertas Lapangan (3 formulir)
 
-Kolom form persis sama dengan field aplikasi. Header setiap form = **replika papan bedeng**. Penomoran urut **pre-printed per buku** (mis. `F-04-0137`); operator menyalin nomor form ke aplikasi sebagai tautan audit kertas↔digital.
+Kolom form persis sama dengan field aplikasi. Header form = **replika papan bedeng** agar penyalinan tanpa berpikir.
 
-| Kode | Form | Kapan dipakai |
-|---|---|---|
-| F-01 | Penerimaan & Semai Benih | per DO / per bedeng semai |
-| F-02 | Log Pemeliharaan | per blok, harian/mingguan |
-| F-03 | Kesiapan Batang Bawah | per bedeng, menjelang sambung |
-| F-04 | Sambung Pucuk | per bedeng |
-| F-05 | Monitoring Keberhasilan | per bedeng, H+14 / H+21 |
-| F-06 | Seleksi Bibit | per bedeng + catatan BPSB |
-| F-07 | Pindah Bibit | per kejadian pindah |
-| F-08 | Muat & Serah Terima | per trip; lampiran BAST |
+| Kode | Form | Satuan | Penomoran |
+|---|---|---|---|
+| **F-A** | **Kartu Riwayat Bedeng** | per bedeng, seumur siklus | mengikuti bedeng: `KB-A-07` |
+| **F-B** | **Log Pemeliharaan** | per blok, per minggu | urut pre-printed: `F-B-0137` |
+| **F-C** | **Muat & Serah Terima** | per trip | urut pre-printed: `F-C-0042` |
+
+**F-A menggabungkan enam pencatatan per-bedeng** yang sebelumnya terpisah — semai, kesiapan batang bawah, sambung, monitoring, seleksi, dan mutasi — karena semuanya membicarakan bedeng yang sama secara berurutan. Satu kartu berisi riwayat lengkap satu bedeng.
+
+Keuntungannya bukan sekadar hemat kertas:
+
+- **Riwayat satu bedeng terbaca dalam satu lembar.** Saat pemeriksa BPSB meminta riwayat bedeng tertentu, cukup diserahkan satu kartu — tidak perlu memburu lembar dari beberapa buku.
+- **Header ditulis sekali**, bukan disalin ulang tiap tahap — menghapus sumber kesalahan ketik yang paling sering.
+- Supervisor mengetahui posisi tahap sebuah bedeng hanya dengan melihat kartunya.
+
+Setiap bagian kartu memiliki **kotak "□ diinput, tgl ___"** sehingga operator tahu bagian mana yang sudah masuk aplikasi.
+
+F-B tidak digabung ke kartu karena 302 kartu tidak mungkin diisi harian — bentuknya lembar tally per blok. F-C berada di konteks berbeda (dermaga, kelompok tani, BAST) sehingga berdiri sendiri.
+
+**Tautan audit kertas↔digital:** setiap record digital merujuk **nomor kartu + nama bagian** (mis. `KB-A-07 / Sambung`) untuk F-A, atau nomor form urut untuk F-B dan F-C.
+
+**Bahan & penyimpanan:** F-A dicetak pada **kertas karton tebal** dan disimpan dalam map per blok di saung — bukan digantung di bedeng terkena hujan. Kartu lanjutan disediakan bila bagian Seleksi/Mutasi penuh (`KB-A-07 hal. 2`).
 
 ### 10.2 Input Cepat & Entry Massal (Operator)
 
@@ -285,9 +296,20 @@ Rekap produksi, success rate (agregat & per klon), survival rate, realisasi peny
 
 > **Notifikasi sistem (email/WA/push) tidak termasuk MVP.** Dengan satu operator yang login setiap hari, daftar tunggakan sudah menjalankan fungsi yang sama tanpa biaya infrastruktur pengiriman.
 
-### 10.5 Dokumentasi Foto
+### 10.5 Alur Form & Dokumentasi Foto
 
-- Foto bersifat **opsional dan berbasis sampel** — bukan wajib per bedeng. Panduan: minimal beberapa bedeng representatif per blok per tahap, atau saat ada kejadian khusus (serangan hama, kegagalan massal).
+**Pengiriman data dari lapangan ke operator.** Karena Kartu Riwayat Bedeng (F-A) tetap tinggal di lapangan sepanjang siklus, kartu fisik tidak bisa diantar ke operator setiap hari. Alurnya:
+
+1. Supervisor mengisi bagian yang relevan pada kartu dan **menandatanganinya**.
+2. Supervisor **memotret bagian yang baru diisi** dan mengirimnya via **WhatsApp** ke operator — kanal yang memang sudah dipakai untuk foto dokumentasi.
+3. Operator menginput hari itu juga, lalu mencentang **□ diinput** saat kartu fisik dikumpulkan.
+4. Kartu fisik dikumpulkan berkala untuk diarsipkan per blok.
+
+Foto WhatsApp yang bertanggal berfungsi sebagai **cadangan bukti** bila kartu fisik rusak atau hilang. F-B dan F-C tetap diserahkan fisik karena selesai sekali pakai.
+
+**Dokumentasi foto kegiatan:**
+
+- Foto bersifat **opsional dan berbasis sampel** — bukan wajib per bedeng. Panduan: beberapa bedeng representatif per blok per tahap, atau saat ada kejadian khusus (serangan hama, kegagalan massal).
 - **Unggah massal** dengan konvensi nama file (mis. `A-07_sebelum.jpg`) untuk penautan otomatis ke bedeng.
 - Kompresi sisi klien sebelum unggah.
 
@@ -334,7 +356,7 @@ Kerangka layout mengikuti pola BAST referensi: nomor BA, tanggal, para pihak, pa
 |---|---|
 | Master Blok–Bedeng–Batch + MasterVarietas | **Notifikasi otomatis** (email/WA) |
 | PenerimaanBenih per Delivery Order | Inventory material (pupuk, polybag, dll.) |
-| Form kertas (F-01–F-08) | QR Code per bedeng |
+| Form kertas (F-A, F-B, F-C) | QR Code per bedeng |
 | **Import Excel + layar grid + form per-record** | Tracking histori per-bibit |
 | Milestone + rekonsiliasi lunak + log pemeliharaan | Dashboard GIS peta blok |
 | Perpindahan bibit + koreksi resmi | Mobile app native |
@@ -400,7 +422,7 @@ Aplikasi dibangun sebagai **satu deployment** (monolit Next.js), bukan backend d
 
 | Fase | Waktu | Isi |
 |---|---|---|
-| **0. Pemantapan** | Juli | PRD v1.2, desain 8 form kertas + kerangka BAST, lalu skema database |
+| **0. Pemantapan** | Juli | PRD v1.2, desain 3 form kertas + kerangka BAST, lalu skema database |
 | **1. Fondasi input** | Agustus | Master data, penerimaan benih per DO, input milestone + log, **import baseline**. Bersamaan: penyaluran perdana 100 rb bibit |
 | **2. Output** | September | Rekonsiliasi + koreksi, dashboard KPI + corong, laporan mingguan PDF/Excel |
 | **3. Penyaluran** | Sep–Okt | Modul kelompok tani, trip, surat jalan, cetak BAST |
@@ -551,6 +573,7 @@ Contoh alokasi 4 truk koridor Amolengu + 1 truk Kabaena: ±16,5 trip/minggu × 1
 | S3 | 20 Jul | **Susut bibit selama perjalanan tidak dicatat.** |
 | S4 | 20 Jul | BAST ditandatangani **ketua kelompok tani** dengan saksi **perangkat desa**. |
 | S5 | 20 Jul | Buton & Buton Utara sama-sama lewat **Amolengu–Labuan**; feri muat **6 truk**; Kabaena **3×/minggu**. |
+| S7 | 20 Jul | **Form kertas dipadatkan dari 8 menjadi 3.** F-01/03/04/05/06/07 digabung jadi **F-A Kartu Riwayat Bedeng** (satu kartu per bedeng, seumur siklus); F-02 → **F-B Log Pemeliharaan**; F-08 → **F-C Muat & Serah Terima**. Penomoran F-A mengikuti bedeng, bukan urut buku. Pengiriman ke operator lewat foto WhatsApp per bagian; kartu fisik diarsipkan berkala. |
 | S6 | 20 Jul | **Arsitektur pindah ke Next.js satu deployment.** Elysia, Eden Treaty, dan lapisan REST terpisah dihapus; Drizzle & PostgreSQL dipertahankan. Alasan: menghapus batas jaringan yang tidak perlu, memangkas beban operasional pasca serah terima, dan mempercepat pembangunan dalam tenggat sempit. Cetak PDF lewat Puppeteer, export Excel lewat ExcelJS. |
 
 ---
