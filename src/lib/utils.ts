@@ -1,0 +1,84 @@
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+/** Format angka gaya Indonesia: 1.234.567 */
+export function angka(n: number | null | undefined): string {
+  if (n === null || n === undefined) return "—";
+  return new Intl.NumberFormat("id-ID").format(n);
+}
+
+/** Persentase satu desimal; mengembalikan "—" bila penyebut nol/tidak ada. */
+export function persen(
+  pembilang: number | null | undefined,
+  penyebut: number | null | undefined,
+): string {
+  if (!penyebut || pembilang === null || pembilang === undefined) return "—";
+  return `${((pembilang / penyebut) * 100).toFixed(1)}%`;
+}
+
+const BULAN = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+
+/** "2026-07-20" -> "20 Juli 2026" */
+export function tanggalPanjang(iso: string | Date | null | undefined): string {
+  if (!iso) return "—";
+  const d = typeof iso === "string" ? new Date(iso + "T00:00:00") : iso;
+  if (Number.isNaN(d.getTime())) return "—";
+  return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** Tanggal hari ini dalam format YYYY-MM-DD (waktu lokal, bukan UTC). */
+export function hariIni(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Selisih hari antara dua tanggal ISO (b - a). */
+export function selisihHari(a: string, b: string): number {
+  const ms =
+    new Date(b + "T00:00:00").getTime() - new Date(a + "T00:00:00").getTime();
+  return Math.round(ms / 86_400_000);
+}
+
+/** Tambah n hari ke tanggal ISO, hasil ISO. */
+export function tambahHari(iso: string, n: number): string {
+  const d = new Date(iso + "T00:00:00");
+  d.setDate(d.getDate() + n);
+  const p = (x: number) => String(x).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+const SATUAN = [
+  "", "satu", "dua", "tiga", "empat", "lima",
+  "enam", "tujuh", "delapan", "sembilan", "sepuluh", "sebelas",
+];
+
+/**
+ * Angka menjadi kata — dipakai pada baris "Terbilang" di BAST.
+ * Dokumen serah terima resmi di Indonesia hampir selalu memuatnya.
+ */
+export function terbilang(n: number): string {
+  const f = (x: number): string => {
+    if (x < 12) return SATUAN[x];
+    if (x < 20) return `${f(x - 10)} belas`;
+    if (x < 100) return `${f(Math.floor(x / 10))} puluh ${f(x % 10)}`.trim();
+    if (x < 200) return `seratus ${f(x - 100)}`.trim();
+    if (x < 1000) return `${f(Math.floor(x / 100))} ratus ${f(x % 100)}`.trim();
+    if (x < 2000) return `seribu ${f(x - 1000)}`.trim();
+    if (x < 1_000_000)
+      return `${f(Math.floor(x / 1000))} ribu ${f(x % 1000)}`.trim();
+    if (x < 1_000_000_000)
+      return `${f(Math.floor(x / 1_000_000))} juta ${f(x % 1_000_000)}`.trim();
+    return String(x);
+  };
+  if (n === 0) return "nol";
+  const hasil = f(Math.trunc(Math.abs(n))).replace(/\s+/g, " ").trim();
+  return hasil.charAt(0).toUpperCase() + hasil.slice(1);
+}

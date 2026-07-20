@@ -1,26 +1,52 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Tema terang saja. Aplikasi ini banyak menghasilkan dokumen cetak, dan
+ * layar yang seragam dengan hasil cetak mengurangi kejutan saat mencetak.
+ */
+
+@theme {
+  --color-kertas: #ffffff;
+  --color-latar: #f6f7f9;
+  --color-garis: #dfe3e8;
+  --color-tinta: #14181d;
+  --color-redup: #5b6672;
+
+  --color-utama: #16653a;
+  --color-utama-terang: #e8f3ec;
+  --color-bahaya: #a1231d;
+  --color-bahaya-terang: #fbeceb;
+  --color-ingat: #8a5a00;
+  --color-ingat-terang: #fdf3e0;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-latar);
+  color: var(--color-tinta);
+  font-family: ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
+  font-size: 14px;
+}
+
+/* Angka sejajar di kolom tabel — hampir semua data di sini berupa jumlah bibit. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fokus keyboard harus jelas: operator bekerja dengan tab-enter, bukan mouse. */
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-utama);
+  outline-offset: 1px;
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+  .tanpa-cetak {
+    display: none !important;
+  }
 }
