@@ -63,6 +63,7 @@ v1.2 lahir dari review kesesuaian sistem terhadap **use case operator tunggal**,
 | Trip ↔ kelompok tani | belum ditentukan | **1 trip = 1 kelompok tani** |
 | Susut perjalanan | diusulkan dicatat | **Tidak dicatat** (keputusan pemilik proyek) |
 | BAST penerima | belum ditentukan | **Ketua kelompok tani + saksi perangkat desa** |
+| Arsitektur | Bun + Elysia + React/Vite, **dua deployment** | **Next.js satu deployment**; Eden Treaty & lapisan REST dihapus |
 
 ---
 
@@ -346,17 +347,30 @@ Kerangka layout mengikuti pola BAST referensi: nomor BA, tanggal, para pihak, pa
 
 ## 13. Arsitektur Teknologi
 
-| Lapisan | Teknologi |
-|---|---|
-| **Hosting** | VPS Hostinger KVM 2 (Singapore) — 2 vCPU, 8 GB RAM, 100 GB NVMe. |
-| **Orkestrasi** | Coolify (PaaS self-hosted) — deploy git-push, SSL otomatis, backup, reverse proxy. |
-| **Backend** | Bun + Elysia (REST API, TypeScript) + Drizzle ORM. |
-| **Frontend** | React + Vite + Tailwind (TypeScript), type-safe via Eden Treaty. |
-| **Database** | PostgreSQL. |
-| **Storage** | Object storage (S3-compatible) untuk foto. |
-| **Export** | PDF (BAST & laporan resmi) dan Excel. |
+Aplikasi dibangun sebagai **satu deployment** (monolit Next.js), bukan backend dan frontend terpisah.
 
-**Catatan pasca serah terima:** VPS/Coolify tetap dipegang PIC kontraktor. Kesederhanaan operasional dan kualitas cetak PDF/Excel adalah faktor penentu, bukan optimasi performa.
+**Alasan:** dengan satu operator dan volume data kecil, batas jaringan antara frontend dan backend hanya menambah lapisan yang harus dijaga — CORS, sinkronisasi tipe, dua build, dua service di Coolify — tanpa imbalan setara. Server actions menghapus kebutuhan lapisan REST API sepenuhnya, sehingga tidak ada lagi tipe yang perlu disinkronkan antar batas. Performa bukan pertimbangan: 302 bedeng dengan satu pengguna tidak akan menekan stack manapun.
+
+| Lapisan | Teknologi | Catatan |
+|---|---|---|
+| **Hosting** | VPS Hostinger KVM 2 (Singapore) — 2 vCPU, 8 GB RAM, 100 GB NVMe | |
+| **Orkestrasi** | Coolify (PaaS self-hosted) — deploy git-push, SSL otomatis, backup | **satu service**, bukan dua |
+| **Aplikasi** | **Next.js (App Router) + TypeScript** | Server actions menggantikan REST API |
+| **UI** | React + Tailwind + shadcn/ui | komponen disalin ke repo, tanpa kunci vendor |
+| **Tabel & grid** | TanStack Table | untuk layar grid entry massal (§10.2) |
+| **Validasi** | Zod | dipakai bersama server actions dan form |
+| **ORM** | Drizzle | dipertahankan dari keputusan sebelumnya |
+| **Database** | PostgreSQL | |
+| **Autentikasi** | Auth.js (credentials provider) | 3 peran (§5.1); dokumentasi melimpah, mudah dirawat |
+| **Cetak PDF** | Puppeteer (headless Chrome), HTML→PDF | fidelitas tertinggi untuk BAST & laporan resmi |
+| **Excel** | ExcelJS | export laporan + parsing import baseline (§10.2) |
+| **Storage** | Object storage S3-compatible | foto dokumentasi |
+
+### 13.1 Catatan penerapan
+
+- **Chromium di dalam image.** Puppeteer memerlukan Chromium terpasang di container; ukuran image bertambah ±400 MB. Render PDF dijalankan **berantre, bukan paralel** — RAM 8 GB dipakai bersama Coolify dan Postgres.
+- **Build di VPS.** Build Next.js pada 2 vCPU memakan ±3–6 menit. Bila build kehabisan memori, naikkan `NODE_OPTIONS=--max-old-space-size`.
+- **Pasca serah terima.** VPS/Coolify dipegang PIC kontraktor. Satu service, satu berkas variabel lingkungan, satu aliran log — sengaja dipilih agar PIC non-developer bisa merawatnya, dan agar developer pengganti mudah dicari.
 
 ---
 
@@ -393,6 +407,7 @@ Kerangka layout mengikuti pola BAST referensi: nomor BA, tanggal, para pihak, pa
 | **4. Masa salur** | Okt–Des | Pendampingan, perbaikan, laporan akhir proyek |
 
 **Catatan kritis:**
+- ⚠️ **Cetak BAST & laporan dibangun lebih dulu, mendahului modul input.** Cetakan adalah produk sesungguhnya dari sistem ini, dan kualitas PDF adalah satu-satunya risiko teknis yang belum teruji. Bila pendekatan cetak ternyata tidak menghasilkan dokumen yang layak ditandatangani pejabat, hal itu harus ketahuan di **Juli**, bukan Oktober saat truk sudah berjalan. Prototipe BAST + satu laporan mingguan dengan data contoh menjadi keluaran pertama Fase 0/1.
 - Produksi sudah berjalan sejak Desember 2025 → **entry data baseline** (302 bedeng, 3 kohort) dikerjakan operator lewat import Excel di Fase 1.
 - **Penyaluran perdana 100 ribu bibit jatuh di Agustus**, bersamaan dengan Fase 1. Modul BAST minimal (cetak + catat) harus sudah bisa dipakai saat itu, mendahului Fase 3 — atau 13 trip pertama dicatat manual lalu di-import belakangan.
 - ⚠️ **Sumber daya pengembangan belum tercantum.** PRD ini belum menyebut siapa yang membangun sistem (tim internal / vendor / berapa orang). Timeline Agustus–Oktober hanya valid bila ada kapasitas pengembangan yang memadai — perlu dilengkapi.
@@ -536,6 +551,7 @@ Contoh alokasi 4 truk koridor Amolengu + 1 truk Kabaena: ±16,5 trip/minggu × 1
 | S3 | 20 Jul | **Susut bibit selama perjalanan tidak dicatat.** |
 | S4 | 20 Jul | BAST ditandatangani **ketua kelompok tani** dengan saksi **perangkat desa**. |
 | S5 | 20 Jul | Buton & Buton Utara sama-sama lewat **Amolengu–Labuan**; feri muat **6 truk**; Kabaena **3×/minggu**. |
+| S6 | 20 Jul | **Arsitektur pindah ke Next.js satu deployment.** Elysia, Eden Treaty, dan lapisan REST terpisah dihapus; Drizzle & PostgreSQL dipertahankan. Alasan: menghapus batas jaringan yang tidak perlu, memangkas beban operasional pasca serah terima, dan mempercepat pembangunan dalam tenggat sempit. Cetak PDF lewat Puppeteer, export Excel lewat ExcelJS. |
 
 ---
 
