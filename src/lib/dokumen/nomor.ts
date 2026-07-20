@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/db";
-import { bast } from "@/db/schema";
+import { bast, trip } from "@/db/schema";
 import { sql } from "drizzle-orm";
 
 const ROMAWI = [
@@ -32,4 +32,24 @@ export async function nomorBastBerikutnya(tanggalIso: string): Promise<string> {
 
   const urut = (row?.maks ?? 0) + 1;
   return `${String(urut).padStart(3, "0")}/BAST-BNS/${bulanRomawi}/${tahun}`;
+}
+
+/**
+ * Nomor surat jalan/trip berikutnya, format `SJ-001/BNS/VIII/2026`.
+ * Pola sama dengan nomor BAST: pakai nomor tertinggi tahun ini + 1.
+ */
+export async function nomorTripBerikutnya(tanggalIso: string): Promise<string> {
+  const tgl = new Date(tanggalIso + "T00:00:00");
+  const tahun = tgl.getFullYear();
+  const bulanRomawi = ROMAWI[tgl.getMonth()];
+
+  const [row] = await db
+    .select({
+      maks: sql<number>`coalesce(max((substring(${trip.nomorTrip} from 'SJ-([0-9]+)'))::int), 0)`,
+    })
+    .from(trip)
+    .where(sql`${trip.nomorTrip} like ${"%/" + tahun}`);
+
+  const urut = (row?.maks ?? 0) + 1;
+  return `SJ-${String(urut).padStart(3, "0")}/BNS/${bulanRomawi}/${tahun}`;
 }

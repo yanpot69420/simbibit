@@ -2,7 +2,7 @@ import { wajibSesi, bisaTulis } from "@/lib/guard";
 import { db } from "@/db";
 import { bast, kelompokTani } from "@/db/schema";
 import { count, sql } from "drizzle-orm";
-import { Kartu, Lencana, TautanTombol } from "@/components/ui";
+import { Kartu, TautanTombol } from "@/components/ui";
 import { angka } from "@/lib/utils";
 import { stokSiapSalur } from "@/lib/stok";
 
@@ -68,9 +68,14 @@ export default async function Penyaluran() {
 
         <Kartu judul="Trip pengiriman">
           <p className="mb-3 text-xs text-redup">
-            Satu trip untuk satu kelompok tani. Kalender berjangkar jadwal feri.
+            Satu trip untuk satu kelompok tani. Cetak surat jalan per trip.
           </p>
-          <Lencana nada="ingat">Segera hadir</Lencana>
+          <div className="flex gap-2">
+            <TautanTombol href="/penyaluran/trip" varian="biasa">Daftar trip</TautanTombol>
+            {bolehTulis && (
+              <TautanTombol href="/penyaluran/trip/baru" varian="utama">+ Trip baru</TautanTombol>
+            )}
+          </div>
         </Kartu>
       </div>
     </div>
