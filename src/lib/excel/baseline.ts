@@ -1,0 +1,135 @@
+import "server-only";
+import ExcelJS from "exceljs";
+
+/** Kolom template import baseline bedeng. Urutan menentukan urutan kolom Excel. */
+export const KOLOM_BASELINE = [
+  { kunci: "blok", judul: "Blok", contoh: "A", lebar: 8 },
+  { kunci: "nomor", judul: "No. Bedeng", contoh: "01", lebar: 12 },
+  { kunci: "klon", judul: "Klon Entres", contoh: "MCC 02", lebar: 16 },
+  { kunci: "status", judul: "Status", contoh: "tersambung", lebar: 20 },
+  { kunci: "jumlah", judul: "Jumlah Bibit", contoh: 6600, lebar: 14 },
+  { kunci: "tanggal_sambung", judul: "Tgl Sambung (YYYY-MM-DD)", contoh: "2026-08-10", lebar: 22 },
+] as const;
+
+export const STATUS_VALID = [
+  "kosong", "semai", "pemeliharaan_awal", "siap_sambung",
+  "tersambung", "pemeliharaan_pasca", "seleksi", "siap_salur", "tersalur",
+] as const;
+
+export type StatusBedeng = (typeof STATUS_VALID)[number];
+
+/** Buat workbook template dengan header, contoh satu baris, dan sheet acuan status. */
+export async function bangunTemplate(): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "SIMBIBIT";
+  const ws = wb.addWorksheet("Baseline Bedeng");
+
+  ws.columns = KOLOM_BASELINE.map((k) => ({
+    header: k.judul,
+    key: k.kunci,
+    width: k.lebar,
+  }));
+  ws.getRow(1).font = { bold: true };
+  ws.getRow(1).fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFE5E5E5" },
+  };
+
+  // Satu baris contoh, ditandai agar operator tahu itu bukan data asli.
+  ws.addRow({
+    blok: "A", nomor: "01", klon: "MCC 02",
+    status: "tersambung", jumlah: 6600, tanggal_sambung: "2026-08-10",
+  });
+  ws.getRow(2).font = { italic: true, color: { argb: "FF888888" } };
+
+  const ref = wb.addWorksheet("Acuan Status");
+  ref.addRow(["Nilai status yang valid:"]);
+  STATUS_VALID.forEach((s) => ref.addRow([s]));
+  ref.addRow([]);
+  ref.addRow(["Catatan: baris contoh (miring) boleh dihapus. Klon & tanggal boleh dikosongkan."]);
+
+  const buf = await wb.xlsx.writeBuffer();
+  return Buffer.from(buf);
+}
+
+export type BarisBaseline = {
+  baris: number;
+  blok: string;
+  nomor: string;
+  klon: string | null;
+  status: string;
+  jumlah: number | null;
+  tanggalSambung: string | null;
+};
+
+export type HasilParse = {
+  valid: BarisBaseline[];
+  galat: { baris: number; pesan: string }[];
+};
+
+function normalTanggal(v: unknown): string | null {
+  if (v === null || v === undefined || v === "") return null;
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  const s = String(v).trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+}
+
+/** Baca dan validasi format tiap baris. Pencocokan ke DB dilakukan pemanggil. */
+export async function parseBaseline(buffer: Buffer): Promise<HasilParse> {
+  const wb = new ExcelJS.Workbook();
+  // Cast melalui unknown: definisi Buffer @types/node dan yang diharapkan
+  // ExcelJS berbeda struktur (maxByteLength dll), tetapi setara saat runtime.
+  await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+  const ws = wb.getWorksheet("Baseline Bedeng") ?? wb.worksheets[0];
+
+  const valid: BarisBaseline[] = [];
+  const galat: { baris: number; pesan: string }[] = [];
+  if (!ws) return { valid, galat: [{ baris: 0, pesan: "Sheet tidak ditemukan." }] };
+
+  ws.eachRow((row, nomorBaris) => {
+    if (nomorBaris === 1) return; // header
+
+    const sel = (i: number) => row.getCell(i).value;
+    const teks = (i: number) => {
+      const v = sel(i);
+      return v === null || v === undefined ? "" : String(v).trim();
+    };
+
+    const blokKode = teks(1).toUpperCase();
+    const nomor = teks(2);
+    // Lewati baris yang benar-benar kosong.
+    if (!blokKode && !nomor) return;
+
+    const klon = teks(3) || null;
+    const status = teks(4).toLowerCase();
+    const jumlahRaw = teks(5);
+    const tanggalSambung = normalTanggal(sel(6));
+
+    if (!blokKode) return void galat.push({ baris: nomorBaris, pesan: "Blok kosong." });
+    if (!nomor) return void galat.push({ baris: nomorBaris, pesan: "No. bedeng kosong." });
+    if (status && !STATUS_VALID.includes(status as StatusBedeng)) {
+      return void galat.push({ baris: nomorBaris, pesan: `Status "${status}" tidak dikenal.` });
+    }
+    let jumlah: number | null = null;
+    if (jumlahRaw) {
+      const n = Number(jumlahRaw.replace(/[.,\s]/g, ""));
+      if (!Number.isFinite(n) || n < 0) {
+        return void galat.push({ baris: nomorBaris, pesan: `Jumlah "${jumlahRaw}" bukan angka sah.` });
+      }
+      jumlah = Math.trunc(n);
+    }
+
+    valid.push({
+      baris: nomorBaris,
+      blok: blokKode,
+      nomor: nomor.padStart(2, "0"),
+      klon,
+      status: status || "kosong",
+      jumlah,
+      tanggalSambung,
+    });
+  });
+
+  return { valid, galat };
+}
