@@ -383,7 +383,7 @@ Aplikasi dibangun sebagai **satu deployment** (monolit Next.js), bukan backend d
 | **Validasi** | Zod | dipakai bersama server actions dan form |
 | **ORM** | Drizzle | dipertahankan dari keputusan sebelumnya |
 | **Database** | PostgreSQL | |
-| **Autentikasi** | Auth.js (credentials provider) | 3 peran (§5.1); dokumentasi melimpah, mudah dirawat |
+| **Autentikasi** | bcrypt + JWT (`jose`) di cookie httpOnly | ~100 baris sendiri, tanpa pustaka auth. Alasan sama dengan pemilihan satu deployment: tiga peran dan satu pengguna harian tidak menuntut kerangka kerja, dan kode yang bisa dibaca utuh lebih mudah dirawat PIC setelah serah terima |
 | **Cetak PDF** | Puppeteer (headless Chrome), HTML→PDF | fidelitas tertinggi untuk BAST & laporan resmi |
 | **Excel** | ExcelJS | export laporan + parsing import baseline (§10.2) |
 | **Storage** | Object storage S3-compatible | foto dokumentasi |
