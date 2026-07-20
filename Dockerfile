@@ -1,0 +1,48 @@
+# Image produksi untuk Coolify. Satu container: Next.js + Chromium untuk cetak PDF.
+
+FROM node:24-alpine AS base
+# Chromium dipasang dari paket sistem; unduhan bawaan Puppeteer dilewati
+# agar image tidak memuat dua salinan browser.
+ENV PUPPETEER_SKIP_DOWNLOAD=true \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+
+# ---------- dependencies ----------
+FROM base AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+
+# ---------- build ----------
+FROM base AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+# Build Next.js pada 2 vCPU memakan 3-6 menit. Naikkan heap bila build kehabisan memori.
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    NODE_OPTIONS=--max-old-space-size=2048
+RUN npm run build
+
+# ---------- runtime ----------
+FROM base AS runner
+WORKDIR /app
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000
+
+# Chromium + font. Font wajib ada, tanpanya PDF tercetak berupa kotak-kotak.
+RUN apk add --no-cache \
+      chromium \
+      nss freetype harfbuzz ca-certificates \
+      ttf-freefont font-noto \
+  && addgroup -g 1001 -S nodejs \
+  && adduser -S nextjs -u 1001
+
+COPY --from=builder /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# Migrasi disertakan agar bisa dijalankan dari dalam container saat rilis.
+COPY --from=builder --chown=nextjs:nodejs /app/drizzle ./drizzle
+
+USER nextjs
+EXPOSE 3000
+CMD ["node", "server.js"]
