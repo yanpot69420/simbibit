@@ -420,13 +420,18 @@ Aplikasi dibangun sebagai **satu deployment** (monolit Next.js), bukan backend d
 
 ## 16. Rencana Fase Pengerjaan
 
-| Fase | Waktu | Isi |
-|---|---|---|
-| **0. Pemantapan** | Juli | PRD v1.2, desain 3 form kertas + kerangka BAST, lalu skema database |
-| **1. Fondasi input** | Agustus | Master data, penerimaan benih per DO, input milestone + log, **import baseline**. Bersamaan: penyaluran perdana 100 rb bibit |
-| **2. Output** | September | Rekonsiliasi + koreksi, dashboard KPI + corong, laporan mingguan PDF/Excel |
-| **3. Penyaluran** | Sep–Okt | Modul kelompok tani, trip, surat jalan, cetak BAST |
-| **4. Masa salur** | Okt–Des | Pendampingan, perbaikan, laporan akhir proyek |
+> Rincian lengkap — lingkup, kriteria selesai per fase, jalur minimum bila terlambat — ada di **`Rencana_Pengembangan.md`**. Tabel di bawah hanya ringkasannya.
+
+| Fase | Waktu | Isi | Kriteria selesai utama |
+|---|---|---|---|
+| **0. Fondasi & kesiapan lapangan** | 20–31 Juli | Cetak & bagikan form kertas, skema database, infrastruktur, deploy kosong | Form di tangan supervisor sebelum penyambungan; backup teruji restore |
+| **1. Cetak BAST & serah terima** | 1–15 Agustus | Auth, master data, trip, surat jalan, cetak BAST | Satu BAST asli dicetak & dipakai pada trip nyata |
+| **2. Input produksi & baseline** | 16 Agu–5 Sep | Import 302 bedeng, milestone, log grid, koreksi, rekonsiliasi lunak | Tunggakan nol; input harian < 45 menit |
+| **3. Laporan & dashboard** | 6–30 September | Laporan mingguan, KPI per klon, corong, dashboard pemeriksa | Laporan mingguan pertama terkirim ke PPK |
+| **4. Penyaluran skala penuh** | 25 Sep–20 Okt | Kalender trip, dashboard penyaluran, stok siap salur | Satu minggu penuh penyaluran tanpa catatan manual paralel |
+| **5. Masa salur & serah terima** | 21 Okt–31 Des | Pendampingan, perbaikan, laporan akhir, serah terima | PIC berhasil restore backup sendiri |
+
+**Perubahan urutan dari rencana sebelumnya:** cetak BAST dinaikkan dari Fase 3 ke **Fase 1**, karena penyaluran perdana 100 ribu bibit jatuh di Agustus dan kualitas cetak PDF adalah risiko teknis yang belum teruji.
 
 **Catatan kritis:**
 - ⚠️ **Cetak BAST & laporan dibangun lebih dulu, mendahului modul input.** Cetakan adalah produk sesungguhnya dari sistem ini, dan kualitas PDF adalah satu-satunya risiko teknis yang belum teruji. Bila pendekatan cetak ternyata tidak menghasilkan dokumen yang layak ditandatangani pejabat, hal itu harus ketahuan di **Juli**, bukan Oktober saat truk sudah berjalan. Prototipe BAST + satu laporan mingguan dengan data contoh menjadi keluaran pertama Fase 0/1.
