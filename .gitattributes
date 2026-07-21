@@ -1,0 +1,8 @@
+# Skrip shell dijalankan di VPS Linux. Tanpa baris ini, checkout di Windows
+# menulis CRLF dan skripnya mati dengan "bad interpreter: /usr/bin/env bash^M"
+# — gagal yang menyesatkan karena isinya terlihat benar.
+*.sh text eol=lf
+
+# Dockerfile dan berkas yang dibaca di dalam container ikut dikunci LF.
+Dockerfile text eol=lf
+*.yml text eol=lf
