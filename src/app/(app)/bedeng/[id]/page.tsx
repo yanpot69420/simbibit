@@ -6,6 +6,7 @@ import { asc, eq } from "drizzle-orm";
 import { Kartu, Kosong, Lencana, Tabel, Td, Th, TautanTombol } from "@/components/ui";
 import { angka, tanggalPanjang } from "@/lib/utils";
 import { MilestoneForm } from "./milestone-form";
+import { KoreksiKontrol } from "./koreksi-ui";
 
 const TAHAP_BERIKUT: Record<string, "semai" | "kesiapan_batang_bawah" | "sambung" | "monitoring" | "seleksi"> = {
   kosong: "semai",
@@ -120,13 +121,19 @@ export default async function DetailBedeng({
                 <Th className="text-right">Masuk</Th>
                 <Th className="text-right">Berhasil/Layak</Th>
                 <Th>Sumber</Th>
+                {bolehTulis && <Th>Koreksi</Th>}
               </tr>
             </thead>
             <tbody>
               {riwayat.map((r) => (
-                <tr key={r.id}>
+                <tr key={r.id} className={r.selisihBelumDijelaskan ? "bg-ingat-terang/40" : ""}>
                   <Td className="text-redup">{tanggalPanjang(r.tanggalAktivitas)}</Td>
-                  <Td>{LABEL_TAHAP[r.tahap]}</Td>
+                  <Td>
+                    {LABEL_TAHAP[r.tahap]}
+                    {r.selisihBelumDijelaskan && (
+                      <Lencana nada="bahaya" className="ml-1.5">selisih</Lencana>
+                    )}
+                  </Td>
                   <Td className="tabular text-right">{r.jumlahMasuk !== null ? angka(r.jumlahMasuk) : "—"}</Td>
                   <Td className="tabular text-right">
                     {angka(r.jumlahBerhasil ?? r.jumlahLayak ?? null)}
@@ -136,6 +143,11 @@ export default async function DetailBedeng({
                       {r.sumberData}
                     </Lencana>
                   </Td>
+                  {bolehTulis && (
+                    <Td className="min-w-[220px]">
+                      <KoreksiKontrol catatanId={r.id} adaSelisih={r.selisihBelumDijelaskan} />
+                    </Td>
+                  )}
                 </tr>
               ))}
             </tbody>
