@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { simpanMutasi, type HasilMutasi } from "./mutasi-actions";
-import { AreaTeks, Bidang, Isian, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { AreaTeks, Bidang, Isian, Kartu, Pesan, Tombol } from "@/components/ui";
+import { angka } from "@/lib/utils";
 
 const awal: HasilMutasi = {};
 
@@ -14,9 +15,14 @@ export type PilihanBedeng = {
 
 /**
  * Form mutasi bibit keluar dari bedeng ini.
- * Daftar tujuan sudah disaring di server ke bedeng yang klonnya sama atau
- * belum berklon, sehingga invariant "1 bedeng = 1 klon" tidak dilanggar
- * hanya karena operator salah pilih.
+ *
+ * Dua keputusan tampilan:
+ *  - Form DITUTUP secara bawaan. Mutasi jarang dilakukan, sedangkan "Catat
+ *    milestone" adalah pekerjaan harian; form mutasi yang selalu terbuka
+ *    mendorong pekerjaan harian itu ke bawah layar tanpa imbalan setara.
+ *  - Bedeng tujuan dipilih lewat isian berpencarian (datalist bawaan browser),
+ *    bukan dropdown berisi ratusan opsi. Native dipilih agar alur tab-enter
+ *    operator tidak rusak dan tidak ada komponen custom yang harus dirawat PIC.
  */
 export function MutasiForm({
   bedengAsalId,
@@ -27,66 +33,118 @@ export function MutasiForm({
   tujuanList: PilihanBedeng[];
   populasi: number | null;
 }) {
+  const [buka, setBuka] = useState(false);
+  const [kueri, setKueri] = useState("");
   const [hasil, aksi, sedangKirim] = useActionState(simpanMutasi, awal);
+
+  // Pencocokan longgar terhadap kapital, spasi, DAN tanda hubung, supaya
+  // "a-21", "A 21", "a21", dan "A-21" sama-sama diterima. Operator mengetik
+  // sambil memegang kartu fisik; menuntut tanda hubung yang persis hanya
+  // menambah kegagalan yang tidak perlu.
+  const normal = (s: string) => s.toLowerCase().replace(/[\s-]/g, "");
+  const cocok = tujuanList.find((t) => normal(t.label) === normal(kueri));
   const hariIni = new Date().toISOString().slice(0, 10);
 
   return (
-    <form action={aksi} className="space-y-3">
-      <input type="hidden" name="bedengAsalId" value={bedengAsalId} />
-
-      <p className="text-xs text-redup">
-        Mencatat sortir/pindah bibit ke bedeng lain. Angka ini otomatis
-        memperhitungkan rekonsiliasi milestone berikutnya, sehingga pemindahan
-        yang dicatat tidak lagi muncul sebagai selisih.
-        {populasi !== null && (
-          <> Populasi terkini bedeng ini: <b className="tabular">{populasi.toLocaleString("id-ID")}</b>.</>
-        )}
-      </p>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Bidang label="Bedeng tujuan" wajib>
-          <Pilihan name="bedengTujuanId" required defaultValue="">
-            <option value="" disabled>— pilih bedeng —</option>
-            {tujuanList.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-                {t.klon ? ` · ${t.klon}` : " · belum berklon"}
-              </option>
-            ))}
-          </Pilihan>
-        </Bidang>
-
-        <Bidang label="Jumlah bibit" wajib>
-          <Isian name="jumlah" type="number" min={1} required />
-        </Bidang>
-
-        <Bidang label="Tanggal aktivitas" wajib hint="Tanggal kejadian di lapangan.">
-          <Isian name="tanggal" type="date" defaultValue={hariIni} required />
-        </Bidang>
-
-        <Bidang label="Nomor form" hint="Mis. KB-A-07 / Mutasi">
-          <Isian name="nomorForm" className="font-sans" />
-        </Bidang>
-      </div>
-
-      <Bidang label="Alasan" hint="Mis. penjarangan, konsolidasi sisa bedeng, pemisahan bibit sakit.">
-        <AreaTeks name="alasan" rows={2} className="font-sans" />
-      </Bidang>
-
-      {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-      {hasil.sukses && <Pesan nada="utama">{hasil.sukses}</Pesan>}
-      {hasil.peringatan && <Pesan nada="ingat">{hasil.peringatan}</Pesan>}
-
-      {tujuanList.length === 0 ? (
-        <Pesan nada="ingat">
-          Tidak ada bedeng tujuan yang sah. Tujuan harus berklon entres sama
-          dengan bedeng ini, atau belum berklon.
-        </Pesan>
-      ) : (
-        <Tombol varian="utama" type="submit" disabled={sedangKirim}>
-          {sedangKirim ? "Menyimpan…" : "Simpan mutasi"}
+    <Kartu
+      judul="Mutasi bibit"
+      ket={buka ? undefined : "Sortir atau pindah bibit ke bedeng lain."}
+      aksi={
+        <Tombol
+          varian="halus"
+          type="button"
+          className="text-xs"
+          onClick={() => setBuka((b) => !b)}
+        >
+          {buka ? "Tutup" : "Catat mutasi"}
         </Tombol>
+      }
+    >
+      {!buka ? (
+        <p className="text-xs text-samar">
+          {populasi !== null ? (
+            <>
+              Populasi terkini bedeng ini{" "}
+              <b className="tabular text-tinta">{angka(populasi)}</b> bibit.
+            </>
+          ) : (
+            "Populasi terkini belum diketahui."
+          )}{" "}
+          Klik <b>Catat mutasi</b> bila ada bibit yang dipindah ke bedeng lain.
+        </p>
+      ) : (
+        <form action={aksi} className="space-y-3">
+          <input type="hidden" name="bedengAsalId" value={bedengAsalId} />
+          <input type="hidden" name="bedengTujuanId" value={cocok?.id ?? ""} />
+
+          <p className="text-xs text-redup">
+            Angka ini otomatis diperhitungkan pada rekonsiliasi milestone
+            berikutnya, sehingga pemindahan yang dicatat tidak muncul sebagai
+            selisih.
+          </p>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Bidang
+              label="Bedeng tujuan"
+              wajib
+              hint="Ketik nomornya, mis. A-21. Hanya bedeng berklon sama atau belum berklon."
+              galat={
+                kueri && !cocok ? "Bedeng tidak ditemukan / klon berbeda." : undefined
+              }
+            >
+              <Isian
+                list="daftar-bedeng-tujuan"
+                value={kueri}
+                onChange={(e) => setKueri(e.target.value)}
+                placeholder="A-21"
+                autoComplete="off"
+                required
+              />
+              <datalist id="daftar-bedeng-tujuan">
+                {tujuanList.map((t) => (
+                  <option key={t.id} value={t.label}>
+                    {t.klon ?? "belum berklon"}
+                  </option>
+                ))}
+              </datalist>
+            </Bidang>
+
+            <Bidang label="Jumlah bibit" wajib>
+              <Isian name="jumlah" type="number" min={1} required />
+            </Bidang>
+
+            <Bidang label="Tanggal aktivitas" wajib hint="Tanggal kejadian di lapangan.">
+              <Isian name="tanggal" type="date" defaultValue={hariIni} required />
+            </Bidang>
+
+            <Bidang label="Nomor form" hint="Mis. KB-A-07 / Mutasi">
+              <Isian name="nomorForm" className="font-sans" />
+            </Bidang>
+          </div>
+
+          <Bidang
+            label="Alasan"
+            hint="Mis. penjarangan, konsolidasi sisa bedeng, pemisahan bibit sakit."
+          >
+            <AreaTeks name="alasan" rows={2} className="font-sans" />
+          </Bidang>
+
+          {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
+          {hasil.sukses && <Pesan nada="baik">{hasil.sukses}</Pesan>}
+          {hasil.peringatan && <Pesan nada="ingat">{hasil.peringatan}</Pesan>}
+
+          {tujuanList.length === 0 ? (
+            <Pesan nada="ingat">
+              Tidak ada bedeng tujuan yang sah. Tujuan harus berklon entres sama
+              dengan bedeng ini, atau belum berklon.
+            </Pesan>
+          ) : (
+            <Tombol varian="utama" type="submit" disabled={sedangKirim || !cocok}>
+              {sedangKirim ? "Menyimpan…" : "Simpan mutasi"}
+            </Tombol>
+          )}
+        </form>
       )}
-    </form>
+    </Kartu>
   );
 }

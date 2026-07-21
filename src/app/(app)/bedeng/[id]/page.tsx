@@ -1,10 +1,43 @@
+/**
+ * Detail satu bedeng — cerminan digital Kartu Riwayat Bedeng (F-A).
+ *
+ * Tata letak: di layar lebar, kolom KIRI untuk mengisi (milestone, mutasi) dan
+ * kolom KANAN untuk riwayat. Sebelumnya semuanya satu kolom sempit sehingga
+ * operator harus menggulir bolak-balik antara form dan riwayat yang sedang
+ * ia salin dari kartu fisik.
+ *
+ * Seluruh data di halaman ini berasal dari skema yang sudah ada — tidak ada
+ * kolom baru: asal DO lewat batch -> penerimaan_benih, kematian lewat
+ * kematian_bibit.bedeng_id, populasi dihitung dari milestone + kematian + mutasi.
+ */
+
 import { notFound } from "next/navigation";
 import { wajibSesi, bisaTulis } from "@/lib/guard";
 import { db } from "@/db";
-import { bedeng, blok, catatanTahap, masterPersonel, masterVarietas, perpindahanBibit } from "@/db/schema";
+import {
+  batch,
+  bedeng,
+  blok,
+  catatanTahap,
+  kematianBibit,
+  masterPersonel,
+  masterVarietas,
+  penerimaanBenih,
+  perpindahanBibit,
+} from "@/db/schema";
 import { and, asc, desc, eq, isNull, ne, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { Kartu, Kosong, Lencana, Tabel, Td, Th, TautanTombol } from "@/components/ui";
+import {
+  Kartu,
+  Kosong,
+  Lencana,
+  Tabel,
+  Td,
+  Th,
+  Tr,
+  TautanTombol,
+  JudulHalaman,
+} from "@/components/ui";
 import { angka, tanggalPanjang } from "@/lib/utils";
 import { populasiTerkini } from "@/lib/milestone";
 import { MilestoneForm } from "./milestone-form";
@@ -53,31 +86,48 @@ export default async function DetailBedeng({
     .limit(1);
   if (!row) notFound();
 
+  const b = row.bedeng;
+  const bolehTulis = bisaTulis(sesi);
+
   const riwayat = await db
     .select()
     .from(catatanTahap)
     .where(eq(catatanTahap.bedengId, bedengId))
     .orderBy(asc(catatanTahap.tanggalAktivitas), asc(catatanTahap.id));
 
-  const b = row.bedeng;
-  const bolehTulis = bisaTulis(sesi);
+  /* --- ketertelusuran hulu: batch -> Delivery Order asal --- */
+  const [asal] = await db
+    .select({
+      kodeBatch: batch.kode,
+      jumlahAwal: batch.jumlahAwal,
+      tanggalSemai: batch.tanggalSemai,
+      sumberBatch: batch.sumberData,
+      nomorDO: penerimaanBenih.nomorDO,
+      tanggalDO: penerimaanBenih.tanggalTerima,
+      pemasok: penerimaanBenih.pemasok,
+    })
+    .from(batch)
+    .leftJoin(penerimaanBenih, eq(penerimaanBenih.id, batch.penerimaanBenihId))
+    .where(eq(batch.bedengAwalId, bedengId))
+    .limit(1);
 
-  const [entresList, petugasList] = bolehTulis
-    ? await Promise.all([
-        db
-          .select({ id: masterVarietas.id, nama: masterVarietas.nama })
-          .from(masterVarietas)
-          .where(eq(masterVarietas.tipe, "entres"))
-          .orderBy(asc(masterVarietas.nama)),
-        db
-          .select({ id: masterPersonel.id, nama: masterPersonel.nama })
-          .from(masterPersonel)
-          .where(eq(masterPersonel.jabatan, "petugas_sambung"))
-          .orderBy(asc(masterPersonel.nama)),
-      ])
-    : [[], []];
+  /* --- riwayat kematian: penjelas penyusutan antar milestone --- */
+  const kematian = await db
+    .select({
+      id: kematianBibit.id,
+      tanggal: kematianBibit.tanggalAktivitas,
+      jumlah: kematianBibit.jumlah,
+      penyebab: kematianBibit.penyebab,
+      sumber: kematianBibit.sumberData,
+    })
+    .from(kematianBibit)
+    .where(eq(kematianBibit.bedengId, bedengId))
+    .orderBy(desc(kematianBibit.tanggalAktivitas));
+  const totalKematian = kematian.reduce((s, k) => s + k.jumlah, 0);
 
-  /* --- mutasi bibit: riwayat masuk/keluar + calon bedeng tujuan --- */
+  const populasi = await populasiTerkini(bedengId);
+
+  /* --- mutasi masuk/keluar --- */
   const bAsal = alias(bedeng, "b_asal");
   const blokAsal = alias(blok, "blok_asal");
   const bTujuan = alias(bedeng, "b_tujuan");
@@ -110,17 +160,20 @@ export default async function DetailBedeng({
     )
     .orderBy(desc(perpindahanBibit.tanggal), desc(perpindahanBibit.id));
 
-  // Calon tujuan disaring agar invariant "1 bedeng = 1 klon entres" tidak bisa
-  // dilanggar hanya karena salah pilih dari daftar.
-  const tujuanList = bolehTulis
-    ? (
-        await db
-          .select({
-            id: bedeng.id,
-            nomor: bedeng.nomor,
-            kode: blok.kode,
-            klon: masterVarietas.nama,
-          })
+  const [entresList, petugasList, tujuanRows] = bolehTulis
+    ? await Promise.all([
+        db
+          .select({ id: masterVarietas.id, nama: masterVarietas.nama })
+          .from(masterVarietas)
+          .where(eq(masterVarietas.tipe, "entres"))
+          .orderBy(asc(masterVarietas.nama)),
+        db
+          .select({ id: masterPersonel.id, nama: masterPersonel.nama })
+          .from(masterPersonel)
+          .where(eq(masterPersonel.jabatan, "petugas_sambung"))
+          .orderBy(asc(masterPersonel.nama)),
+        db
+          .select({ id: bedeng.id, nomor: bedeng.nomor, kode: blok.kode, klon: masterVarietas.nama })
           .from(bedeng)
           .innerJoin(blok, eq(blok.id, bedeng.blokId))
           .leftJoin(masterVarietas, eq(masterVarietas.id, bedeng.klonEntresId))
@@ -133,155 +186,284 @@ export default async function DetailBedeng({
                 : or(isNull(bedeng.klonEntresId), eq(bedeng.klonEntresId, b.klonEntresId)),
             ),
           )
-          .orderBy(asc(blok.kode), asc(bedeng.nomor))
-      ).map((t) => ({ id: t.id, label: `${t.kode}-${t.nomor}`, klon: t.klon }))
-    : [];
+          .orderBy(asc(blok.kode), asc(bedeng.nomor)),
+      ])
+    : [[], [], []];
 
-  const populasi = bolehTulis ? await populasiTerkini(bedengId) : null;
+  const tujuanList = tujuanRows.map((t) => ({
+    id: t.id,
+    label: `${t.kode}-${t.nomor}`,
+    klon: t.klon,
+  }));
 
-  return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <div>
-        <TautanTombol href="/bedeng" varian="halus" className="mb-1 text-xs">
-          ← Bedeng
-        </TautanTombol>
-        <h1 className="flex items-center gap-2 text-base font-semibold">
-          Bedeng {row.kodeBlok}-{b.nomor}
-          <Lencana nada="netral">{b.nomorKartu}</Lencana>
-          <Lencana nada={b.status === "siap_salur" ? "utama" : "netral"}>
-            {LABEL_STATUS[b.status]}
-          </Lencana>
-        </h1>
-      </div>
+  /* ---------------------------------------------------------------- */
 
-      <Kartu judul="Identitas">
-        <dl className="grid grid-cols-[140px_1fr] gap-y-1.5 text-sm">
-          <dt className="text-redup">Klon entres</dt>
-          <dd>{row.klon ?? "—"}</dd>
-          <dt className="text-redup">Tanggal sambung</dt>
-          <dd>{b.tanggalSambungSelesai ? tanggalPanjang(b.tanggalSambungSelesai) : "—"}</dd>
-        </dl>
-      </Kartu>
-
-      {bolehTulis && (
-        <Kartu judul="Catat milestone">
-          <MilestoneForm
-            bedengId={bedengId}
-            entresList={entresList}
-            petugasList={petugasList}
-            tahapDefault={TAHAP_BERIKUT[b.status] ?? "semai"}
-          />
-        </Kartu>
-      )}
-
-      {bolehTulis && (
-        <Kartu judul="Mutasi bibit (sortir / pindah bedeng)">
-          <MutasiForm
-            bedengAsalId={bedengId}
-            tujuanList={tujuanList}
-            populasi={populasi}
-          />
-        </Kartu>
-      )}
-
-      <Kartu judul={`Riwayat mutasi (${mutasi.length})`}>
-        {mutasi.length === 0 ? (
-          <Kosong>Belum ada perpindahan bibit yang menyangkut bedeng ini.</Kosong>
-        ) : (
-          <Tabel>
-            <thead>
-              <tr>
-                <Th>Tanggal</Th>
-                <Th>Arah</Th>
-                <Th>Bedeng lawan</Th>
-                <Th className="text-right">Jumlah</Th>
-                <Th>Alasan</Th>
-                <Th>Form</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {mutasi.map((m) => {
-                const keluar = m.asalId === bedengId;
-                const lawanId = keluar ? m.tujuanId : m.asalId;
-                const lawan = keluar
-                  ? `${m.tujuanKode}-${m.tujuanNomor}`
-                  : `${m.asalKode}-${m.asalNomor}`;
-                return (
-                  <tr key={m.id}>
-                    <Td className="text-redup">{tanggalPanjang(m.tanggal)}</Td>
-                    <Td>
-                      <Lencana nada={keluar ? "bahaya" : "utama"}>
-                        {keluar ? "keluar" : "masuk"}
-                      </Lencana>
-                    </Td>
-                    <Td>
-                      <TautanTombol
-                        href={`/bedeng/${lawanId}`}
-                        varian="halus"
-                        className="p-0 text-xs underline"
-                      >
-                        {lawan}
-                      </TautanTombol>
-                    </Td>
-                    <Td className="tabular text-right font-medium">
-                      {keluar ? "−" : "+"}
-                      {angka(m.jumlah)}
-                    </Td>
-                    <Td className="text-redup">{m.alasan ?? "—"}</Td>
-                    <Td className="text-redup">{m.nomorForm ?? "—"}</Td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Tabel>
-        )}
-      </Kartu>
-
-      <Kartu judul={`Riwayat tahap (${riwayat.length})`}>
-        {riwayat.length === 0 ? (
+  const kartuRiwayatTahap = (
+    <Kartu judul={`Riwayat tahap (${riwayat.length})`} padat>
+      {riwayat.length === 0 ? (
+        <div className="p-[var(--kartu-p)]">
           <Kosong>Belum ada catatan tahap untuk bedeng ini.</Kosong>
-        ) : (
-          <Tabel>
-            <thead>
-              <tr>
-                <Th>Tanggal</Th>
-                <Th>Tahap</Th>
-                <Th className="text-right">Masuk</Th>
-                <Th className="text-right">Berhasil/Layak</Th>
-                <Th>Sumber</Th>
-                {bolehTulis && <Th>Koreksi</Th>}
-              </tr>
-            </thead>
-            <tbody>
-              {riwayat.map((r) => (
-                <tr key={r.id} className={r.selisihBelumDijelaskan ? "bg-ingat-terang/40" : ""}>
-                  <Td className="text-redup">{tanggalPanjang(r.tanggalAktivitas)}</Td>
-                  <Td>
-                    {LABEL_TAHAP[r.tahap]}
-                    {r.selisihBelumDijelaskan && (
-                      <Lencana nada="bahaya" className="ml-1.5">selisih</Lencana>
-                    )}
+        </div>
+      ) : (
+        <Tabel responsif>
+          <thead>
+            <tr>
+              <Th>Tanggal</Th>
+              <Th>Tahap</Th>
+              <Th className="text-right">Masuk</Th>
+              <Th className="text-right">Berhasil/Layak</Th>
+              <Th>Sumber</Th>
+              {bolehTulis && <Th>Koreksi</Th>}
+            </tr>
+          </thead>
+          <tbody>
+            {riwayat.map((r) => (
+              <Tr
+                key={r.id}
+                className={r.selisihBelumDijelaskan ? "bg-ingat-terang/40" : ""}
+              >
+                <Td label="Tanggal" className="whitespace-nowrap text-redup">
+                  {tanggalPanjang(r.tanggalAktivitas)}
+                </Td>
+                <Td label="Tahap">
+                  {LABEL_TAHAP[r.tahap]}
+                  {r.selisihBelumDijelaskan && (
+                    <Lencana nada="bahaya" className="ml-1.5">selisih</Lencana>
+                  )}
+                </Td>
+                <Td label="Masuk" className="tabular text-right">
+                  {r.jumlahMasuk !== null ? angka(r.jumlahMasuk) : "—"}
+                </Td>
+                <Td label="Berhasil/Layak" className="tabular text-right">
+                  {angka(r.jumlahBerhasil ?? r.jumlahLayak ?? null)}
+                </Td>
+                <Td label="Sumber">
+                  <Lencana nada={r.sumberData === "baseline" ? "ingat" : "netral"}>
+                    {r.sumberData}
+                  </Lencana>
+                </Td>
+                {bolehTulis && (
+                  <Td label="Koreksi" className="min-w-[220px]">
+                    <KoreksiKontrol catatanId={r.id} adaSelisih={r.selisihBelumDijelaskan} />
                   </Td>
-                  <Td className="tabular text-right">{r.jumlahMasuk !== null ? angka(r.jumlahMasuk) : "—"}</Td>
-                  <Td className="tabular text-right">
-                    {angka(r.jumlahBerhasil ?? r.jumlahLayak ?? null)}
+                )}
+              </Tr>
+            ))}
+          </tbody>
+        </Tabel>
+      )}
+    </Kartu>
+  );
+
+  const kartuMutasi = (
+    <Kartu judul={`Riwayat mutasi (${mutasi.length})`} padat>
+      {mutasi.length === 0 ? (
+        <div className="p-[var(--kartu-p)]">
+          <Kosong>Belum ada perpindahan bibit yang menyangkut bedeng ini.</Kosong>
+        </div>
+      ) : (
+        <Tabel responsif>
+          <thead>
+            <tr>
+              <Th>Tanggal</Th>
+              <Th>Arah</Th>
+              <Th>Bedeng lawan</Th>
+              <Th className="text-right">Jumlah</Th>
+              <Th>Alasan</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {mutasi.map((m) => {
+              const keluar = m.asalId === bedengId;
+              const lawanId = keluar ? m.tujuanId : m.asalId;
+              const lawan = keluar
+                ? `${m.tujuanKode}-${m.tujuanNomor}`
+                : `${m.asalKode}-${m.asalNomor}`;
+              return (
+                <Tr key={m.id}>
+                  <Td label="Tanggal" className="whitespace-nowrap text-redup">
+                    {tanggalPanjang(m.tanggal)}
                   </Td>
-                  <Td>
-                    <Lencana nada={r.sumberData === "baseline" ? "ingat" : "netral"}>
-                      {r.sumberData}
+                  <Td label="Arah">
+                    <Lencana nada={keluar ? "bahaya" : "baik"}>
+                      {keluar ? "keluar" : "masuk"}
                     </Lencana>
                   </Td>
-                  {bolehTulis && (
-                    <Td className="min-w-[220px]">
-                      <KoreksiKontrol catatanId={r.id} adaSelisih={r.selisihBelumDijelaskan} />
-                    </Td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </Tabel>
+                  <Td label="Bedeng lawan">
+                    <TautanTombol
+                      href={`/bedeng/${lawanId}`}
+                      varian="halus"
+                      className="p-0 text-xs underline"
+                    >
+                      {lawan}
+                    </TautanTombol>
+                  </Td>
+                  <Td label="Jumlah" className="tabular text-right font-medium">
+                    {keluar ? "−" : "+"}
+                    {angka(m.jumlah)}
+                  </Td>
+                  <Td label="Alasan" className="text-redup">
+                    {m.alasan ?? "—"}
+                  </Td>
+                </Tr>
+              );
+            })}
+          </tbody>
+        </Tabel>
+      )}
+    </Kartu>
+  );
+
+  const kartuKematian = (
+    <Kartu
+      judul={`Riwayat kematian (${kematian.length})`}
+      ket="Menjelaskan penyusutan jumlah antar milestone."
+      aksi={
+        totalKematian > 0 ? (
+          <Lencana nada="bahaya">{angka(totalKematian)} bibit</Lencana>
+        ) : (
+          <Lencana nada="baik">nihil</Lencana>
+        )
+      }
+      padat
+    >
+      {kematian.length === 0 ? (
+        <div className="p-[var(--kartu-p)]">
+          <Kosong>Belum ada kematian tercatat untuk bedeng ini.</Kosong>
+        </div>
+      ) : (
+        <Tabel responsif>
+          <thead>
+            <tr>
+              <Th>Tanggal</Th>
+              <Th className="text-right">Jumlah</Th>
+              <Th>Penyebab</Th>
+              <Th>Sumber</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {kematian.map((k) => (
+              <Tr key={k.id}>
+                <Td label="Tanggal" className="whitespace-nowrap text-redup">
+                  {tanggalPanjang(k.tanggal)}
+                </Td>
+                <Td label="Jumlah" className="tabular text-right font-medium">
+                  {angka(k.jumlah)}
+                </Td>
+                <Td label="Penyebab" className="text-redup">
+                  {k.penyebab ?? "—"}
+                </Td>
+                <Td label="Sumber">
+                  <Lencana nada={k.sumber === "baseline" ? "ingat" : "netral"}>
+                    {k.sumber}
+                  </Lencana>
+                </Td>
+              </Tr>
+            ))}
+          </tbody>
+        </Tabel>
+      )}
+    </Kartu>
+  );
+
+  return (
+    <div className="padat space-y-4">
+      <JudulHalaman
+        kembali={{ href: "/bedeng", label: "Bedeng" }}
+        judul={
+          <>
+            Bedeng {row.kodeBlok}-{b.nomor}
+            <Lencana nada="netral">{b.nomorKartu}</Lencana>
+            <Lencana nada={b.status === "siap_salur" || b.status === "tersalur" ? "baik" : "netral"}>
+              {LABEL_STATUS[b.status]}
+            </Lencana>
+          </>
+        }
+      />
+
+      {/* Identitas + ketertelusuran hulu */}
+      <Kartu judul="Identitas & asal benih">
+        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 xl:grid-cols-4">
+          <Baris k="Populasi terkini">
+            {populasi === null ? (
+              <span className="text-samar italic">belum diketahui</span>
+            ) : (
+              <b className="tabular">{angka(populasi)}</b>
+            )}
+          </Baris>
+          <Baris k="Klon entres">{row.klon ?? "—"}</Baris>
+          <Baris k="Tanggal sambung">
+            {b.tanggalSambungSelesai ? tanggalPanjang(b.tanggalSambungSelesai) : "—"}
+          </Baris>
+          <Baris k="Jumlah disemai">
+            {asal?.jumlahAwal != null ? (
+              <span className="tabular">{angka(asal.jumlahAwal)}</span>
+            ) : (
+              <span className="text-samar italic">tidak diketahui (baseline)</span>
+            )}
+          </Baris>
+          <Baris k="Batch">{asal?.kodeBatch ?? "—"}</Baris>
+          <Baris k="DO asal">{asal?.nomorDO ?? "—"}</Baris>
+          <Baris k="Pemasok">{asal?.pemasok ?? "—"}</Baris>
+          <Baris k="Sumber data">
+            {asal ? (
+              <Lencana nada={asal.sumberBatch === "baseline" ? "ingat" : "netral"}>
+                {asal.sumberBatch}
+              </Lencana>
+            ) : (
+              "—"
+            )}
+          </Baris>
+        </dl>
+        {asal?.jumlahAwal == null && (
+          <p className="mt-2 text-xs text-samar">
+            Survival rate tidak dihitung untuk bedeng ini karena jumlah awal disemai
+            tidak diketahui — angka tidak dikarang (PRD §9).
+          </p>
         )}
       </Kartu>
+
+      {bolehTulis ? (
+        // Layar lebar: kiri mengisi, kanan riwayat — operator bisa menyalin dari
+        // kartu fisik sambil melihat riwayatnya tanpa menggulir bolak-balik.
+        <div className="grid items-start gap-4 xl:grid-cols-2">
+          <div className="space-y-4">
+            <Kartu judul="Catat milestone">
+              <MilestoneForm
+                bedengId={bedengId}
+                entresList={entresList}
+                petugasList={petugasList}
+                tahapDefault={TAHAP_BERIKUT[b.status] ?? "semai"}
+              />
+            </Kartu>
+            <MutasiForm
+              bedengAsalId={bedengId}
+              tujuanList={tujuanList}
+              populasi={populasi}
+            />
+          </div>
+          <div className="space-y-4">
+            {kartuRiwayatTahap}
+            {kartuMutasi}
+            {kartuKematian}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {kartuRiwayatTahap}
+          {kartuMutasi}
+          {kartuKematian}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Baris({ k, children }: { k: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-redup">{k}</dt>
+      <dd className="mt-0.5">{children}</dd>
     </div>
   );
 }
