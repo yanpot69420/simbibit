@@ -11,6 +11,23 @@ export function angka(n: number | null | undefined): string {
   return new Intl.NumberFormat("id-ID").format(n);
 }
 
+/**
+ * Angka ringkas untuk kartu ringkasan: 1.966.940 -> "1,97 jt", 745.864 -> "746 rb".
+ * Dipakai HANYA di kartu KPI. Tabel, dokumen cetak, dan ekspor Excel tetap
+ * memakai angka penuh — pemeriksa harus bisa menjumlahkan sendiri.
+ */
+export function angkaRingkas(n: number | null | undefined): string {
+  if (n === null || n === undefined) return "—";
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000) {
+    return `${(n / 1_000_000).toFixed(2).replace(".", ",")} jt`;
+  }
+  if (abs >= 10_000) {
+    return `${Math.round(n / 1000).toLocaleString("id-ID")} rb`;
+  }
+  return angka(n);
+}
+
 /** Persentase satu desimal; mengembalikan "—" bila penyebut nol/tidak ada. */
 export function persen(
   pembilang: number | null | undefined,

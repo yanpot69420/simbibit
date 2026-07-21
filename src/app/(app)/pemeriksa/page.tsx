@@ -5,9 +5,8 @@
  *   A. Realisasi & Kontrak      → fokus PPK / Kementerian
  *   B. Mutu & Ketertelusuran    → fokus BPSB
  *
- * Dipilih satu halaman, bukan dua dashboard terpisah: pemeriksa datang
- * sesekali, dan dua layar berarti dua kali beban rawat. Urutan bagian
- * mengikuti instansi akun yang login sehingga yang relevan tampil lebih dulu.
+ * Kepadatan LAPANG: pemeriksa membaca sesekali, sering di tablet, dan
+ * tidak mengejar kecepatan input seperti operator.
  */
 
 import { wajibSesi } from "@/lib/guard";
@@ -23,9 +22,9 @@ import {
 } from "@/db/schema";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { corong, successRate, survivalRate, realisasi, proyeksi, labelKabupaten } from "@/lib/kpi";
-import { Kartu, Kosong, Lencana, Tabel, Td, Th } from "@/components/ui";
-import { Statistik, CorongProduksi, fpersen } from "@/components/kpi-ui";
-import { angka, tanggalPanjang } from "@/lib/utils";
+import { Kartu, Kosong, Lencana, Tabel, Td, Th, Tr, JudulHalaman } from "@/components/ui";
+import { Statistik, CorongProduksi, fpersen, nadaCapaian } from "@/components/kpi-ui";
+import { angka, angkaRingkas, tanggalPanjang } from "@/lib/utils";
 
 export const metadata = { title: "Dashboard pemeriksa — SIMBIBIT" };
 
@@ -40,7 +39,6 @@ export default async function DashboardPemeriksa() {
   ]);
   const proy = await proyeksi(c.siapSalur + c.tersalur);
 
-  /* --- rekap BAST sah per kelompok (bukti serah terima fisik) --- */
   const daftarBast = await db
     .select({
       nomor: bast.nomor,
@@ -55,7 +53,6 @@ export default async function DashboardPemeriksa() {
     .where(eq(bast.status, "terbit"))
     .orderBy(desc(bast.tanggal));
 
-  /* --- asal benih per Delivery Order (hulu rantai audit) --- */
   const daftarDO = await db
     .select({
       nomorDO: penerimaanBenih.nomorDO,
@@ -71,7 +68,6 @@ export default async function DashboardPemeriksa() {
     .leftJoin(masterVarietas, eq(masterVarietas.id, penerimaanBenih.varietasId))
     .orderBy(desc(penerimaanBenih.tanggalTerima));
 
-  /* --- catatan pemeriksaan / sertifikasi BPSB (dicatat pada Seleksi) --- */
   const pemeriksaanBpsb = await db
     .select({
       tanggal: catatanTahap.bpsbTanggal,
@@ -86,9 +82,32 @@ export default async function DashboardPemeriksa() {
     .innerJoin(blok, eq(blok.id, bedeng.blokId))
     .where(and(eq(catatanTahap.tahap, "seleksi"), isNotNull(catatanTahap.bpsbTanggal)))
     .orderBy(desc(catatanTahap.bpsbTanggal))
-    .limit(50);
+    .limit(200);
 
-  const totalBpsbLolos = pemeriksaanBpsb.reduce((s, p) => s + (p.lolos ?? 0), 0);
+  /**
+   * Pemeriksaan dikelompokkan per tanggal+petugas. Satu kunjungan BPSB
+   * mencakup puluhan bedeng, sehingga menampilkannya sebagai baris datar
+   * mengulang tanggal dan nama petugas berpuluh kali dan menenggelamkan
+   * kolom yang justru berbeda (bedeng, label, jumlah).
+   */
+  const grupBpsb = new Map<
+    string,
+    { tanggal: string; petugas: string | null; baris: typeof pemeriksaanBpsb; total: number }
+  >();
+  for (const p of pemeriksaanBpsb) {
+    const kunci = `${p.tanggal}|${p.petugas ?? ""}`;
+    const g = grupBpsb.get(kunci) ?? {
+      tanggal: p.tanggal!,
+      petugas: p.petugas,
+      baris: [] as typeof pemeriksaanBpsb,
+      total: 0,
+    };
+    g.baris.push(p);
+    g.total += p.lolos ?? 0;
+    grupBpsb.set(kunci, g);
+  }
+  const kunjungan = [...grupBpsb.values()];
+  const totalBpsbLolos = kunjungan.reduce((s, g) => s + g.total, 0);
   const bpsbDuluan = sesi.instansi === "bpsb";
 
   /* ---------------------------------------------------------------- */
@@ -97,38 +116,41 @@ export default async function DashboardPemeriksa() {
     <Kartu
       key="realisasi"
       judul="A. Realisasi & Kontrak"
+      ket="Realisasi penyaluran terhadap target kontrak, proyeksi capaian, dan rekap serah terima."
       aksi={
         <Lencana nada={sesi.instansi === "ppk" ? "utama" : "netral"}>
           Fokus PPK / Kementerian
         </Lencana>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Statistik
           label="Realisasi penyaluran"
           nilai={fpersen(real.persen)}
-          nada="utama"
-          ket={`${angka(real.tersalur)} dari target ${angka(real.target)}`}
+          nada={nadaCapaian(real.persen)}
+          ket={`${angkaRingkas(real.tersalur)} dari target ${angkaRingkas(real.target)}`}
         />
         <Statistik
-          label="Proyeksi capaian s.d. Des 2026"
-          nilai={`±${angka(proy.proyeksiCapaian)}`}
-          nada={proy.selisihTarget < 0 ? "ingat" : "utama"}
+          label="Proyeksi s.d. Des 2026"
+          nilai={angkaRingkas(proy.proyeksiCapaian)}
+          nada={nadaCapaian(
+            proy.target ? (proy.proyeksiCapaian / proy.target) * 100 : null,
+          )}
           ket={`${fpersen(proy.target ? (proy.proyeksiCapaian / proy.target) * 100 : null)} dari target`}
         />
         <Statistik
           label="BAST sah diterbitkan"
           nilai={angka(daftarBast.length)}
-          ket={`${angka(c.tersalur)} bibit diserahterimakan`}
+          ket={`${angkaRingkas(c.tersalur)} bibit diserahterimakan`}
         />
         <Statistik
           label="Stok siap salur"
-          nilai={angka(c.siapSalur)}
+          nilai={angkaRingkas(c.siapSalur)}
           ket="lolos seleksi belum teralokasi"
         />
       </div>
 
-      <div className="mt-4 rounded border border-ingat/30 bg-ingat-terang px-3 py-2 text-xs">
+      <div className="mt-4 rounded-md border border-ingat/25 bg-ingat-terang px-3 py-2 text-xs leading-relaxed">
         <b className="text-ingat">Selisih terhadap target kontrak:</b>{" "}
         {proy.selisihTarget < 0 ? "−" : "+"}
         {angka(Math.abs(proy.selisihTarget))} bibit. Dasar hitung (Lampiran B):{" "}
@@ -137,10 +159,12 @@ export default async function DashboardPemeriksa() {
         penyambungan, bukan armada.
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-5 grid gap-5 xl:grid-cols-2">
         <div>
-          <p className="mb-2 text-xs font-medium text-redup">Realisasi per kabupaten</p>
-          <Tabel>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-redup">
+            Realisasi per kabupaten
+          </h3>
+          <Tabel responsif>
             <thead>
               <tr>
                 <Th>Kabupaten</Th>
@@ -151,37 +175,49 @@ export default async function DashboardPemeriksa() {
             </thead>
             <tbody>
               {real.perKabupaten.map((k) => (
-                <tr key={k.kabupaten}>
-                  <Td className="font-medium">{k.label}</Td>
-                  <Td className="tabular text-right">{angka(k.target)}</Td>
-                  <Td className="tabular text-right">{angka(k.tersalur)}</Td>
-                  <Td className="tabular text-right">
+                <Tr key={k.kabupaten}>
+                  <Td label="Kabupaten" className="font-medium">
+                    {k.label}
+                  </Td>
+                  <Td label="Target" className="tabular text-right">
+                    {angka(k.target)}
+                  </Td>
+                  <Td label="Tersalur" className="tabular text-right">
+                    {angka(k.tersalur)}
+                  </Td>
+                  <Td label="Realisasi" className="tabular text-right">
                     {k.tersalur === 0 ? (
-                      <span className="text-bahaya">belum tersalur</span>
+                      <Lencana nada="bahaya">belum tersalur</Lencana>
                     ) : (
                       fpersen(k.target ? (k.tersalur / k.target) * 100 : null)
                     )}
                   </Td>
-                </tr>
+                </Tr>
               ))}
-              <tr className="border-t border-garis font-semibold">
-                <Td>Total</Td>
-                <Td className="tabular text-right">{angka(real.target)}</Td>
-                <Td className="tabular text-right">{angka(real.tersalur)}</Td>
-                <Td className="tabular text-right text-utama">{fpersen(real.persen)}</Td>
-              </tr>
+              <Tr className="border-t-2 border-garis bg-latar/50 font-semibold">
+                <Td label="Kabupaten">Total</Td>
+                <Td label="Target" className="tabular text-right">
+                  {angka(real.target)}
+                </Td>
+                <Td label="Tersalur" className="tabular text-right">
+                  {angka(real.tersalur)}
+                </Td>
+                <Td label="Realisasi" className="tabular text-right">
+                  {fpersen(real.persen)}
+                </Td>
+              </Tr>
             </tbody>
           </Tabel>
         </div>
 
         <div>
-          <p className="mb-2 text-xs font-medium text-redup">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-redup">
             Rekap BAST sah ({daftarBast.length})
-          </p>
+          </h3>
           {daftarBast.length === 0 ? (
             <Kosong>Belum ada BAST terbit.</Kosong>
           ) : (
-            <Tabel>
+            <Tabel responsif>
               <thead>
                 <tr>
                   <Th>Nomor</Th>
@@ -192,17 +228,23 @@ export default async function DashboardPemeriksa() {
               </thead>
               <tbody>
                 {daftarBast.map((b) => (
-                  <tr key={b.nomor}>
-                    <Td className="font-medium">{b.nomor}</Td>
-                    <Td className="text-redup">{tanggalPanjang(b.tanggal)}</Td>
-                    <Td>
+                  <Tr key={b.nomor}>
+                    <Td label="Nomor" className="font-medium">
+                      {b.nomor}
+                    </Td>
+                    <Td label="Tanggal" className="whitespace-nowrap text-redup">
+                      {tanggalPanjang(b.tanggal)}
+                    </Td>
+                    <Td label="Kelompok tani">
                       {b.kelompok}
-                      <span className="block text-xs text-redup">
+                      <span className="block text-xs text-samar">
                         {labelKabupaten(b.kabupaten)} · {b.ketua}
                       </span>
                     </Td>
-                    <Td className="tabular text-right">{angka(b.total)}</Td>
-                  </tr>
+                    <Td label="Jumlah" className="tabular text-right font-medium">
+                      {angka(b.total)}
+                    </Td>
+                  </Tr>
                 ))}
               </tbody>
             </Tabel>
@@ -216,42 +258,40 @@ export default async function DashboardPemeriksa() {
     <Kartu
       key="mutu"
       judul="B. Mutu & Ketertelusuran"
-      aksi={
-        <Lencana nada={sesi.instansi === "bpsb" ? "utama" : "netral"}>Fokus BPSB</Lencana>
-      }
+      ket="Keberhasilan sambung per klon, asal benih per Delivery Order, dan catatan sertifikasi BPSB."
+      aksi={<Lencana nada={sesi.instansi === "bpsb" ? "utama" : "netral"}>Fokus BPSB</Lencana>}
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Statistik
-          label="Success rate sambung (tertimbang)"
+          label="Success rate sambung"
           nilai={fpersen(sr.agregatTertimbang)}
-          nada="utama"
-          ket={`Σ ${angka(sr.berhasil)} ÷ ${angka(sr.disambung)}`}
+          nada={nadaCapaian(sr.agregatTertimbang, { baik: 80, ingat: 70 })}
+          ket={`tertimbang · Σ ${angkaRingkas(sr.berhasil)} ÷ ${angkaRingkas(sr.disambung)}`}
         />
         <Statistik
-          label="Survival rate (batch ber-form)"
+          label="Survival rate"
           nilai={fpersen(sv.persen)}
-          ket={`${sv.batchTerhitung} batch terhitung`}
+          nada={nadaCapaian(sv.persen, { baik: 95, ingat: 85 })}
+          ket={`${sv.batchTerhitung} batch ber-form terhitung`}
         />
         <Statistik
           label="Batch baseline"
           nilai={angka(sv.takTersedia)}
-          ket={
-            <span className="italic">
-              survival tidak tersedia — jumlah semai tak diketahui
-            </span>
-          }
+          ket="survival tidak tersedia — jumlah semai tak diketahui"
         />
         <Statistik
           label="Bibit lolos label BPSB"
-          nilai={angka(totalBpsbLolos)}
-          ket={`${pemeriksaanBpsb.length} catatan pemeriksaan`}
+          nilai={angkaRingkas(totalBpsbLolos)}
+          ket={`${kunjungan.length} kunjungan pemeriksaan`}
         />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-5 grid gap-5 xl:grid-cols-2">
         <div>
-          <p className="mb-2 text-xs font-medium text-redup">Success rate per klon entres</p>
-          <Tabel>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-redup">
+            Success rate per klon entres
+          </h3>
+          <Tabel responsif>
             <thead>
               <tr>
                 <Th>Klon</Th>
@@ -262,137 +302,193 @@ export default async function DashboardPemeriksa() {
             </thead>
             <tbody>
               {sr.perKlon.length === 0 ? (
-                <tr><Td colSpan={4} className="text-redup">Belum ada data monitoring.</Td></tr>
+                <tr>
+                  <Td colSpan={4} className="text-samar">
+                    Belum ada data monitoring.
+                  </Td>
+                </tr>
               ) : (
                 sr.perKlon.map((k) => (
-                  <tr key={k.klon}>
-                    <Td className="font-medium">{k.klon}</Td>
-                    <Td className="tabular text-right">{angka(k.disambung)}</Td>
-                    <Td className="tabular text-right">{angka(k.berhasil)}</Td>
-                    <Td className="tabular text-right font-semibold">{fpersen(k.persen)}</Td>
-                  </tr>
+                  <Tr key={k.klon}>
+                    <Td label="Klon" className="font-medium">
+                      {k.klon}
+                    </Td>
+                    <Td label="Disambung" className="tabular text-right">
+                      {angka(k.disambung)}
+                    </Td>
+                    <Td label="Berhasil" className="tabular text-right">
+                      {angka(k.berhasil)}
+                    </Td>
+                    <Td label="Rate" className="tabular text-right font-semibold">
+                      {fpersen(k.persen)}
+                    </Td>
+                  </Tr>
                 ))
               )}
             </tbody>
           </Tabel>
-          <p className="mt-2 text-xs text-redup">
+          <p className="mt-2 text-xs text-samar">
             Success rate agregat dihitung tertimbang (Σ berhasil ÷ Σ disambung), bukan
             rata-rata persentase antar bedeng.
           </p>
         </div>
 
         <div>
-          <p className="mb-2 text-xs font-medium text-redup">Corong produksi</p>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-redup">
+            Corong produksi
+          </h3>
           <CorongProduksi data={c} />
         </div>
       </div>
 
-      <div className="mt-4">
-        <p className="mb-2 text-xs font-medium text-redup">
+      {/* Asal benih per DO */}
+      <div className="mt-5">
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-redup">
           Asal benih per Delivery Order — hulu rantai audit
-        </p>
-        <Tabel>
+        </h3>
+        <Tabel responsif>
           <thead>
             <tr>
               <Th>No. DO</Th>
-              <Th>Tanggal terima</Th>
+              <Th>Diterima</Th>
               <Th>Pemasok</Th>
               <Th>Varietas</Th>
               <Th className="text-right">Pesan</Th>
               <Th className="text-right">Refraksi</Th>
-              <Th className="text-right">Diterima</Th>
+              <Th className="text-right">Butir diterima</Th>
               <Th>Sumber</Th>
             </tr>
           </thead>
           <tbody>
             {daftarDO.length === 0 ? (
-              <tr><Td colSpan={8} className="text-redup">Belum ada data penerimaan benih.</Td></tr>
+              <tr>
+                <Td colSpan={8} className="text-samar">
+                  Belum ada data penerimaan benih.
+                </Td>
+              </tr>
             ) : (
               daftarDO.map((d) => (
-                <tr key={d.nomorDO}>
-                  <Td className="font-medium">{d.nomorDO}</Td>
-                  <Td className="text-redup">{tanggalPanjang(d.tanggal)}</Td>
-                  <Td>{d.pemasok ?? "—"}</Td>
-                  <Td>{d.varietas ?? "—"}</Td>
-                  <Td className="tabular text-right">{angka(d.pesan)}</Td>
-                  <Td className="tabular text-right">{angka(d.refraksi)}</Td>
-                  <Td className="tabular text-right font-medium">{angka(d.diterima)}</Td>
-                  <Td>
+                <Tr key={d.nomorDO}>
+                  <Td label="No. DO" className="font-medium whitespace-nowrap">
+                    {d.nomorDO}
+                  </Td>
+                  <Td label="Diterima" className="whitespace-nowrap text-redup">
+                    {tanggalPanjang(d.tanggal)}
+                  </Td>
+                  <Td label="Pemasok">{d.pemasok ?? "—"}</Td>
+                  <Td label="Varietas" className="whitespace-nowrap">
+                    {d.varietas ?? "—"}
+                  </Td>
+                  <Td label="Pesan" className="tabular text-right">
+                    {angka(d.pesan)}
+                  </Td>
+                  <Td label="Refraksi" className="tabular text-right">
+                    {angka(d.refraksi)}
+                  </Td>
+                  <Td label="Butir diterima" className="tabular text-right font-medium">
+                    {angka(d.diterima)}
+                  </Td>
+                  <Td label="Sumber">
                     <Lencana nada={d.sumber === "baseline" ? "ingat" : "netral"}>
                       {d.sumber}
                     </Lencana>
                   </Td>
-                </tr>
+                </Tr>
               ))
             )}
           </tbody>
         </Tabel>
-        <p className="mt-2 text-xs text-redup">
-          Jumlah disemai dihitung dari butir <b>diterima</b> (termasuk refraksi), bukan dari
-          jumlah pesanan.
+        <p className="mt-2 text-xs text-samar">
+          Jumlah disemai dihitung dari butir <b>diterima</b> (termasuk refraksi), bukan
+          dari jumlah pesanan.
         </p>
       </div>
 
-      <div className="mt-4">
-        <p className="mb-2 text-xs font-medium text-redup">
-          Catatan pemeriksaan &amp; sertifikasi BPSB ({pemeriksaanBpsb.length})
-        </p>
-        {pemeriksaanBpsb.length === 0 ? (
+      {/* Pemeriksaan BPSB — dikelompokkan per kunjungan */}
+      <div className="mt-5">
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-redup">
+          Catatan pemeriksaan &amp; sertifikasi BPSB
+        </h3>
+        {kunjungan.length === 0 ? (
           <Kosong>Belum ada catatan pemeriksaan BPSB.</Kosong>
         ) : (
-          <Tabel>
-            <thead>
-              <tr>
-                <Th>Tanggal</Th>
-                <Th>Bedeng</Th>
-                <Th>Petugas</Th>
-                <Th>No. label</Th>
-                <Th className="text-right">Jumlah lolos</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {pemeriksaanBpsb.map((p, i) => (
-                <tr key={`${p.label}-${i}`}>
-                  <Td className="text-redup">{tanggalPanjang(p.tanggal)}</Td>
-                  <Td className="font-medium">{p.kodeBlok}-{p.nomorBedeng}</Td>
-                  <Td>{p.petugas ?? "—"}</Td>
-                  <Td className="tabular">{p.label ?? "—"}</Td>
-                  <Td className="tabular text-right">{angka(p.lolos)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </Tabel>
+          <div className="space-y-4">
+            {kunjungan.map((g) => (
+              <div
+                key={`${g.tanggal}-${g.petugas}`}
+                className="overflow-hidden rounded-lg border border-garis"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-garis bg-latar/70 px-3 py-2">
+                  <div>
+                    <span className="text-sm font-medium">{tanggalPanjang(g.tanggal)}</span>
+                    <span className="ml-2 text-xs text-redup">{g.petugas ?? "—"}</span>
+                  </div>
+                  <div className="text-xs text-redup">
+                    {g.baris.length} bedeng ·{" "}
+                    <span className="tabular font-medium text-tinta">
+                      {angka(g.total)}
+                    </span>{" "}
+                    lolos
+                  </div>
+                </div>
+                <Tabel responsif>
+                  <thead>
+                    <tr>
+                      <Th>Bedeng</Th>
+                      <Th>No. label</Th>
+                      <Th className="text-right">Jumlah lolos</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {g.baris.map((p, i) => (
+                      <Tr key={`${p.label}-${i}`}>
+                        <Td label="Bedeng" className="font-medium">
+                          {p.kodeBlok}-{p.nomorBedeng}
+                        </Td>
+                        <Td label="No. label" className="tabular text-redup">
+                          {p.label ?? "—"}
+                        </Td>
+                        <Td label="Jumlah lolos" className="tabular text-right">
+                          {angka(p.lolos)}
+                        </Td>
+                      </Tr>
+                    ))}
+                  </tbody>
+                </Tabel>
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </Kartu>
   );
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-base font-semibold">Dashboard pemeriksa</h1>
-        <p className="text-xs text-redup">
-          Baca-saja. Satu halaman dengan dua bagian: <b>Realisasi &amp; Kontrak</b> untuk
-          PPK/Kementerian dan <b>Mutu &amp; Ketertelusuran</b> untuk BPSB.
-          {sesi.instansi && (
-            <> Bagian yang relevan untuk instansi Anda ({sesi.instansi.toUpperCase()}) ditampilkan lebih dulu.</>
-          )}
-        </p>
-      </div>
-
-      {sesi.peran === "viewer" && (
-        <div className="rounded border border-garis bg-latar px-3 py-2 text-xs text-redup">
-          Akun Anda berperan <b>pemeriksa</b>: seluruh angka di bawah dapat dilihat, tetapi
-          tidak ada tombol yang mengubah data.
-        </div>
-      )}
+    <div className="lapang space-y-5">
+      <JudulHalaman
+        judul="Dashboard pemeriksa"
+        ket={
+          <>
+            Baca-saja. Satu halaman, dua bagian: <b>Realisasi &amp; Kontrak</b> untuk
+            PPK/Kementerian dan <b>Mutu &amp; Ketertelusuran</b> untuk BPSB.
+            {sesi.instansi && (
+              <> Bagian untuk instansi Anda ({sesi.instansi.toUpperCase()}) tampil lebih dulu.</>
+            )}
+          </>
+        }
+        aksi={
+          sesi.peran === "viewer" ? (
+            <Lencana nada="ingat">akses baca-saja</Lencana>
+          ) : undefined
+        }
+      />
 
       {bpsbDuluan ? [bagianMutu, bagianRealisasi] : [bagianRealisasi, bagianMutu]}
 
-      <p className="text-xs text-redup">
-        Klaim audit trail penuh berlaku sejak go-live 1 Agustus 2026. Data{" "}
-        <i>baseline</i> (produksi sebelum sistem ada, tanpa form bertanda tangan) ditandai
-        terpisah dan tidak dicampur dengan data ber-form.
+      <p className="text-xs text-samar">
+        Klaim audit trail penuh berlaku sejak go-live 1 Agustus 2026. Data <i>baseline</i>{" "}
+        (produksi sebelum sistem ada, tanpa form bertanda tangan) ditandai terpisah dan
+        tidak dicampur dengan data ber-form.
       </p>
     </div>
   );

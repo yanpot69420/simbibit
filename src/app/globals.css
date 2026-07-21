@@ -1,23 +1,47 @@
 @import "tailwindcss";
 
 /*
- * Tema terang saja. Aplikasi ini banyak menghasilkan dokumen cetak, dan
- * layar yang seragam dengan hasil cetak mengurangi kejutan saat mencetak.
+ * Tema terang saja — keputusan yang dipertahankan.
+ * Aplikasi ini pabrik dokumen cetak; layar yang seragam dengan hasil cetak
+ * mengurangi kejutan saat mencetak. Sidebar boleh gelap karena ia tidak
+ * pernah ikut tercetak (lihat @media print di bawah).
  */
 
 @theme {
+  /* --- permukaan & garis --- */
   --color-kertas: #ffffff;
-  --color-latar: #f6f7f9;
-  --color-garis: #dfe3e8;
-  --color-tinta: #14181d;
-  --color-redup: #5b6672;
+  --color-latar: #f4f6f5;
+  --color-garis: #e3e8e5;
+  --color-garis-kuat: #c9d2cc;
 
-  --color-utama: #16653a;
-  --color-utama-terang: #e8f3ec;
-  --color-bahaya: #a1231d;
-  --color-bahaya-terang: #fbeceb;
-  --color-ingat: #8a5a00;
+  /* --- teks: tiga tingkat, cukup untuk hierarki tanpa jadi kabur --- */
+  --color-tinta: #111815;
+  --color-redup: #56655d;
+  --color-samar: #8a9691;
+
+  /* --- warna merek --- */
+  --color-utama: #15653a;
+  --color-utama-terang: #e8f2ec;
+  --color-utama-gelap: #0e4527;
+
+  /* --- sidebar (hijau rimba) --- */
+  --color-rimba: #0c3620;
+  --color-rimba-2: #164c2e;
+  --color-rimba-teks: #cfe3d6;
+
+  /*
+   * --- warna SEMANTIK, dipisah dari warna merek ---
+   * Hijau merek dipakai untuk identitas; "baik" dipakai untuk nilai yang
+   * memang memenuhi ambang. Memisahkan keduanya mencegah angka buruk
+   * tampil hijau hanya karena kebetulan berada di kartu utama.
+   */
+  --color-baik: #15803d;
+  --color-baik-terang: #e9f6ed;
+  --color-ingat: #92580a;
   --color-ingat-terang: #fdf3e0;
+  --color-bahaya: #a3231d;
+  --color-bahaya-terang: #fbeceb;
+  --color-netral-terang: #eef1f0;
 }
 
 html {
@@ -29,6 +53,8 @@ body {
   color: var(--color-tinta);
   font-family: ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
   font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Angka sejajar di kolom tabel — hampir semua data di sini berupa jumlah bibit. */
@@ -36,10 +62,76 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * --- Kepadatan ganda ---
+ * Operator mengejar input harian < 45 menit, jadi halaman kerjanya dibuat
+ * PADAT agar lebih banyak baris terlihat tanpa scroll. Pemeriksa membaca
+ * sesekali di tablet, jadi laporan dan dashboard pemeriksa dibuat LAPANG.
+ * Diatur lewat variabel supaya hanya ada satu tempat yang perlu diubah.
+ */
+.padat {
+  --sel-y: 0.3rem;
+  --sel-x: 0.625rem;
+  --kartu-p: 0.875rem;
+  --kartu-gap: 0.625rem;
+}
+.lapang {
+  --sel-y: 0.6rem;
+  --sel-x: 0.875rem;
+  --kartu-p: 1.25rem;
+  --kartu-gap: 1rem;
+}
+/* Bawaan bila halaman belum memilih: ikut padat. */
+body {
+  --sel-y: 0.3rem;
+  --sel-x: 0.625rem;
+  --kartu-p: 0.875rem;
+  --kartu-gap: 0.625rem;
+}
+
 /* Fokus keyboard harus jelas: operator bekerja dengan tab-enter, bukan mouse. */
 :where(a, button, input, select, textarea):focus-visible {
   outline: 2px solid var(--color-utama);
   outline-offset: 1px;
+  border-radius: 3px;
+}
+
+/*
+ * Tabel responsif: di layar sempit tiap baris menjadi kartu bertumpuk
+ * "label: nilai", memakai data-label dari sel. Dipilih daripada geser
+ * horizontal karena pemeriksa membaca di tablet, dan kolom paling kanan
+ * pada geser horizontal praktis tidak pernah terlihat (PRD §14).
+ */
+@media (max-width: 1023px) {
+  table.responsif thead {
+    display: none;
+  }
+  table.responsif tr {
+    display: block;
+    border: 1px solid var(--color-garis);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    background: var(--color-kertas);
+  }
+  table.responsif td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    border: 0 !important;
+    padding: 3px 0 !important;
+    text-align: right !important;
+  }
+  table.responsif td::before {
+    content: attr(data-label);
+    color: var(--color-redup);
+    font-size: 12px;
+    text-align: left;
+    flex: 0 0 auto;
+  }
+  table.responsif td:empty {
+    display: none;
+  }
 }
 
 @media print {

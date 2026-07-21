@@ -1,12 +1,11 @@
 /**
  * Komponen tampilan KPI bersama — dipakai pratinjau laporan (#11),
  * dashboard KPI (#12), dan dashboard pemeriksa (#13).
- * Presentasional (tanpa "use client"); semua perhitungan datang dari lib/kpi.
+ * Presentasional; semua perhitungan datang dari lib/kpi.
  */
 
 import * as React from "react";
-import { angka } from "@/lib/utils";
-import { cn } from "@/lib/utils";
+import { angka, angkaRingkas, cn } from "@/lib/utils";
 import type { Corong } from "@/lib/kpi";
 
 /** Persen bergaya Indonesia; "tidak tersedia" bila null (bukan 0%). */
@@ -15,15 +14,41 @@ export function fpersen(n: number | null | undefined): string {
   return `${n.toFixed(1).replace(".", ",")}%`;
 }
 
-type Nada = "utama" | "ingat" | "bahaya" | "netral";
+export type Nada = "baik" | "ingat" | "bahaya" | "netral";
+
+/**
+ * Menentukan nada dari capaian terhadap ambang.
+ *
+ * Dipisahkan menjadi fungsi supaya warna mengikuti MAKNA angka, bukan posisi
+ * kartunya. Sebelumnya realisasi 2,4% tampil hijau hanya karena berada di
+ * kartu utama — memberi kesan "aman" pada angka yang justru harus menarik
+ * perhatian.
+ */
+export function nadaCapaian(
+  persen: number | null,
+  ambang: { baik: number; ingat: number } = { baik: 90, ingat: 60 },
+): Nada {
+  if (persen === null) return "netral";
+  if (persen >= ambang.baik) return "baik";
+  if (persen >= ambang.ingat) return "ingat";
+  return "bahaya";
+}
+
 const AKSEN: Record<Nada, string> = {
-  utama: "text-utama",
+  baik: "text-baik",
   ingat: "text-ingat",
   bahaya: "text-bahaya",
   netral: "text-tinta",
 };
 
-/** Kartu angka besar (stat tile). */
+const PITA: Record<Nada, string> = {
+  baik: "bg-baik",
+  ingat: "bg-ingat",
+  bahaya: "bg-bahaya",
+  netral: "bg-garis-kuat",
+};
+
+/** Kartu angka besar. `nada` menyatakan penilaian, bukan sekadar hiasan. */
 export function Statistik({
   label,
   nilai,
@@ -38,17 +63,22 @@ export function Statistik({
   takTersedia?: boolean;
 }) {
   return (
-    <div className="rounded-lg border border-garis bg-kertas px-4 py-3">
-      <div className="text-xs text-redup">{label}</div>
-      <div
-        className={cn(
-          "tabular mt-0.5 text-2xl font-semibold",
-          takTersedia ? "text-redup italic" : AKSEN[nada],
-        )}
-      >
-        {takTersedia ? "tidak tersedia" : nilai}
+    <div className="relative overflow-hidden rounded-lg border border-garis bg-kertas px-3.5 py-3">
+      <span className={cn("absolute inset-y-0 left-0 w-1", PITA[nada])} aria-hidden />
+      <div className="pl-1.5">
+        <div className="text-[11px] font-medium uppercase tracking-wide text-redup">
+          {label}
+        </div>
+        <div
+          className={cn(
+            "tabular mt-1 text-2xl font-semibold leading-none tracking-tight",
+            takTersedia ? "text-samar italic text-base" : AKSEN[nada],
+          )}
+        >
+          {takTersedia ? "tidak tersedia" : nilai}
+        </div>
+        {ket && <div className="mt-1.5 text-xs leading-snug text-redup">{ket}</div>}
       </div>
-      {ket && <div className="mt-0.5 text-xs text-redup">{ket}</div>}
     </div>
   );
 }
@@ -64,8 +94,9 @@ const NAMA_TAHAP_CORONG: [keyof Corong, string][] = [
 ];
 
 /**
- * Corong produksi. Bila `proyeksi` diberikan, ditampilkan garis proyeksi
- * capaian & target di bawah corong (dashboard #12).
+ * Corong produksi. Batang menyusut mengikuti jumlah, dan tiap tahap
+ * menampilkan persentasenya terhadap populasi supaya penyusutan terbaca
+ * tanpa perlu menghitung sendiri.
  */
 export function CorongProduksi({
   data,
@@ -75,36 +106,50 @@ export function CorongProduksi({
   proyeksi?: { proyeksiCapaian: number; target: number; tersambungProyeksi: number };
 }) {
   const maks = Math.max(data.populasi, 1);
+
   return (
-    <div className="space-y-1.5">
-      {NAMA_TAHAP_CORONG.map(([kunci, nama]) => {
+    <div className="space-y-2">
+      {NAMA_TAHAP_CORONG.map(([kunci, nama], i) => {
         const n = data[kunci];
-        const lebar = Math.max(0.5, (n / maks) * 100);
+        const lebar = Math.max(0.6, (n / maks) * 100);
+        const bagian = (n / maks) * 100;
         return (
-          <div key={kunci} className="flex items-center gap-2">
-            <span className="w-32 shrink-0 text-xs text-redup">{nama}</span>
-            <div className="h-5 flex-1 rounded bg-latar">
+          <div
+            key={kunci}
+            className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[9.5rem_1fr_auto]"
+          >
+            <span className="text-xs text-redup sm:truncate">{nama}</span>
+            {/* Batang pindah ke baris sendiri di layar sempit agar tetap terbaca. */}
+            <div className="col-span-2 h-5 rounded bg-latar sm:col-span-1">
               <div
-                className="flex h-5 items-center rounded bg-utama px-1.5"
-                style={{ width: `${lebar}%` }}
-                title={angka(n)}
+                className="h-5 rounded bg-utama transition-[width]"
+                style={{ width: `${lebar}%`, opacity: 1 - i * 0.07 }}
               />
             </div>
-            <span className="tabular w-20 shrink-0 text-right text-xs font-medium">
+            <span className="tabular whitespace-nowrap text-right text-xs font-medium">
               {angka(n)}
+              <span className="ml-1.5 font-normal text-samar">
+                {bagian.toFixed(0)}%
+              </span>
             </span>
           </div>
         );
       })}
 
       {proyeksi && (
-        <div className="mt-3 rounded border border-ingat/30 bg-ingat-terang px-3 py-2 text-xs">
-          <span className="font-medium text-ingat">Proyeksi capaian s.d. Des 2026:</span>{" "}
-          ±{angka(proyeksi.proyeksiCapaian)} bibit ·{" "}
-          <span className="text-redup">
-            {fpersen(proyeksi.target ? (proyeksi.proyeksiCapaian / proyeksi.target) * 100 : null)}{" "}
-            dari target {angka(proyeksi.target)}. Pembatas: kapasitas penyambungan (Lampiran B).
-          </span>
+        <div className="mt-3 rounded-md border border-ingat/25 bg-ingat-terang px-3 py-2 text-xs leading-relaxed">
+          <span className="font-semibold text-ingat">Proyeksi s.d. Des 2026:</span>{" "}
+          <span className="tabular font-medium">
+            {angkaRingkas(proyeksi.proyeksiCapaian)}
+          </span>{" "}
+          bibit —{" "}
+          <span className="tabular">
+            {fpersen(
+              proyeksi.target ? (proyeksi.proyeksiCapaian / proyeksi.target) * 100 : null,
+            )}
+          </span>{" "}
+          dari target {angkaRingkas(proyeksi.target)}. Pembatas: kapasitas penyambungan,
+          bukan armada (Lampiran B).
         </div>
       )}
     </div>

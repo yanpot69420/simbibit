@@ -4,23 +4,23 @@
  */
 
 import { Kartu, Tabel, Td, Th, Lencana } from "@/components/ui";
-import { Statistik, CorongProduksi, fpersen } from "@/components/kpi-ui";
-import { angka, tanggalPanjang } from "@/lib/utils";
+import { Statistik, CorongProduksi, fpersen, nadaCapaian } from "@/components/kpi-ui";
+import { angka, angkaRingkas, tanggalPanjang } from "@/lib/utils";
 import type { DataLaporan } from "@/lib/laporan-mingguan";
 
 export function PratinjauLaporan({ data: d }: { data: DataLaporan }) {
   const { corong: c, successRate: sr, survival: sv, realisasi: real, proyeksi: proy, aktivitas: akt } = d;
 
   return (
-    <div className="space-y-4">
+    <div className="lapang space-y-4">
       {/* Bagian A */}
       <Kartu judul="A. Realisasi & Kontrak" aksi={<Lencana nada="netral">PPK / Kementerian</Lencana>}>
         <div className="grid gap-3 sm:grid-cols-3">
           <Statistik
             label="Realisasi penyaluran"
             nilai={fpersen(real.persen)}
-            nada="utama"
-            ket={`${angka(real.tersalur)} dari target ${angka(real.target)} bibit`}
+            nada={nadaCapaian(real.persen)}
+            ket={`${angkaRingkas(real.tersalur)} dari target ${angkaRingkas(real.target)} bibit`}
           />
           <Statistik
             label="Tersalur pekan ini"
@@ -76,7 +76,7 @@ export function PratinjauLaporan({ data: d }: { data: DataLaporan }) {
           <Statistik
             label="Success rate sambung (tertimbang)"
             nilai={fpersen(sr.agregatTertimbang)}
-            nada="utama"
+            nada={nadaCapaian(sr.agregatTertimbang, { baik: 80, ingat: 70 })}
             ket={
               <>
                 Σ berhasil {angka(sr.berhasil)} ÷ Σ disambung {angka(sr.disambung)}.{" "}

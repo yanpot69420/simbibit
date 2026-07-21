@@ -1,21 +1,15 @@
 /**
  * Dashboard KPI + corong proyeksi (#12).
- * Tampilan LIVE (tanpa cutoff) untuk operator/admin: success rate agregat
- * & per klon, survival rate, realisasi penyaluran, dan corong dengan proyeksi
- * capaian (PRD §9, §9.1).
+ * Tampilan LIVE (tanpa cutoff) untuk operator/admin. Kepadatan PADAT:
+ * operator mengejar input harian < 45 menit, jadi lebih banyak baris
+ * terlihat lebih berharga daripada kelegaan.
  */
 
 import { wajibSesi } from "@/lib/guard";
-import {
-  corong,
-  successRate,
-  survivalRate,
-  realisasi,
-  proyeksi,
-} from "@/lib/kpi";
-import { Kartu, Tabel, Td, Th, Lencana, TautanTombol } from "@/components/ui";
-import { Statistik, CorongProduksi, fpersen } from "@/components/kpi-ui";
-import { angka } from "@/lib/utils";
+import { corong, successRate, survivalRate, realisasi, proyeksi } from "@/lib/kpi";
+import { Kartu, Tabel, Td, Th, Tr, Lencana, JudulHalaman } from "@/components/ui";
+import { Statistik, CorongProduksi, fpersen, nadaCapaian } from "@/components/kpi-ui";
+import { angka, angkaRingkas } from "@/lib/utils";
 
 export const metadata = { title: "Dashboard — SIMBIBIT" };
 
@@ -30,45 +24,49 @@ export default async function Dashboard() {
   ]);
   const proy = await proyeksi(c.siapSalur + c.tersalur);
 
-  // Kesenjangan tertimbang vs rata-rata persen — ditonjolkan karena inilah
-  // yang membedakan angka resmi dari intuisi (PRD §9).
   const selisihMetode =
     sr.agregatTertimbang !== null && sr.rataRataPersen !== null
       ? sr.agregatTertimbang - sr.rataRataPersen
       : null;
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-base font-semibold">Dashboard KPI</h1>
-        <p className="text-xs text-redup">
-          Angka langsung (tanpa cutoff). Untuk laporan resmi ber-snapshot, gunakan{" "}
-          <a className="text-utama underline" href="/laporan/mingguan">Laporan mingguan</a>.
-        </p>
-      </div>
+    <div className="padat space-y-4">
+      <JudulHalaman
+        judul="Dashboard KPI"
+        ket={
+          <>
+            Angka langsung tanpa cutoff. Untuk laporan resmi ber-snapshot, gunakan{" "}
+            <a className="text-utama underline" href="/laporan/mingguan">
+              Laporan mingguan
+            </a>
+            .
+          </>
+        }
+      />
 
-      {/* KPI utama */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* KPI utama — nada mengikuti capaian, bukan posisi kartu. */}
+      <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
         <Statistik
           label="Realisasi penyaluran"
           nilai={fpersen(real.persen)}
-          nada="utama"
-          ket={`${angka(real.tersalur)} / target ${angka(real.target)}`}
+          nada={nadaCapaian(real.persen)}
+          ket={`${angkaRingkas(real.tersalur)} dari target ${angkaRingkas(real.target)}`}
         />
         <Statistik
-          label="Success rate sambung (tertimbang)"
+          label="Success rate sambung"
           nilai={fpersen(sr.agregatTertimbang)}
-          nada="utama"
-          ket={`Σ ${angka(sr.berhasil)} berhasil ÷ ${angka(sr.disambung)} disambung`}
+          nada={nadaCapaian(sr.agregatTertimbang, { baik: 80, ingat: 70 })}
+          ket={`tertimbang · Σ ${angkaRingkas(sr.berhasil)} ÷ ${angkaRingkas(sr.disambung)}`}
         />
         <Statistik
-          label="Survival rate (batch ber-form)"
+          label="Survival rate"
           nilai={fpersen(sv.persen)}
-          ket={`${sv.batchTerhitung} batch · ${sv.takTersedia} baseline N/A`}
+          nada={nadaCapaian(sv.persen, { baik: 95, ingat: 85 })}
+          ket={`${sv.batchTerhitung} batch ber-form · ${sv.takTersedia} baseline N/A`}
         />
         <Statistik
           label="Stok siap salur"
-          nilai={angka(c.siapSalur)}
+          nilai={angkaRingkas(c.siapSalur)}
           ket="lolos seleksi belum teralokasi"
         />
       </div>
@@ -76,13 +74,14 @@ export default async function Dashboard() {
       {/* Corong + proyeksi */}
       <Kartu
         judul="Corong produksi & proyeksi capaian"
+        ket="Pembatas capaian adalah kapasitas penyambungan, bukan armada."
         aksi={
           proy.selisihTarget < 0 ? (
             <Lencana nada="bahaya">
-              −{angka(Math.abs(proy.selisihTarget))} dari target
+              −{angkaRingkas(Math.abs(proy.selisihTarget))} dari target
             </Lencana>
           ) : (
-            <Lencana nada="utama">memenuhi target</Lencana>
+            <Lencana nada="baik">memenuhi target</Lencana>
           )
         }
       >
@@ -94,22 +93,27 @@ export default async function Dashboard() {
             tersambungProyeksi: proy.tersambungProyeksi,
           }}
         />
-        <p className="mt-3 text-xs text-redup">
-          Proyeksi (Lampiran B): {angka(proy.kapasitasSambungMinggu)}/minggu ×{" "}
-          {proy.jendelaMinggu} minggu × yield {fpersen(proy.yieldPersen)} + stok siap salur ={" "}
-          ±{angka(proy.proyeksiCapaian)}. Selisih terhadap target{" "}
-          <b className={proy.selisihTarget < 0 ? "text-bahaya" : "text-utama"}>
-            {proy.selisihTarget < 0 ? "−" : "+"}
-            {angka(Math.abs(proy.selisihTarget))}
-          </b>
-          . Pembatas: kapasitas penyambungan, bukan armada.
-        </p>
       </Kartu>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Success rate per klon + metode */}
-        <Kartu judul="Success rate per klon entres">
-          <Tabel>
+      <div className="grid gap-4 xl:grid-cols-2">
+        {/* Success rate per klon */}
+        <Kartu
+          judul="Success rate per klon entres"
+          ket={
+            selisihMetode !== null && Math.abs(selisihMetode) >= 0.05 ? (
+              <>
+                Angka resmi <b>tertimbang</b>; rata-rata persen antar bedeng{" "}
+                {fpersen(sr.rataRataPersen)} — berbeda{" "}
+                {Math.abs(selisihMetode).toFixed(1).replace(".", ",")} poin karena bedeng
+                besar berbobot lebih.
+              </>
+            ) : (
+              "Σ berhasil ÷ Σ disambung (tertimbang)."
+            )
+          }
+          padat
+        >
+          <Tabel responsif>
             <thead>
               <tr>
                 <Th>Klon</Th>
@@ -120,42 +124,50 @@ export default async function Dashboard() {
             </thead>
             <tbody>
               {sr.perKlon.length === 0 ? (
-                <tr><Td colSpan={4} className="text-redup">Belum ada data monitoring.</Td></tr>
+                <tr>
+                  <Td colSpan={4} className="text-samar">
+                    Belum ada data monitoring.
+                  </Td>
+                </tr>
               ) : (
                 sr.perKlon.map((k) => (
-                  <tr key={k.klon}>
-                    <Td className="font-medium">{k.klon}</Td>
-                    <Td className="tabular text-right">{angka(k.disambung)}</Td>
-                    <Td className="tabular text-right">{angka(k.berhasil)}</Td>
-                    <Td className="tabular text-right font-semibold">{fpersen(k.persen)}</Td>
-                  </tr>
+                  <Tr key={k.klon}>
+                    <Td label="Klon" className="font-medium">
+                      {k.klon}
+                    </Td>
+                    <Td label="Disambung" className="tabular text-right">
+                      {angka(k.disambung)}
+                    </Td>
+                    <Td label="Berhasil" className="tabular text-right">
+                      {angka(k.berhasil)}
+                    </Td>
+                    <Td label="Rate" className="tabular text-right font-semibold">
+                      {fpersen(k.persen)}
+                    </Td>
+                  </Tr>
                 ))
               )}
-              <tr className="border-t border-garis">
-                <Td className="font-semibold">Agregat (tertimbang)</Td>
-                <Td className="tabular text-right">{angka(sr.disambung)}</Td>
-                <Td className="tabular text-right">{angka(sr.berhasil)}</Td>
-                <Td className="tabular text-right font-semibold text-utama">
+              <Tr className="border-t-2 border-garis bg-latar/50">
+                <Td label="Klon" className="font-semibold">
+                  Agregat (tertimbang)
+                </Td>
+                <Td label="Disambung" className="tabular text-right">
+                  {angka(sr.disambung)}
+                </Td>
+                <Td label="Berhasil" className="tabular text-right">
+                  {angka(sr.berhasil)}
+                </Td>
+                <Td label="Rate" className="tabular text-right font-semibold text-utama">
                   {fpersen(sr.agregatTertimbang)}
                 </Td>
-              </tr>
+              </Tr>
             </tbody>
           </Tabel>
-          <p className="mt-2 text-xs text-redup">
-            Angka resmi <b>tertimbang</b> ({fpersen(sr.agregatTertimbang)}). Rata-rata
-            persen antar bedeng {fpersen(sr.rataRataPersen)}
-            {selisihMetode !== null && Math.abs(selisihMetode) >= 0.05 && (
-              <>
-                {" "}— berbeda {Math.abs(selisihMetode).toFixed(1).replace(".", ",")} poin
-                karena bedeng besar berbobot lebih. Rata-rata persen bisa menyesatkan.
-              </>
-            )}
-          </p>
         </Kartu>
 
         {/* Realisasi per kabupaten */}
-        <Kartu judul="Realisasi penyaluran per kabupaten">
-          <Tabel>
+        <Kartu judul="Realisasi penyaluran per kabupaten" padat>
+          <Tabel responsif>
             <thead>
               <tr>
                 <Th>Kabupaten</Th>
@@ -168,26 +180,38 @@ export default async function Dashboard() {
               {real.perKabupaten.map((k) => {
                 const pct = k.target ? (k.tersalur / k.target) * 100 : null;
                 return (
-                  <tr key={k.kabupaten}>
-                    <Td className="font-medium">{k.label}</Td>
-                    <Td className="tabular text-right">{angka(k.target)}</Td>
-                    <Td className="tabular text-right">{angka(k.tersalur)}</Td>
-                    <Td className="tabular text-right">
+                  <Tr key={k.kabupaten}>
+                    <Td label="Kabupaten" className="font-medium">
+                      {k.label}
+                    </Td>
+                    <Td label="Target" className="tabular text-right">
+                      {angka(k.target)}
+                    </Td>
+                    <Td label="Tersalur" className="tabular text-right">
+                      {angka(k.tersalur)}
+                    </Td>
+                    <Td label="Realisasi" className="tabular text-right">
                       {k.tersalur === 0 ? (
                         <Lencana nada="bahaya">belum tersalur</Lencana>
                       ) : (
                         <span className="font-medium">{fpersen(pct)}</span>
                       )}
                     </Td>
-                  </tr>
+                  </Tr>
                 );
               })}
-              <tr className="border-t border-garis font-semibold">
-                <Td>Total</Td>
-                <Td className="tabular text-right">{angka(real.target)}</Td>
-                <Td className="tabular text-right">{angka(real.tersalur)}</Td>
-                <Td className="tabular text-right text-utama">{fpersen(real.persen)}</Td>
-              </tr>
+              <Tr className="border-t-2 border-garis bg-latar/50 font-semibold">
+                <Td label="Kabupaten">Total</Td>
+                <Td label="Target" className="tabular text-right">
+                  {angka(real.target)}
+                </Td>
+                <Td label="Tersalur" className="tabular text-right">
+                  {angka(real.tersalur)}
+                </Td>
+                <Td label="Realisasi" className="tabular text-right text-bahaya">
+                  {fpersen(real.persen)}
+                </Td>
+              </Tr>
             </tbody>
           </Tabel>
         </Kartu>
@@ -196,13 +220,15 @@ export default async function Dashboard() {
       {/* Realisasi per kelompok tani */}
       <Kartu
         judul="Realisasi per kelompok tani"
+        ket="Baris bertanda merah punya target tetapi belum menerima BAST sah — perlu dijadwalkan."
         aksi={
-          <span className="text-xs text-redup">
-            {real.perKelompok.filter((k) => k.tersalur === 0).length} kelompok belum menerima
-          </span>
+          <Lencana nada="ingat">
+            {real.perKelompok.filter((k) => k.tersalur === 0).length} belum menerima
+          </Lencana>
         }
+        padat
       >
-        <Tabel>
+        <Tabel responsif>
           <thead>
             <tr>
               <Th>Kelompok tani</Th>
@@ -215,33 +241,42 @@ export default async function Dashboard() {
           <tbody>
             {real.perKelompok.map((k) => {
               const pct = k.target ? (k.tersalur / k.target) * 100 : null;
+              const kosong = k.tersalur === 0;
               return (
-                <tr key={`${k.nama}-${k.kabupaten}`} className={k.tersalur === 0 ? "bg-bahaya-terang/30" : ""}>
-                  <Td className="font-medium">{k.nama}</Td>
-                  <Td className="text-redup">{k.label}</Td>
-                  <Td className="tabular text-right">{angka(k.target)}</Td>
-                  <Td className="tabular text-right">{angka(k.tersalur)}</Td>
-                  <Td className="tabular text-right">
-                    {k.tersalur === 0 ? <span className="text-bahaya">0%</span> : fpersen(pct)}
+                <Tr
+                  key={`${k.nama}-${k.kabupaten}`}
+                  className={kosong ? "bg-bahaya-terang/40" : ""}
+                >
+                  <Td label="Kelompok tani" className="font-medium">
+                    {k.nama}
                   </Td>
-                </tr>
+                  <Td label="Kabupaten" className="text-redup">
+                    {k.label}
+                  </Td>
+                  <Td label="Target" className="tabular text-right">
+                    {angka(k.target)}
+                  </Td>
+                  <Td label="Tersalur" className="tabular text-right">
+                    {angka(k.tersalur)}
+                  </Td>
+                  <Td label="Realisasi" className="tabular text-right">
+                    {kosong ? (
+                      <span className="font-medium text-bahaya">0%</span>
+                    ) : (
+                      fpersen(pct)
+                    )}
+                  </Td>
+                </Tr>
               );
             })}
           </tbody>
         </Tabel>
-        <p className="mt-2 text-xs text-redup">
-          Kelompok dengan latar merah punya target tetapi belum menerima BAST sah — perlu
-          dijadwalkan. Kelompok tani baru dapat ditambah kapan saja di{" "}
-          <TautanTombol href="/master/kelompok-tani" varian="halus" className="p-0 text-xs underline">
-            Master
-          </TautanTombol>.
-        </p>
       </Kartu>
 
-      <p className="text-xs text-redup">
-        Survival rate hanya dihitung untuk {sv.batchTerhitung} batch ber-form (jumlah semai
-        diketahui). {sv.takTersedia} batch baseline ditandai <i>tidak tersedia</i>, bukan diisi
-        angka karangan (PRD §9).
+      <p className="text-xs text-samar">
+        Survival rate hanya dihitung untuk {sv.batchTerhitung} batch ber-form yang jumlah
+        semainya diketahui. {sv.takTersedia} batch baseline ditandai <i>tidak tersedia</i>,
+        bukan diisi angka karangan (PRD §9).
       </p>
     </div>
   );
