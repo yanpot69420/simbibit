@@ -46,8 +46,13 @@ const GRUP: Grup[] = [
   {
     judul: "Laporan",
     butir: [
-      { href: "/dashboard", label: "Dashboard KPI", ikon: LayoutDashboard, peran: ["admin", "operator"] },
+      // Laporan didahulukan: ia keluaran yang tidak ada di tempat lain.
+      // Dashboard KPI & Pemeriksa turun urutan karena isinya kini sudah
+      // tampil di beranda sesuai peran — rutenya tetap ada karena masih
+      // berguna (operator meninjau tampilan pemeriksa, tautan yang terlanjur
+      // dibagikan tidak mati).
       { href: "/laporan", label: "Laporan", ikon: FileText },
+      { href: "/dashboard", label: "Dashboard KPI", ikon: LayoutDashboard, peran: ["admin", "operator"] },
       { href: "/pemeriksa", label: "Pemeriksa", ikon: ShieldCheck },
     ],
   },

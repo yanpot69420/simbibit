@@ -1,122 +1,124 @@
+/**
+ * Beranda adaptif — isinya mengikuti peran, agar setiap pengguna mendarat
+ * langsung di layar yang memang ia butuhkan:
+ *
+ *   Operator : DAFTAR TUNGGAKAN di paling atas, lalu ringkasan KPI.
+ *   Admin    : Dashboard KPI penuh (admin bukan pengguna harian, PRD §5.1).
+ *   Pemeriksa: isi dashboard pemeriksa, urutan bagian mengikuti instansi.
+ *
+ * Kenapa tunggakan tetap paling atas untuk operator: PRD §1.1 butir 3
+ * MENGHAPUS notifikasi sistem dari MVP dengan alasan "operator login tiap
+ * hari dan sudah punya daftar tunggakan", dan §10.2 menempatkannya "di
+ * beranda operator". Daftar itu satu-satunya jaring pengaman agar monitoring
+ * jatuh tempo, selisih, dan trip tertunda tidak terlupakan — jadi ia tidak
+ * boleh tergeser oleh KPI, yang sifatnya meninjau, bukan mengerjakan.
+ */
+
 import { wajibSesi } from "@/lib/guard";
-import { db } from "@/db";
-import { bedeng, catatanTahap, bast } from "@/db/schema";
-import { count, sql } from "drizzle-orm";
-import { Kartu, Lencana, TautanTombol } from "@/components/ui";
-import { angka } from "@/lib/utils";
+import { Kartu, Lencana, TautanTombol, JudulHalaman } from "@/components/ui";
 import { ambilTunggakan } from "@/lib/tunggakan";
 import { DaftarTunggakan } from "./tunggakan";
+import { IsiDashboard } from "./dashboard/isi";
+import { IsiPemeriksa } from "./pemeriksa/isi";
 
 export default async function Beranda() {
   const sesi = await wajibSesi();
 
-  const [statBedeng] = await db
-    .select({
-      total: count(),
-      kosong: sql<number>`count(*) filter (where ${bedeng.status} = 'kosong')::int`,
-      tersambung: sql<number>`count(*) filter (where ${bedeng.status} = 'tersambung')::int`,
-      siapSalur: sql<number>`count(*) filter (where ${bedeng.status} = 'siap_salur')::int`,
-    })
-    .from(bedeng);
+  /* --- Pemeriksa: langsung ke tujuannya --- */
+  if (sesi.peran === "viewer") {
+    return (
+      <div className="lapang space-y-5">
+        <JudulHalaman
+          judul={`Selamat datang, ${sesi.nama}`}
+          ket={
+            <>
+              Rekap resmi persemaian. Dua bagian: <b>Realisasi &amp; Kontrak</b> untuk
+              PPK/Kementerian dan <b>Mutu &amp; Ketertelusuran</b> untuk BPSB.
+              {sesi.instansi && (
+                <> Bagian untuk instansi Anda ({sesi.instansi.toUpperCase()}) tampil lebih dulu.</>
+              )}
+            </>
+          }
+          aksi={<Lencana nada="ingat">akses baca-saja</Lencana>}
+        />
 
-  const [statBast] = await db
-    .select({
-      terbit: sql<number>`count(*) filter (where ${bast.status} = 'terbit')::int`,
-      tersalur: sql<number>`coalesce(sum(${bast.totalJumlah}) filter (where ${bast.status} = 'terbit'), 0)::int`,
-    })
-    .from(bast);
+        <IsiPemeriksa instansi={sesi.instansi} />
 
-  const [statCatatan] = await db
-    .select({
-      total: count(),
-      selisih: sql<number>`count(*) filter (where ${catatanTahap.selisihBelumDijelaskan}) ::int`,
-    })
-    .from(catatanTahap);
+        <p className="text-xs text-samar">
+          Klaim audit trail penuh berlaku sejak go-live 1 Agustus 2026. Data{" "}
+          <i>baseline</i> (produksi sebelum sistem ada, tanpa form bertanda tangan)
+          ditandai terpisah dan tidak dicampur dengan data ber-form.
+        </p>
+      </div>
+    );
+  }
 
+  /* --- Admin: peninjau, bukan pengguna harian --- */
+  if (sesi.peran === "admin") {
+    return (
+      <div className="padat space-y-4">
+        <JudulHalaman
+          judul={`Selamat datang, ${sesi.nama}`}
+          ket="Ringkasan KPI persemaian. Kelola akun dan konfigurasi lewat Master data."
+          aksi={
+            <TautanTombol href="/master" varian="biasa">
+              Master data
+            </TautanTombol>
+          }
+        />
+        <IsiDashboard />
+      </div>
+    );
+  }
+
+  /* --- Operator: yang harus dikerjakan hari ini, baru angkanya --- */
   const tunggakan = await ambilTunggakan();
+  const mendesak = tunggakan.filter((t) => t.mendesak).length;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-base font-semibold">Beranda</h1>
-          <p className="text-xs text-redup">
-            Selamat datang, {sesi.nama}.
-          </p>
-        </div>
-        {sesi.peran !== "viewer" && (
-          <TautanTombol href="/bedeng" varian="utama">
-            Buka daftar bedeng
-          </TautanTombol>
-        )}
-      </div>
+    <div className="padat space-y-4">
+      <JudulHalaman
+        judul={`Selamat datang, ${sesi.nama}`}
+        ket="Yang menunggu tindakan tampil lebih dulu; ringkasan KPI menyusul di bawahnya."
+        aksi={
+          <>
+            <TautanTombol href="/bedeng" varian="utama">
+              Input bedeng
+            </TautanTombol>
+            <TautanTombol href="/pemeliharaan" varian="biasa">
+              Log pemeliharaan
+            </TautanTombol>
+          </>
+        }
+      />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Angka judul="Bedeng terdaftar" nilai={statBedeng?.total ?? 0} />
-        <Angka
-          judul="Sudah tersambung"
-          nilai={statBedeng?.tersambung ?? 0}
-          catatan={`${statBedeng?.kosong ?? 0} masih kosong`}
-        />
-        <Angka
-          judul="Bibit tersalur"
-          nilai={statBast?.tersalur ?? 0}
-          catatan={`${statBast?.terbit ?? 0} BAST terbit`}
-        />
-        <Angka
-          judul="Catatan tahap"
-          nilai={statCatatan?.total ?? 0}
-          catatan={
-            statCatatan?.selisih
-              ? `${statCatatan.selisih} selisih belum dijelaskan`
-              : "semua balance"
-          }
-          peringatan={Boolean(statCatatan?.selisih)}
-        />
-      </div>
-
+      {/* Tunggakan = pengganti notifikasi (PRD §1.1 butir 3). Tetap di puncak. */}
       <Kartu
         judul="Daftar tunggakan"
+        ket="Menggantikan notifikasi otomatis: semua yang menunggu tindakan dikumpulkan di sini."
         aksi={
-          tunggakan.length > 0 ? (
-            <Lencana nada="ingat">{tunggakan.length} butir</Lencana>
+          tunggakan.length === 0 ? (
+            <Lencana nada="baik">bersih</Lencana>
+          ) : mendesak > 0 ? (
+            <Lencana nada="bahaya">
+              {tunggakan.length} butir · {mendesak} mendesak
+            </Lencana>
           ) : (
-            <Lencana nada="utama">Bersih</Lencana>
+            <Lencana nada="ingat">{tunggakan.length} butir</Lencana>
           )
         }
       >
-        <p className="mb-3 text-xs text-redup">
-          Menggantikan notifikasi otomatis: semua yang menunggu tindakan
-          dikumpulkan di sini, karena operator membuka aplikasi ini setiap hari.
-        </p>
         <DaftarTunggakan butir={tunggakan} />
       </Kartu>
-    </div>
-  );
-}
 
-function Angka({
-  judul,
-  nilai,
-  catatan,
-  peringatan,
-}: {
-  judul: string;
-  nilai: number;
-  catatan?: string;
-  peringatan?: boolean;
-}) {
-  return (
-    <div className="rounded-lg border border-garis bg-kertas px-4 py-3">
-      <div className="text-xs text-redup">{judul}</div>
-      <div className="tabular mt-0.5 text-xl font-semibold">{angka(nilai)}</div>
-      {catatan && (
-        <div
-          className={`mt-0.5 text-xs ${peringatan ? "text-ingat" : "text-redup"}`}
-        >
-          {catatan}
-        </div>
-      )}
+      <div className="flex items-baseline justify-between gap-3 pt-1">
+        <h2 className="text-sm font-semibold tracking-tight">Ringkasan KPI</h2>
+        <TautanTombol href="/dashboard" varian="halus" className="text-xs">
+          Lihat dashboard lengkap →
+        </TautanTombol>
+      </div>
+
+      <IsiDashboard ringkas />
     </div>
   );
 }
