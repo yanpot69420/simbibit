@@ -17,6 +17,12 @@ export default async function Laporan() {
 
   const KARTU = [
     {
+      href: "/laporan/mingguan",
+      judul: "Laporan mingguan",
+      ket: "Rekap produksi & penyaluran per minggu dengan snapshot terkunci. Cutoff tanggal aktivitas. PDF & Excel.",
+      lencana: { nada: "utama" as const, teks: "PDF · Excel" },
+    },
+    {
       href: "/laporan/rekonsiliasi",
       judul: "Laporan rekonsiliasi",
       ket: "Seluruh koreksi dan selisih yang belum dijelaskan. Dibaca Manager sebagai kontrol integritas.",
@@ -48,12 +54,6 @@ export default async function Laporan() {
             </div>
           </Kartu>
         ))}
-        <Kartu judul="Laporan mingguan">
-          <p className="mb-3 min-h-[3rem] text-xs text-redup">
-            Rekap produksi & penyaluran per minggu dengan snapshot terkunci. PDF & Excel.
-          </p>
-          <Lencana nada="ingat">Fase 3</Lencana>
-        </Kartu>
       </div>
     </div>
   );
