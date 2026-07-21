@@ -58,7 +58,9 @@ export async function IsiDashboard({ ringkas = false }: { ringkas?: boolean }) {
 
       <Kartu
         judul="Corong produksi & proyeksi capaian"
-        ket="Pembatas capaian adalah kapasitas penyambungan, bukan armada."
+        // Tanpa `ket`: kotak proyeksi di dalam CorongProduksi sudah menyebut
+        // pembatasnya, dan sebelumnya kalimat itu muncul dua kali berturut-turut
+        // dalam satu kartu.
         aksi={
           proy.selisihTarget < 0 ? (
             <Lencana nada="bahaya">

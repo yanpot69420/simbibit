@@ -43,12 +43,6 @@ export default async function Beranda() {
         />
 
         <IsiPemeriksa instansi={sesi.instansi} />
-
-        <p className="text-xs text-samar">
-          Klaim audit trail penuh berlaku sejak go-live 1 Agustus 2026. Data{" "}
-          <i>baseline</i> (produksi sebelum sistem ada, tanpa form bertanda tangan)
-          ditandai terpisah dan tidak dicampur dengan data ber-form.
-        </p>
       </div>
     );
   }

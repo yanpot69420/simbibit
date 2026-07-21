@@ -47,13 +47,19 @@ const GRUP: Grup[] = [
     judul: "Laporan",
     butir: [
       // Laporan didahulukan: ia keluaran yang tidak ada di tempat lain.
-      // Dashboard KPI & Pemeriksa turun urutan karena isinya kini sudah
-      // tampil di beranda sesuai peran — rutenya tetap ada karena masih
-      // berguna (operator meninjau tampilan pemeriksa, tautan yang terlanjur
-      // dibagikan tidak mati).
       { href: "/laporan", label: "Laporan", ikon: FileText },
-      { href: "/dashboard", label: "Dashboard KPI", ikon: LayoutDashboard, peran: ["admin", "operator"] },
-      { href: "/pemeriksa", label: "Pemeriksa", ikon: ShieldCheck },
+
+      // Dua entri di bawah SENGAJA disembunyikan dari peran yang berandanya
+      // sudah menampilkan isi yang sama persis, supaya menu tidak menjanjikan
+      // halaman baru yang ternyata kembar:
+      //   - Beranda admin    = Dashboard KPI penuh -> admin tak perlu entrinya.
+      //   - Beranda pemeriksa = isi halaman Pemeriksa -> viewer tak perlu entrinya.
+      // Operator tetap melihat keduanya karena baginya memang berbeda:
+      // berandanya ringkas, /dashboard penuh, dan /pemeriksa berguna untuk
+      // meninjau tampilan yang dilihat pemeriksa menjelang kunjungan.
+      // Rutenya sendiri tetap hidup untuk semua peran.
+      { href: "/dashboard", label: "Dashboard KPI", ikon: LayoutDashboard, peran: ["operator"] },
+      { href: "/pemeriksa", label: "Pemeriksa", ikon: ShieldCheck, peran: ["admin", "operator"] },
     ],
   },
   {

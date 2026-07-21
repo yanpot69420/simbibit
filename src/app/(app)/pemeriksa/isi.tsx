@@ -454,5 +454,17 @@ export async function IsiPemeriksa({ instansi }: { instansi?: string | null }) {
     </Kartu>
   );
 
-  return <>{instansi === "bpsb" ? [bagianMutu, bagianRealisasi] : [bagianRealisasi, bagianMutu]}</>;
+  return (
+    <>
+      {instansi === "bpsb" ? [bagianMutu, bagianRealisasi] : [bagianRealisasi, bagianMutu]}
+
+      {/* Catatan kaki ikut di sini, bukan disalin di tiap halaman pemakai,
+          supaya tidak bisa tertinggal saat salah satunya diubah. */}
+      <p className="text-xs text-samar">
+        Klaim audit trail penuh berlaku sejak go-live 1 Agustus 2026. Data <i>baseline</i>{" "}
+        (produksi sebelum sistem ada, tanpa form bertanda tangan) ditandai terpisah dan
+        tidak dicampur dengan data ber-form.
+      </p>
+    </>
+  );
 }
