@@ -97,6 +97,8 @@ async function main() {
       { kunci: "hari_kerja_per_minggu", nilai: "6", keterangan: "ASUMSI hari kerja penyambungan." },
       { kunci: "bulan_pematangan", nilai: "2", keterangan: "Lama pematangan pasca sambung sebelum siap salur." },
       { kunci: "kapasitas_truk", nilai: "8000", keterangan: "Bibit per truk per trip." },
+      { kunci: "yield_keseluruhan", nilai: "0.85", keterangan: "ASUMSI yield (success sambung × lolos seleksi) untuk proyeksi corong (Lampiran B, PRD §17)." },
+      { kunci: "jendela_sambung_minggu", nilai: "14", keterangan: "Jendela penyambungan akhir Juli–akhir Oktober (Lampiran B §19.2)." },
       { kunci: "tanggal_go_live", nilai: "2026-08-01", keterangan: "Batas data baseline vs data ber-form." },
       { kunci: "nama_kontraktor", nilai: "CV Bangun Nusa Sejahtera", keterangan: "Dicetak sebagai Pihak Pertama di BAST." },
     ])
