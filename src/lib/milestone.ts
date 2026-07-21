@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/db";
-import { catatanTahap, kematianBibit } from "@/db/schema";
+import { catatanTahap, kematianBibit, perpindahanBibit } from "@/db/schema";
 import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
 import type { Tahap } from "@/db/schema";
 
@@ -66,12 +66,43 @@ export function hitungKeluar(
 }
 
 export type Rekonsiliasi = {
-  /** Jumlah yang diharapkan berdasarkan milestone sebelumnya − kematian. */
+  /** Jumlah yang diharapkan: keluar sebelumnya − kematian − pindah bersih. */
   diharapkan: number | null;
   keluarSebelumnya: number | null;
   kematianAntara: number;
+  /** Keluar − masuk lewat mutasi antar bedeng pada rentang yang sama. */
+  pindahBersihAntara: number;
   seimbang: boolean;
 };
+
+/**
+ * Selisih bersih bibit yang berpindah KELUAR dari sebuah bedeng pada rentang
+ * tanggal (keluar − masuk). Positif berarti populasi bedeng ini berkurang.
+ *
+ * Tanpa angka ini, satu mutasi yang dicatat jujur akan tampak sebagai selisih
+ * pada milestone berikutnya — persis kebalikan dari tujuan mencatatnya
+ * (PRD §7.1: setiap sortir/pindah dicatat agar asal-usul tetap terlacak).
+ */
+export async function pindahBersih(
+  bedengId: number,
+  dariTanggalEksklusif: string,
+  sampaiTanggalInklusif: string,
+): Promise<number> {
+  const [row] = await db
+    .select({
+      keluar: sql<number>`coalesce(sum(${perpindahanBibit.jumlah}) filter (where ${perpindahanBibit.bedengAsalId} = ${bedengId}), 0)::int`,
+      masuk: sql<number>`coalesce(sum(${perpindahanBibit.jumlah}) filter (where ${perpindahanBibit.bedengTujuanId} = ${bedengId}), 0)::int`,
+    })
+    .from(perpindahanBibit)
+    .where(
+      and(
+        gt(perpindahanBibit.tanggal, dariTanggalEksklusif),
+        lte(perpindahanBibit.tanggal, sampaiTanggalInklusif),
+        sql`(${perpindahanBibit.bedengAsalId} = ${bedengId} or ${perpindahanBibit.bedengTujuanId} = ${bedengId})`,
+      ),
+    );
+  return (row?.keluar ?? 0) - (row?.masuk ?? 0);
+}
 
 /**
  * Menghitung apakah `jumlahMasuk` sebuah milestone baru seimbang dengan
@@ -87,7 +118,8 @@ export async function hitungRekonsiliasi(
   tanggalBaru: string,
 ): Promise<Rekonsiliasi> {
   const kosong: Rekonsiliasi = {
-    diharapkan: null, keluarSebelumnya: null, kematianAntara: 0, seimbang: true,
+    diharapkan: null, keluarSebelumnya: null, kematianAntara: 0,
+    pindahBersihAntara: 0, seimbang: true,
   };
   // Semai adalah hulu — tidak ada yang direkonsiliasi.
   if (tahapBaru === "semai" || jumlahMasuk === null) return kosong;
@@ -125,12 +157,55 @@ export async function hitungRekonsiliasi(
     );
 
   const kematianAntara = mati?.total ?? 0;
-  const diharapkan = keluarSebelumnya - kematianAntara;
+
+  // Mutasi antar bedeng ikut menjelaskan penyusutan/penambahan populasi.
+  const pindahBersihAntara = await pindahBersih(
+    bedengId,
+    prev.tanggalAktivitas,
+    tanggalBaru,
+  );
+
+  const diharapkan = keluarSebelumnya - kematianAntara - pindahBersihAntara;
 
   return {
     diharapkan,
     keluarSebelumnya,
     kematianAntara,
+    pindahBersihAntara,
     seimbang: jumlahMasuk === diharapkan,
   };
+}
+
+/**
+ * Populasi bibit terkini sebuah bedeng: keluar milestone terakhir, dikurangi
+ * kematian dan pindah bersih sesudahnya. `null` bila bedeng belum punya
+ * milestone berangka — populasi tidak diketahui, bukan nol.
+ */
+export async function populasiTerkini(bedengId: number): Promise<number | null> {
+  const rows = await db
+    .select()
+    .from(catatanTahap)
+    .where(eq(catatanTahap.bedengId, bedengId));
+  if (rows.length === 0) return null;
+
+  const terakhir = [...rows].sort((a, b) => {
+    const d = TAHAP_URUT.indexOf(a.tahap) - TAHAP_URUT.indexOf(b.tahap);
+    return d !== 0 ? d : a.tanggalAktivitas.localeCompare(b.tanggalAktivitas);
+  }).at(-1)!;
+
+  const keluar = hitungKeluar(terakhir.tahap, terakhir);
+  if (keluar === null) return null;
+
+  const [mati] = await db
+    .select({ total: sql<number>`coalesce(sum(${kematianBibit.jumlah}), 0)::int` })
+    .from(kematianBibit)
+    .where(
+      and(
+        eq(kematianBibit.bedengId, bedengId),
+        gt(kematianBibit.tanggalAktivitas, terakhir.tanggalAktivitas),
+      ),
+    );
+
+  const pindah = await pindahBersih(bedengId, terakhir.tanggalAktivitas, "9999-12-31");
+  return Math.max(0, keluar - (mati?.total ?? 0) - pindah);
 }

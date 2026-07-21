@@ -1,12 +1,15 @@
 import { notFound } from "next/navigation";
 import { wajibSesi, bisaTulis } from "@/lib/guard";
 import { db } from "@/db";
-import { bedeng, blok, catatanTahap, masterPersonel, masterVarietas } from "@/db/schema";
-import { asc, eq } from "drizzle-orm";
+import { bedeng, blok, catatanTahap, masterPersonel, masterVarietas, perpindahanBibit } from "@/db/schema";
+import { and, asc, desc, eq, isNull, ne, or } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Kartu, Kosong, Lencana, Tabel, Td, Th, TautanTombol } from "@/components/ui";
 import { angka, tanggalPanjang } from "@/lib/utils";
+import { populasiTerkini } from "@/lib/milestone";
 import { MilestoneForm } from "./milestone-form";
 import { KoreksiKontrol } from "./koreksi-ui";
+import { MutasiForm } from "./mutasi-ui";
 
 const TAHAP_BERIKUT: Record<string, "semai" | "kesiapan_batang_bawah" | "sambung" | "monitoring" | "seleksi"> = {
   kosong: "semai",
@@ -74,6 +77,68 @@ export default async function DetailBedeng({
       ])
     : [[], []];
 
+  /* --- mutasi bibit: riwayat masuk/keluar + calon bedeng tujuan --- */
+  const bAsal = alias(bedeng, "b_asal");
+  const blokAsal = alias(blok, "blok_asal");
+  const bTujuan = alias(bedeng, "b_tujuan");
+  const blokTujuan = alias(blok, "blok_tujuan");
+
+  const mutasi = await db
+    .select({
+      id: perpindahanBibit.id,
+      tanggal: perpindahanBibit.tanggal,
+      jumlah: perpindahanBibit.jumlah,
+      alasan: perpindahanBibit.alasan,
+      nomorForm: perpindahanBibit.nomorForm,
+      asalId: perpindahanBibit.bedengAsalId,
+      asalKode: blokAsal.kode,
+      asalNomor: bAsal.nomor,
+      tujuanId: perpindahanBibit.bedengTujuanId,
+      tujuanKode: blokTujuan.kode,
+      tujuanNomor: bTujuan.nomor,
+    })
+    .from(perpindahanBibit)
+    .innerJoin(bAsal, eq(bAsal.id, perpindahanBibit.bedengAsalId))
+    .innerJoin(blokAsal, eq(blokAsal.id, bAsal.blokId))
+    .innerJoin(bTujuan, eq(bTujuan.id, perpindahanBibit.bedengTujuanId))
+    .innerJoin(blokTujuan, eq(blokTujuan.id, bTujuan.blokId))
+    .where(
+      or(
+        eq(perpindahanBibit.bedengAsalId, bedengId),
+        eq(perpindahanBibit.bedengTujuanId, bedengId),
+      ),
+    )
+    .orderBy(desc(perpindahanBibit.tanggal), desc(perpindahanBibit.id));
+
+  // Calon tujuan disaring agar invariant "1 bedeng = 1 klon entres" tidak bisa
+  // dilanggar hanya karena salah pilih dari daftar.
+  const tujuanList = bolehTulis
+    ? (
+        await db
+          .select({
+            id: bedeng.id,
+            nomor: bedeng.nomor,
+            kode: blok.kode,
+            klon: masterVarietas.nama,
+          })
+          .from(bedeng)
+          .innerJoin(blok, eq(blok.id, bedeng.blokId))
+          .leftJoin(masterVarietas, eq(masterVarietas.id, bedeng.klonEntresId))
+          .where(
+            and(
+              ne(bedeng.id, bedengId),
+              eq(bedeng.aktif, true),
+              b.klonEntresId === null
+                ? undefined
+                : or(isNull(bedeng.klonEntresId), eq(bedeng.klonEntresId, b.klonEntresId)),
+            ),
+          )
+          .orderBy(asc(blok.kode), asc(bedeng.nomor))
+      ).map((t) => ({ id: t.id, label: `${t.kode}-${t.nomor}`, klon: t.klon }))
+    : [];
+
+  const populasi = bolehTulis ? await populasiTerkini(bedengId) : null;
+
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div>
@@ -108,6 +173,69 @@ export default async function DetailBedeng({
           />
         </Kartu>
       )}
+
+      {bolehTulis && (
+        <Kartu judul="Mutasi bibit (sortir / pindah bedeng)">
+          <MutasiForm
+            bedengAsalId={bedengId}
+            tujuanList={tujuanList}
+            populasi={populasi}
+          />
+        </Kartu>
+      )}
+
+      <Kartu judul={`Riwayat mutasi (${mutasi.length})`}>
+        {mutasi.length === 0 ? (
+          <Kosong>Belum ada perpindahan bibit yang menyangkut bedeng ini.</Kosong>
+        ) : (
+          <Tabel>
+            <thead>
+              <tr>
+                <Th>Tanggal</Th>
+                <Th>Arah</Th>
+                <Th>Bedeng lawan</Th>
+                <Th className="text-right">Jumlah</Th>
+                <Th>Alasan</Th>
+                <Th>Form</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {mutasi.map((m) => {
+                const keluar = m.asalId === bedengId;
+                const lawanId = keluar ? m.tujuanId : m.asalId;
+                const lawan = keluar
+                  ? `${m.tujuanKode}-${m.tujuanNomor}`
+                  : `${m.asalKode}-${m.asalNomor}`;
+                return (
+                  <tr key={m.id}>
+                    <Td className="text-redup">{tanggalPanjang(m.tanggal)}</Td>
+                    <Td>
+                      <Lencana nada={keluar ? "bahaya" : "utama"}>
+                        {keluar ? "keluar" : "masuk"}
+                      </Lencana>
+                    </Td>
+                    <Td>
+                      <TautanTombol
+                        href={`/bedeng/${lawanId}`}
+                        varian="halus"
+                        className="p-0 text-xs underline"
+                      >
+                        {lawan}
+                      </TautanTombol>
+                    </Td>
+                    <Td className="tabular text-right font-medium">
+                      {keluar ? "−" : "+"}
+                      {angka(m.jumlah)}
+                    </Td>
+                    <Td className="text-redup">{m.alasan ?? "—"}</Td>
+                    <Td className="text-redup">{m.nomorForm ?? "—"}</Td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Tabel>
+        )}
+      </Kartu>
 
       <Kartu judul={`Riwayat tahap (${riwayat.length})`}>
         {riwayat.length === 0 ? (

@@ -222,7 +222,12 @@ export async function simpanMilestone(
 
   const catatanRekon =
     !rekon.seimbang && rekon.diharapkan !== null
-      ? `Selisih: jumlah masuk ${jumlahMasuk} ≠ perkiraan ${rekon.diharapkan} (keluar sebelumnya ${rekon.keluarSebelumnya} − kematian ${rekon.kematianAntara}).`
+      ? `Selisih: jumlah masuk ${jumlahMasuk} ≠ perkiraan ${rekon.diharapkan} ` +
+        `(keluar sebelumnya ${rekon.keluarSebelumnya} − kematian ${rekon.kematianAntara}` +
+        (rekon.pindahBersihAntara !== 0
+          ? ` − pindah bersih ${rekon.pindahBersihAntara}`
+          : "") +
+        `).`
       : undefined;
 
   const peringatan = [peringatanSambung, catatanRekon].filter(Boolean).join(" ");

@@ -294,6 +294,20 @@ Ditulis di sini supaya tidak hilang saat serah terima:
 - **Kalender trip berjangkar jadwal feri** — ditunda; penjadwalan Kabaena masih
   manual lewat isian "tanggal feri". Perlu jawaban **hari keberangkatan feri
   Kabaena** (PRD §17) sebelum dibangun.
+- **Tahap Seleksi tidak ikut direkonsiliasi.** Form milestone Seleksi tidak
+  punya isian "jumlah masuk", sehingga `hitungRekonsiliasi` melewatinya dan
+  selisih pada tahap seleksi tidak pernah terdeteksi lewat aplikasi. Tahap
+  lain (semai, kesiapan, sambung, monitoring) direkonsiliasi normal.
+  Perbaikannya kecil: tambahkan satu isian "jumlah berhasil (acuan)" pada
+  bagian Seleksi di `bedeng/[id]/milestone-form.tsx`.
+- **Menonaktifkan akun tidak langsung memutus sesi.** Sesi berupa JWT dan
+  `bacaSesi()` hanya memeriksa tanda tangannya, tidak menengok kolom `aktif`
+  di database. Akun yang dinonaktifkan masih bisa dipakai **sampai token
+  kedaluwarsa (maks. 12 jam)**. Bila perlu memutus akses seketika: ganti
+  `AUTH_SECRET` lalu redeploy — seluruh sesi langsung batal.
+  Jangan **menghapus** baris user yang sesinya mungkin masih hidup: audit log
+  merujuk `user_id`, sehingga logout-nya akan gagal dengan galat foreign key.
+  Nonaktifkan (`aktif = false`), jangan dihapus.
 - **Layar reset sandi** — sementara lewat SQL (§6.4).
 - **Migrasi otomatis saat deploy** — sekarang manual (§3.2), disengaja agar
   perubahan skema tidak pernah jalan tanpa backup.
