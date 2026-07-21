@@ -1,10 +1,23 @@
 import { notFound } from "next/navigation";
-import { wajibSesi } from "@/lib/guard";
+import { wajibSesi, bisaTulis } from "@/lib/guard";
 import { db } from "@/db";
-import { bedeng, blok, catatanTahap, masterVarietas } from "@/db/schema";
+import { bedeng, blok, catatanTahap, masterPersonel, masterVarietas } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { Kartu, Kosong, Lencana, Tabel, Td, Th, TautanTombol } from "@/components/ui";
 import { angka, tanggalPanjang } from "@/lib/utils";
+import { MilestoneForm } from "./milestone-form";
+
+const TAHAP_BERIKUT: Record<string, "semai" | "kesiapan_batang_bawah" | "sambung" | "monitoring" | "seleksi"> = {
+  kosong: "semai",
+  semai: "kesiapan_batang_bawah",
+  pemeliharaan_awal: "kesiapan_batang_bawah",
+  siap_sambung: "sambung",
+  tersambung: "monitoring",
+  pemeliharaan_pasca: "monitoring",
+  seleksi: "seleksi",
+  siap_salur: "seleksi",
+  tersalur: "seleksi",
+};
 
 const LABEL_STATUS: Record<string, string> = {
   kosong: "Kosong", semai: "Semai", pemeliharaan_awal: "Pemeliharaan awal",
@@ -22,7 +35,7 @@ export default async function DetailBedeng({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await wajibSesi();
+  const sesi = await wajibSesi();
   const { id } = await params;
   const bedengId = Number(id);
   if (!Number.isInteger(bedengId)) notFound();
@@ -43,6 +56,22 @@ export default async function DetailBedeng({
     .orderBy(asc(catatanTahap.tanggalAktivitas), asc(catatanTahap.id));
 
   const b = row.bedeng;
+  const bolehTulis = bisaTulis(sesi);
+
+  const [entresList, petugasList] = bolehTulis
+    ? await Promise.all([
+        db
+          .select({ id: masterVarietas.id, nama: masterVarietas.nama })
+          .from(masterVarietas)
+          .where(eq(masterVarietas.tipe, "entres"))
+          .orderBy(asc(masterVarietas.nama)),
+        db
+          .select({ id: masterPersonel.id, nama: masterPersonel.nama })
+          .from(masterPersonel)
+          .where(eq(masterPersonel.jabatan, "petugas_sambung"))
+          .orderBy(asc(masterPersonel.nama)),
+      ])
+    : [[], []];
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -67,6 +96,17 @@ export default async function DetailBedeng({
           <dd>{b.tanggalSambungSelesai ? tanggalPanjang(b.tanggalSambungSelesai) : "—"}</dd>
         </dl>
       </Kartu>
+
+      {bolehTulis && (
+        <Kartu judul="Catat milestone">
+          <MilestoneForm
+            bedengId={bedengId}
+            entresList={entresList}
+            petugasList={petugasList}
+            tahapDefault={TAHAP_BERIKUT[b.status] ?? "semai"}
+          />
+        </Kartu>
+      )}
 
       <Kartu judul={`Riwayat tahap (${riwayat.length})`}>
         {riwayat.length === 0 ? (
