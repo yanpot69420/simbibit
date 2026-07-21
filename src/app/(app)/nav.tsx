@@ -9,10 +9,12 @@ type Butir = { href: string; label: string; peran?: Peran[] };
 
 const BUTIR: Butir[] = [
   { href: "/", label: "Beranda" },
+  { href: "/dashboard", label: "Dashboard", peran: ["admin", "operator"] },
   { href: "/bedeng", label: "Bedeng" },
   { href: "/pemeliharaan", label: "Pemeliharaan", peran: ["admin", "operator"] },
   { href: "/penyaluran", label: "Penyaluran" },
   { href: "/laporan", label: "Laporan" },
+  { href: "/pemeriksa", label: "Pemeriksa" },
   { href: "/master", label: "Master data", peran: ["admin", "operator"] },
 ];
 
