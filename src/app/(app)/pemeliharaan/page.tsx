@@ -1,0 +1,152 @@
+import { wajibBisaTulis } from "@/lib/guard";
+import { db } from "@/db";
+import { bedeng, blok, kematianBibit, logPemeliharaan } from "@/db/schema";
+import { asc, desc, eq } from "drizzle-orm";
+import { Kartu, Kosong, Pesan, Tabel, Td, Th, TautanTombol } from "@/components/ui";
+import { angka, tanggalPanjang } from "@/lib/utils";
+import { LogForm } from "./log-form";
+import { GridKematian } from "./grid-kematian";
+
+export const metadata = { title: "Pemeliharaan — SIMBIBIT" };
+
+const KEGIATAN_LABEL: [keyof typeof logPemeliharaan.$inferSelect, string][] = [
+  ["siram", "Siram"], ["pupuk", "Pupuk"], ["penyiangan", "Penyiangan"],
+  ["hama", "Hama"], ["pemangkasan", "Pangkas"],
+];
+
+export default async function Pemeliharaan({
+  searchParams,
+}: {
+  searchParams: Promise<{ blok?: string }>;
+}) {
+  await wajibBisaTulis();
+  const { blok: kodeBlok } = await searchParams;
+
+  const blokList = await db.select().from(blok).orderBy(asc(blok.kode));
+  const blokAktif = blokList.find((b) => b.kode === kodeBlok) ?? blokList[0] ?? null;
+
+  if (!blokAktif) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-base font-semibold">Pemeliharaan</h1>
+        <Pesan nada="ingat">Belum ada blok. Seed master data dulu.</Pesan>
+      </div>
+    );
+  }
+
+  const [bedengList, logTerakhir, kematianTerakhir] = await Promise.all([
+    db
+      .select({ id: bedeng.id, nomor: bedeng.nomor })
+      .from(bedeng)
+      .where(eq(bedeng.blokId, blokAktif.id))
+      .orderBy(asc(bedeng.nomor)),
+    db
+      .select()
+      .from(logPemeliharaan)
+      .where(eq(logPemeliharaan.blokId, blokAktif.id))
+      .orderBy(desc(logPemeliharaan.tanggalAktivitas))
+      .limit(7),
+    db
+      .select({
+        tanggal: kematianBibit.tanggalAktivitas,
+        jumlah: kematianBibit.jumlah,
+        penyebab: kematianBibit.penyebab,
+        nomor: bedeng.nomor,
+      })
+      .from(kematianBibit)
+      .innerJoin(bedeng, eq(bedeng.id, kematianBibit.bedengId))
+      .where(eq(bedeng.blokId, blokAktif.id))
+      .orderBy(desc(kematianBibit.tanggalAktivitas))
+      .limit(10),
+  ]);
+
+  const opsiBedeng = bedengList.map((b) => ({
+    id: b.id,
+    label: `${blokAktif.kode}-${b.nomor}`,
+  }));
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-base font-semibold">Pemeliharaan — Blok {blokAktif.kode}</h1>
+        <p className="text-xs text-redup">
+          Log berulang tanpa rekonsiliasi. Kematian yang dicatat di sini otomatis
+          menjelaskan penyusutan jumlah pada milestone berikutnya.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-1">
+        {blokList.map((b) => (
+          <TautanTombol
+            key={b.id}
+            href={`/pemeliharaan?blok=${b.kode}`}
+            varian={b.id === blokAktif.id ? "utama" : "biasa"}
+            className="px-2.5 py-1 text-xs"
+          >
+            Blok {b.kode}
+          </TautanTombol>
+        ))}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Kartu judul="Log kegiatan harian (Bagian A)">
+          <LogForm blokId={blokAktif.id} />
+          {logTerakhir.length > 0 && (
+            <div className="mt-4 border-t border-garis pt-3">
+              <p className="mb-2 text-xs font-medium text-redup">Log terakhir</p>
+              <Tabel>
+                <thead>
+                  <tr>
+                    <Th>Tanggal</Th>
+                    <Th>Kegiatan</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {logTerakhir.map((l) => (
+                    <tr key={l.id}>
+                      <Td className="text-redup">{tanggalPanjang(l.tanggalAktivitas)}</Td>
+                      <Td>
+                        {KEGIATAN_LABEL.filter(([k]) => l[k]).map(([, lab]) => lab).join(", ") || "—"}
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Tabel>
+            </div>
+          )}
+        </Kartu>
+
+        <Kartu judul="Kematian bibit (Bagian B)">
+          <GridKematian blokId={blokAktif.id} bedengList={opsiBedeng} />
+        </Kartu>
+      </div>
+
+      <Kartu judul="Kematian terakhir di blok ini">
+        {kematianTerakhir.length === 0 ? (
+          <Kosong>Belum ada kematian tercatat.</Kosong>
+        ) : (
+          <Tabel>
+            <thead>
+              <tr>
+                <Th>Tanggal</Th>
+                <Th>Bedeng</Th>
+                <Th className="text-right">Jumlah</Th>
+                <Th>Penyebab</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {kematianTerakhir.map((k, i) => (
+                <tr key={i}>
+                  <Td className="text-redup">{tanggalPanjang(k.tanggal)}</Td>
+                  <Td>{blokAktif.kode}-{k.nomor}</Td>
+                  <Td className="tabular text-right">{angka(k.jumlah)}</Td>
+                  <Td className="text-redup">{k.penyebab ?? "—"}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Tabel>
+        )}
+      </Kartu>
+    </div>
+  );
+}
