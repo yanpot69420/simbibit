@@ -25,9 +25,13 @@ RUN npm run build
 # ---------- runtime ----------
 FROM base AS runner
 WORKDIR /app
+# HOSTNAME wajib 0.0.0.0: Docker menyetel env HOSTNAME ke id container, dan
+# server standalone Next memakainya sebagai alamat bind — akibatnya
+# localhost:3000 (yang diperiksa healthcheck Coolify) menolak koneksi.
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
-    PORT=3000
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
 
 # Chromium + font. Font wajib ada, tanpanya PDF tercetak berupa kotak-kotak.
 RUN apk add --no-cache \
