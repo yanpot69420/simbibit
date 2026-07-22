@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
 import { hitungUlangSelisih, KOLOM_KOREKSI, type KolomKoreksi } from "@/lib/koreksi";
+import { MAKS_JUMLAH, PESAN_MAKS } from "@/lib/validasi";
 import { selisihHari } from "@/lib/utils";
 
 /**
@@ -19,7 +20,7 @@ import { selisihHari } from "@/lib/utils";
 const koreksiSkema = z.object({
   catatanId: z.coerce.number().int().positive(),
   kolom: z.enum(["jumlahMasuk", "jumlahDisambung", "jumlahBerhasil", "jumlahLayak", "jumlahMatiGagal"]),
-  nilaiBaru: z.coerce.number().int().min(0),
+  nilaiBaru: z.coerce.number().int().min(0).max(MAKS_JUMLAH, PESAN_MAKS),
   alasan: z.string().trim().min(3, "Alasan wajib diisi"),
 });
 

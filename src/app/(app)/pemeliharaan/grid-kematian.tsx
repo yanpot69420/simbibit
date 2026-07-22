@@ -110,6 +110,7 @@ export function GridKematian({
 
       {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
       {hasil.sukses && <Pesan nada="utama">{hasil.sukses}</Pesan>}
+      {hasil.peringatan && <Pesan nada="ingat">{hasil.peringatan}</Pesan>}
     </form>
   );
 }

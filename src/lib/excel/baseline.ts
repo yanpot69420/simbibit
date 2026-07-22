@@ -1,5 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
+import { MAKS_JUMLAH } from "@/lib/validasi";
 
 /** Kolom template import baseline bedeng. Urutan menentukan urutan kolom Excel. */
 export const KOLOM_BASELINE = [
@@ -116,6 +117,12 @@ export async function parseBaseline(buffer: Buffer): Promise<HasilParse> {
       const n = Number(jumlahRaw.replace(/[.,\s]/g, ""));
       if (!Number.isFinite(n) || n < 0) {
         return void galat.push({ baris: nomorBaris, pesan: `Jumlah "${jumlahRaw}" bukan angka sah.` });
+      }
+      if (n > MAKS_JUMLAH) {
+        return void galat.push({
+          baris: nomorBaris,
+          pesan: `Jumlah "${jumlahRaw}" melebihi batas wajar (${MAKS_JUMLAH.toLocaleString("id-ID")}).`,
+        });
       }
       jumlah = Math.trunc(n);
     }

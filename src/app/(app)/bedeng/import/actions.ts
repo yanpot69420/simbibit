@@ -1,12 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { db } from "@/db";
 import { batch, bedeng, blok, catatanTahap, masterVarietas } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
-import { parseBaseline, type BarisBaseline } from "@/lib/excel/baseline";
+import { MAKS_JUMLAH } from "@/lib/validasi";
+import { parseBaseline, STATUS_VALID, type BarisBaseline } from "@/lib/excel/baseline";
 
 export type BarisPratinjau = BarisBaseline & {
   cocok: boolean;
@@ -134,6 +136,23 @@ export async function pratinjauImport(
 export type HasilCommit = { galat?: string; sukses?: string };
 
 /**
+ * Payload commit pulang-pergi lewat browser antara pratinjau dan tulis —
+ * divalidasi ulang di sini, bukan dipercaya: status dicek terhadap enum,
+ * angka dibatasi, dan setiap id dicocokkan ulang ke database di bawah.
+ */
+const barisCommit = z.object({
+  blok: z.string().trim().regex(/^[A-Z0-9]{1,4}$/, "Kode blok tidak sah"),
+  nomor: z.string().trim().regex(/^\d{1,4}$/, "Nomor bedeng tidak sah"),
+  status: z.enum(STATUS_VALID),
+  jumlah: z.number().int().min(0).max(MAKS_JUMLAH).nullable(),
+  tanggalSambung: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  bedengId: z.number().int().positive().optional(),
+  klonId: z.number().int().positive().nullable().optional(),
+  baru: z.boolean().optional(),
+  blokId: z.number().int().positive().optional(),
+});
+
+/**
  * Tahap 2: tulis baris yang cocok. IDEMPOTEN — memakai batch baseline
  * berkode deterministik `BL-{blok}{nomor}` yang diperbarui bila sudah ada,
  * dan mengganti catatan baseline bedeng itu, sehingga import berulang tidak
@@ -150,15 +169,61 @@ export async function commitImport(
     return { galat: (e as Error).message };
   }
 
-  let baris: BarisPratinjau[];
+  let barisMentah: BarisPratinjau[];
   try {
-    baris = JSON.parse(String(formData.get("baris") ?? "[]"));
+    barisMentah = JSON.parse(String(formData.get("baris") ?? "[]"));
   } catch {
     return { galat: "Data pratinjau tidak terbaca. Ulangi unggah." };
   }
+  if (!Array.isArray(barisMentah)) {
+    return { galat: "Data pratinjau tidak terbaca. Ulangi unggah." };
+  }
 
-  const cocok = baris.filter((b) => b.cocok && (b.bedengId || (b.baru && b.blokId)));
-  if (cocok.length === 0) return { galat: "Tidak ada baris yang cocok untuk disimpan." };
+  const terpilih = barisMentah.filter(
+    (b) => b?.cocok && (b.bedengId || (b.baru && b.blokId)),
+  );
+  if (terpilih.length === 0) return { galat: "Tidak ada baris yang cocok untuk disimpan." };
+
+  const divalidasi = z.array(barisCommit).safeParse(terpilih);
+  if (!divalidasi.success) {
+    return { galat: "Data pratinjau rusak atau kadaluarsa. Ulangi dari langkah unggah." };
+  }
+  const cocok = divalidasi.data;
+
+  // Cocokkan ulang setiap rujukan ke database — id dari klien bisa basi.
+  const idBedeng = cocok.map((r) => r.bedengId).filter((x): x is number => Boolean(x));
+  const idBlok = cocok.map((r) => r.blokId).filter((x): x is number => Boolean(x));
+  const idKlon = cocok.map((r) => r.klonId).filter((x): x is number => Boolean(x));
+  const [adaBedeng, adaBlok, adaKlon] = await Promise.all([
+    idBedeng.length
+      ? db.select({ id: bedeng.id }).from(bedeng).where(inArray(bedeng.id, idBedeng))
+      : [],
+    idBlok.length
+      ? db.select({ id: blok.id }).from(blok).where(inArray(blok.id, idBlok))
+      : [],
+    idKlon.length
+      ? db
+          .select({ id: masterVarietas.id })
+          .from(masterVarietas)
+          .where(and(inArray(masterVarietas.id, idKlon), eq(masterVarietas.tipe, "entres")))
+      : [],
+  ]);
+  const setBedeng = new Set(adaBedeng.map((r) => r.id));
+  const setBlok = new Set(adaBlok.map((r) => r.id));
+  const setKlon = new Set(adaKlon.map((r) => r.id));
+  for (const r of cocok) {
+    const rusak =
+      (r.bedengId && !setBedeng.has(r.bedengId)) ||
+      (!r.bedengId && r.blokId && !setBlok.has(r.blokId)) ||
+      (r.klonId && !setKlon.has(r.klonId));
+    if (rusak) {
+      return {
+        galat:
+          "Pratinjau tidak lagi cocok dengan database (data berubah sejak diunggah). " +
+          "Ulangi dari langkah unggah.",
+      };
+    }
+  }
 
   // Buat lebih dulu bedeng yang belum ada, agar langkah berikutnya bisa
   // memperlakukan semua baris secara seragam.

@@ -37,6 +37,24 @@ export const STATUS_SETELAH: Record<Tahap, string> = {
 };
 
 /**
+ * Indeks tahap (TAHAP_URUT) tertinggi yang sudah dicapai sebuah status bedeng;
+ * -1 = belum ada tahap tercatat. Dipakai untuk mendeteksi input "mundur":
+ * milestone bertahap lebih awal dari posisi bedeng adalah data susulan yang
+ * sah untuk DICATAT, tetapi tidak boleh MENURUNKAN status bedeng.
+ */
+export const TAHAP_TERCAPAI: Record<string, number> = {
+  kosong: -1,
+  semai: 0,
+  pemeliharaan_awal: 0,
+  siap_sambung: 1,
+  tersambung: 2,
+  pemeliharaan_pasca: 3,
+  seleksi: 3,
+  siap_salur: 4,
+  tersalur: 5,
+};
+
+/**
  * Jumlah yang "keluar" dari sebuah milestone menuju milestone berikutnya.
  * Inilah dasar rekonsiliasi: masuk tahap-N = keluar tahap sebelumnya − kematian.
  */
@@ -133,9 +151,17 @@ export async function hitungRekonsiliasi(
     .where(eq(catatanTahap.bedengId, bedengId))
     .orderBy(asc(catatanTahap.tanggalAktivitas), asc(catatanTahap.id));
 
+  // Acuan = catatan TERAKHIR dari tahap tertinggi di bawah tahap baru.
+  // Tanpa pengurut kedua (tanggal, lalu id), tahap yang tercatat dua kali —
+  // mis. monitoring susulan — membuat rekonsiliasi memakai catatan terawal.
   const kandidat = sebelum
     .filter((r) => TAHAP_URUT.indexOf(r.tahap) < idxBaru)
-    .sort((a, b) => TAHAP_URUT.indexOf(b.tahap) - TAHAP_URUT.indexOf(a.tahap));
+    .sort(
+      (a, b) =>
+        TAHAP_URUT.indexOf(b.tahap) - TAHAP_URUT.indexOf(a.tahap) ||
+        b.tanggalAktivitas.localeCompare(a.tanggalAktivitas) ||
+        b.id - a.id,
+    );
 
   const prev = kandidat[0];
   if (!prev) return kosong; // tak ada acuan sebelumnya

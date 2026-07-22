@@ -8,6 +8,7 @@ import { and, eq } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
 import { populasiTerkini } from "@/lib/milestone";
+import { MAKS_JUMLAH, PESAN_MAKS, zTanggalLampau } from "@/lib/validasi";
 
 /**
  * Mutasi / perpindahan bibit antar bedeng (PRD §6, §7.1).
@@ -25,8 +26,12 @@ const skema = z
   .object({
     bedengAsalId: z.coerce.number().int().positive(),
     bedengTujuanId: z.coerce.number().int().positive(),
-    tanggal: z.string().min(1, "Tanggal wajib diisi"),
-    jumlah: z.coerce.number().int().positive("Jumlah harus lebih dari nol"),
+    tanggal: zTanggalLampau("Tanggal"),
+    jumlah: z.coerce
+      .number()
+      .int()
+      .positive("Jumlah harus lebih dari nol")
+      .max(MAKS_JUMLAH, PESAN_MAKS),
     alasan: z.string().trim().optional(),
     nomorForm: z.string().trim().optional(),
   })
@@ -65,6 +70,10 @@ export async function simpanMutasi(
   const [tujuan] = await db.select().from(bedeng).where(eq(bedeng.id, d.bedengTujuanId)).limit(1);
   if (!asal) return { galat: "Bedeng asal tidak ditemukan." };
   if (!tujuan) return { galat: "Bedeng tujuan tidak ditemukan." };
+  // Bedeng nonaktif tersembunyi dari daftar — bibit yang dipindah ke/darinya
+  // ikut lenyap dari pandangan. Aktifkan kembali dahulu bila memang dipakai.
+  if (!asal.aktif) return { galat: "Bedeng asal nonaktif. Aktifkan kembali dahulu bila memang masih dipakai." };
+  if (!tujuan.aktif) return { galat: "Bedeng tujuan nonaktif. Aktifkan kembali dahulu bila memang masih dipakai." };
 
   // --- invariant keras: satu bedeng satu klon entres ---
   if (

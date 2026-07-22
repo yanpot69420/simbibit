@@ -129,6 +129,13 @@ export async function ubahAktifBedeng(formData: FormData): Promise<void> {
   const jadikanAktif = String(formData.get("aktif")) === "true";
   if (!Number.isInteger(id)) return;
 
+  const [ada] = await db
+    .select({ id: bedeng.id })
+    .from(bedeng)
+    .where(eq(bedeng.id, id))
+    .limit(1);
+  if (!ada) return; // jangan mencatat audit atas bedeng fiktif
+
   await db.update(bedeng).set({ aktif: jadikanAktif }).where(eq(bedeng.id, id));
   await catatAudit(
     sesi,
