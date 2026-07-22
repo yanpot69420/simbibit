@@ -16,6 +16,11 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const punyaCookie = request.cookies.has(NAMA_COOKIE);
 
+  // Health check harus terjangkau tanpa sesi: prober Coolify tidak membawa
+  // cookie, dan bila dialihkan ke /login ia akan selalu menerima 307 sehingga
+  // container yang database-nya mati tetap dianggap sehat.
+  if (pathname === "/sehat") return NextResponse.next();
+
   if (pathname === "/login") {
     if (punyaCookie) {
       return NextResponse.redirect(new URL("/", request.url));

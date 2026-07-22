@@ -42,6 +42,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Migrasi disertakan agar bisa dijalankan dari dalam container saat rilis.
 COPY --from=builder --chown=nextjs:nodejs /app/drizzle ./drizzle
+# Skrip operasional (migrasi & seed). Sengaja .mjs polos yang hanya memakai
+# dependency PRODUKSI: drizzle-kit dan tsx adalah devDependency dan tidak ikut
+# ke image, sehingga `drizzle-kit migrate` / `tsx seed.ts` pasti gagal di sini.
+COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
 
 USER nextjs
 EXPOSE 3000

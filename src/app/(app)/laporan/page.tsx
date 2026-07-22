@@ -28,12 +28,18 @@ export default async function Laporan() {
       ket: "Seluruh koreksi dan selisih yang belum dijelaskan. Dibaca Manager sebagai kontrol integritas.",
       lencana: selisih.n > 0 ? { nada: "bahaya" as const, teks: `${selisih.n} selisih` } : { nada: "utama" as const, teks: "bersih" },
     },
-    {
-      href: "/laporan/audit",
-      judul: "Audit log",
-      ket: "Jejak seluruh perubahan data, login, dan pencetakan.",
-      lencana: { nada: "netral" as const, teks: `${angka(jmlKoreksi.n)} koreksi` },
-    },
+    // Audit log bersifat internal (PRD §5.2) — tidak ditawarkan ke pemeriksa.
+    // Kebutuhan mereka dilayani Laporan Rekonsiliasi di atas.
+    ...(sesi.peran === "viewer"
+      ? []
+      : [
+          {
+            href: "/laporan/audit",
+            judul: "Audit log",
+            ket: "Jejak seluruh perubahan data, login, dan pencetakan. Internal.",
+            lencana: { nada: "netral" as const, teks: `${angka(jmlKoreksi.n)} koreksi` },
+          },
+        ]),
   ];
 
   return (

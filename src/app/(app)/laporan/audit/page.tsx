@@ -1,4 +1,4 @@
-import { wajibSesi } from "@/lib/guard";
+import { wajibBisaTulis } from "@/lib/guard";
 import { db } from "@/db";
 import { auditLog, users } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
@@ -12,7 +12,19 @@ const NADA: Record<string, "netral" | "utama" | "bahaya" | "ingat"> = {
 };
 
 export default async function AuditLogPage() {
-  await wajibSesi();
+  /**
+   * Audit log dibatasi admin & operator — TIDAK untuk pemeriksa.
+   *
+   * PRD §5.2 menyebutnya "audit log internal", dan isinya memang bersifat
+   * operasional: nama penginput, waktu login/logout, tiap tindakan siapa.
+   * Menampilkannya ke pihak luar berarti memantau jam kerja operator tanpa
+   * menambah nilai pemeriksaan.
+   *
+   * Kebutuhan sah pemeriksa — melihat setiap koreksi beserta alasannya dan
+   * selisih yang belum dijelaskan — sudah dilayani penuh oleh Laporan
+   * Rekonsiliasi, yang tetap terbuka untuk mereka.
+   */
+  await wajibBisaTulis();
 
   const baris = await db
     .select({

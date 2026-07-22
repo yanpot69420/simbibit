@@ -26,6 +26,24 @@
 
 ---
 
+## 0. Health check
+
+Coolify memakai endpoint ini untuk menentukan container sehat atau tidak.
+Setel **Health Check Path** ke `/sehat`.
+
+```
+GET /sehat  →  200 {"status":"sehat"}   database terjangkau
+            →  503 {"status":"gagal"}   database tidak terjangkau
+```
+
+Endpoint ini sengaja **memeriksa database**, bukan sekadar "proses hidup":
+container yang menyala tetapi tidak bisa menjangkau Postgres akan gagal di
+setiap halaman, dan tanpa pemeriksaan ini deploy yang rusak tampak berhasil.
+Ia terbuka tanpa sesi (prober tidak membawa cookie) sehingga jawabannya
+sengaja miskin informasi — tidak ada versi, nama host, atau detail galat.
+
+---
+
 ## 1. Bentuk sistem
 
 **Satu** service, sengaja. Bukan backend dan frontend terpisah (PRD S6) supaya
@@ -91,8 +109,16 @@ Migrasi **tidak** jalan sendiri saat deploy. Jalankan manual setelah deploy suks
 
 ```bash
 # dari terminal Coolify pada container aplikasi
-npm run db:migrate
+node scripts/migrate.mjs
 ```
+
+> **Kenapa bukan `drizzle-kit migrate`?** `drizzle-kit` dan `tsx` adalah
+> *devDependency* dan **tidak ikut** ke image produksi (Next.js `standalone`
+> hanya memuat dependency produksi). Perintah lama tampak tersedia karena
+> `package.json` tetap mencantumkannya, lalu gagal `drizzle-kit: not found`
+> tepat saat skema produksi harus dibuat. `scripts/migrate.mjs` hanya memakai
+> `drizzle-orm` + `postgres`, keduanya dependency produksi.
+> `npm run db:migrate` kini menunjuk ke skrip ini, jadi keduanya setara.
 
 > ⚠️ **Sebelum migrasi produksi, ambil backup lebih dulu** (§4.2) dan pastikan
 > restore-nya pernah diuji (§5.1). Definisi Selesai butir 4.
@@ -100,13 +126,23 @@ npm run db:migrate
 ### 3.3 Seed pertama kali (hanya sekali, saat server baru)
 
 ```bash
-npm run db:migrate     # buat seluruh tabel
-npm run db:seed        # blok A–H, 302 bedeng, varietas, armada, 4 akun, pengaturan
+node scripts/migrate.mjs   # buat seluruh tabel (21 tabel)
+node scripts/seed.mjs      # blok A–H, 302 bedeng, varietas, armada, 4 akun, pengaturan
 ```
 
-Seed **aman diulang** (semua pakai `onConflictDoNothing`), tetapi tidak perlu.
+Seed **aman diulang** (semua pakai `ON CONFLICT DO NOTHING`) dan tidak pernah
+menghapus apa pun, tetapi tidak perlu diulang.
 
-Sandi awal seluruh akun = `SEED_PASSWORD`. **Ganti segera setelah login pertama.**
+Seed **menolak jalan bila `SEED_PASSWORD` kosong** — sistem ini akan dibuka
+pejabat PPK dan BPSB, jadi sandi awal tidak boleh nilai bawaan yang bisa
+ditebak. Isi variabel itu di Coolify dengan sandi kuat.
+
+Sandi awal seluruh akun = `SEED_PASSWORD`. **Ganti segera lewat
+Master data → Akun setelah login pertama.**
+
+Setelah seed, produksi berisi **master data saja**: 302 bedeng ada, tetapi
+tidak ada satu pun catatan tahap, BAST, atau laporan. Itu memang keadaan yang
+diinginkan — data produksi masuk lewat import baseline dan input harian.
 
 > `npm run db:seed-realistis` adalah data CONTOH untuk menguji laporan &
 > dashboard. **Jangan pernah dijalankan di produksi** — ia menghapus seluruh
@@ -240,9 +276,13 @@ Chromium, bukan di data.
 3. Bila `too many connections`: restart aplikasi. Aplikasi memakai kumpulan
    koneksi maksimal 10.
 
-### 6.4 Lupa sandi admin
+### 6.4 Lupa sandi
 
-Belum ada layar reset sandi. Buat hash baru lalu tulis langsung ke database:
+**Cara biasa:** masuk sebagai admin → **Master data → Akun → Reset sandi**.
+
+Cara di bawah hanya untuk keadaan darurat: **seluruh** akun admin terkunci,
+sehingga tidak ada yang bisa membuka layar Akun. Buat hash baru lalu tulis
+langsung ke database:
 
 ```bash
 # di container aplikasi
@@ -308,7 +348,19 @@ Ditulis di sini supaya tidak hilang saat serah terima:
   Jangan **menghapus** baris user yang sesinya mungkin masih hidup: audit log
   merujuk `user_id`, sehingga logout-nya akan gagal dengan galat foreign key.
   Nonaktifkan (`aktif = false`), jangan dihapus.
-- **Layar reset sandi** — sementara lewat SQL (§6.4).
+- **Percobaan masuk dibatasi di memori**, bukan database: 5 kali gagal per nama
+  pengguna mengunci 15 menit. Hitungannya hilang saat aplikasi restart atau
+  di-deploy ulang — dapat diterima karena penyerang tidak bisa memicu restart,
+  tetapi perlu diketahui bila suatu saat aplikasi dijalankan lebih dari satu
+  instance (pembatasan tidak lagi berbagi hitungan).
+- **Audit log hanya untuk admin & operator**, tidak untuk pemeriksa — isinya
+  operasional (jam login, tindakan per orang) dan PRD §5.2 menyebutnya
+  internal. Kebutuhan pemeriksa dilayani Laporan Rekonsiliasi.
+- **Blokir keras BAST tidak aktif selama stok belum diketahui.** Selama belum
+  ada catatan seleksi sama sekali, `stok.tersedia` bernilai "belum diketahui"
+  dan blokir dilewati. Pada database produksi yang baru, ini berarti BAST bisa
+  diterbitkan berapa pun sampai import baseline masuk. Lakukan import baseline
+  sebelum menerbitkan BAST pertama.
 - **Migrasi otomatis saat deploy** — sekarang manual (§3.2), disengaja agar
   perubahan skema tidak pernah jalan tanpa backup.
 - **Notifikasi otomatis** — memang di luar MVP (PRD §10.4).
