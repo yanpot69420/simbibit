@@ -1,0 +1,92 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { db } from "@/db";
+import { pengaturan } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { sesiUntukAksi } from "@/lib/guard";
+import { catatAudit } from "@/lib/audit";
+
+import { KUNCI_DIIZINKAN } from "./kunci";
+
+export type HasilPengaturan = { galat?: string; sukses?: string };
+
+function sah(kunci: string, nilai: string): string | null {
+  const def = KUNCI_DIIZINKAN[kunci];
+  if (!def) return `Kunci "${kunci}" tidak dikenal.`;
+  const v = nilai.trim();
+  if (v === "") return `${def.label} tidak boleh kosong.`;
+
+  if (def.jenis === "angka") {
+    if (!/^\d+$/.test(v)) return `${def.label} harus bilangan bulat positif.`;
+    if (Number(v) <= 0) return `${def.label} harus lebih dari nol.`;
+  }
+  if (def.jenis === "desimal") {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0 || n > 1) {
+      return `${def.label} harus angka antara 0 dan 1 (mis. 0.85).`;
+    }
+  }
+  if (def.jenis === "tanggal" && !/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+    return `${def.label} harus format YYYY-MM-DD.`;
+  }
+  return null;
+}
+
+/**
+ * Simpan hanya nilai yang BERUBAH, dan catat tiap perubahan di audit log.
+ * Angka-angka ini menggerakkan KPI dan proyeksi corong — mengubahnya berarti
+ * mengubah angka yang dilaporkan ke PPK, jadi jejaknya harus ada.
+ */
+export async function simpanPengaturan(
+  _prev: HasilPengaturan,
+  formData: FormData,
+): Promise<HasilPengaturan> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
+  const lama = Object.fromEntries(
+    (await db.select().from(pengaturan)).map((p) => [p.kunci, p.nilai]),
+  );
+
+  const perubahan: { kunci: string; dari: string; ke: string }[] = [];
+  for (const kunci of Object.keys(KUNCI_DIIZINKAN)) {
+    const raw = formData.get(kunci);
+    if (raw === null) continue;
+    const baru = String(raw).trim();
+    const galat = sah(kunci, baru);
+    if (galat) return { galat };
+    if (lama[kunci] !== undefined && lama[kunci] !== baru) {
+      perubahan.push({ kunci, dari: lama[kunci], ke: baru });
+    }
+  }
+
+  if (perubahan.length === 0) return { sukses: "Tidak ada perubahan." };
+
+  for (const p of perubahan) {
+    await db
+      .update(pengaturan)
+      .set({ nilai: p.ke, updatedAt: new Date() })
+      .where(eq(pengaturan.kunci, p.kunci));
+    await catatAudit(
+      sesi,
+      "ubah",
+      "pengaturan",
+      null,
+      `Ubah ${KUNCI_DIIZINKAN[p.kunci].label}: ${p.dari} → ${p.ke}`,
+    );
+  }
+
+  revalidatePath("/master/pengaturan");
+  revalidatePath("/dashboard");
+  revalidatePath("/");
+  return {
+    sukses: `${perubahan.length} pengaturan diperbarui: ${perubahan
+      .map((p) => KUNCI_DIIZINKAN[p.kunci].label)
+      .join(", ")}.`,
+  };
+}
