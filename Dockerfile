@@ -46,6 +46,12 @@ COPY --from=builder --chown=nextjs:nodejs /app/drizzle ./drizzle
 # dependency PRODUKSI: drizzle-kit dan tsx adalah devDependency dan tidak ikut
 # ke image, sehingga `drizzle-kit migrate` / `tsx seed.ts` pasti gagal di sini.
 COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
+# Timpa dengan paket UTUH: tracer standalone hanya menyalin berkas yang
+# di-import aplikasi, sehingga drizzle-orm/postgres-js/migrator (dipakai
+# scripts/migrate.mjs, bukan aplikasi) tidak ikut. Keduanya tanpa dependency
+# transitif, jadi dua COPY ini cukup.
+COPY --from=deps --chown=nextjs:nodejs /app/node_modules/drizzle-orm ./node_modules/drizzle-orm
+COPY --from=deps --chown=nextjs:nodejs /app/node_modules/postgres ./node_modules/postgres
 
 USER nextjs
 EXPOSE 3000
