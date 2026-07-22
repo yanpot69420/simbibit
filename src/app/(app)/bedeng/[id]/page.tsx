@@ -43,6 +43,7 @@ import {
 import { ubahAktifBedeng } from "../actions";
 import { angka, tanggalPanjang } from "@/lib/utils";
 import { populasiTerkini } from "@/lib/milestone";
+import { fotoAktif } from "@/lib/foto";
 import { MilestoneForm } from "./milestone-form";
 import { KoreksiKontrol } from "./koreksi-ui";
 import { MutasiForm } from "./mutasi-ui";
@@ -91,6 +92,7 @@ export default async function DetailBedeng({
 
   const b = row.bedeng;
   const bolehTulis = bisaTulis(sesi);
+  const s3Siap = fotoAktif();
 
   const riwayat = await db
     .select()
@@ -200,6 +202,51 @@ export default async function DetailBedeng({
   }));
 
   /* ---------------------------------------------------------------- */
+
+  // Galeri foto dokumentasi: dikumpulkan dari foto_urls tiap catatan tahap.
+  const fotoSemua = riwayat.flatMap((r) =>
+    (r.fotoUrls ?? []).map((kunci) => ({
+      kunci,
+      tahap: r.tahap,
+      tanggal: r.tanggalAktivitas,
+    })),
+  );
+  // Sembunyikan kartu bila tak ada foto DAN operator memang tak bisa menambah
+  // (viewer, atau storage belum dikonfigurasi) — jangan pajang kartu kosong.
+  const kartuFoto = (fotoSemua.length > 0 || (bolehTulis && s3Siap)) && (
+    <Kartu
+      judul={`Foto dokumentasi (${fotoSemua.length})`}
+      ket="Berbasis sampel — diunggah lewat form milestone."
+    >
+      {fotoSemua.length === 0 ? (
+        <Kosong>Belum ada foto untuk bedeng ini.</Kosong>
+      ) : (
+        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+          {fotoSemua.map((f) => (
+            <li key={f.kunci}>
+              <a
+                href={`/foto/${f.kunci}`}
+                target="_blank"
+                rel="noreferrer"
+                className="block"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- foto dari route bersesi; optimizer next/image tidak membawa cookie */}
+                <img
+                  src={`/foto/${f.kunci}`}
+                  alt={`Foto ${LABEL_TAHAP[f.tahap]} ${tanggalPanjang(f.tanggal)}`}
+                  loading="lazy"
+                  className="aspect-square w-full rounded border border-garis object-cover"
+                />
+              </a>
+              <p className="mt-1 text-[11px] leading-tight text-samar">
+                {LABEL_TAHAP[f.tahap]} · {tanggalPanjang(f.tanggal)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Kartu>
+  );
 
   const kartuRiwayatTahap = (
     <Kartu judul={`Riwayat tahap (${riwayat.length})`} padat>
@@ -457,6 +504,7 @@ export default async function DetailBedeng({
                 entresList={entresList}
                 petugasList={petugasList}
                 tahapDefault={TAHAP_BERIKUT[b.status] ?? "semai"}
+                fotoAktif={s3Siap}
               />
             </Kartu>
             <MutasiForm
@@ -467,6 +515,7 @@ export default async function DetailBedeng({
           </div>
           <div className="space-y-4">
             {kartuRiwayatTahap}
+            {kartuFoto}
             {kartuMutasi}
             {kartuKematian}
           </div>
@@ -474,6 +523,7 @@ export default async function DetailBedeng({
       ) : (
         <div className="space-y-4">
           {kartuRiwayatTahap}
+          {kartuFoto}
           {kartuMutasi}
           {kartuKematian}
         </div>

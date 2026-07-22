@@ -55,7 +55,7 @@ yang harus dirawat cuma satu aliran log dan satu berkas variabel lingkungan.
 | Orkestrasi | Coolify (PaaS self-hosted), deploy dari git push, SSL otomatis |
 | Aplikasi | Next.js (App Router) + Chromium untuk cetak PDF — satu container |
 | Database | PostgreSQL (disediakan Coolify) |
-| Object storage | S3-compatible, **di luar disk VPS** — foto + backup |
+| Object storage | Cloudflare R2 (S3-compatible), **di luar disk VPS** — foto + backup. Dev lokal memakai MinIO dari docker-compose |
 
 Chromium ikut di dalam image (±400 MB) karena cetak BAST & laporan memakai
 Puppeteer. Render PDF **berantre, tidak paralel** — dua Chromium sekaligus
@@ -73,7 +73,7 @@ laptop pengembang dan **tidak boleh** berisi nilai produksi.
 |---|---|---|
 | `DATABASE_URL` | `postgres://user:sandi@host:5432/simbibit` | Ganti sandi Postgres, perbarui variabel, redeploy |
 | `AUTH_SECRET` | Kunci penandatangan sesi (32 byte base64) | Ganti → **semua pengguna ter-logout**, tidak ada kerusakan data |
-| `S3_ENDPOINT` | URL object storage | — |
+| `S3_ENDPOINT` | URL object storage (R2: `https://<account-id>.r2.cloudflarestorage.com`). Bila S3_* kosong, fitur unggah foto disembunyikan — aplikasi tetap jalan | — |
 | `S3_BUCKET` | Nama bucket | — |
 | `S3_ACCESS_KEY_ID` | Kunci akses S3 | Rotasi di panel storage, perbarui variabel |
 | `S3_SECRET_ACCESS_KEY` | Rahasia S3 | Sama seperti di atas |

@@ -1,5 +1,6 @@
-# Postgres untuk pengembangan lokal.
-# Produksi memakai Postgres yang disediakan Coolify, bukan berkas ini.
+# Postgres + MinIO untuk pengembangan lokal.
+# Produksi memakai Postgres dari Coolify dan object storage Cloudflare R2,
+# bukan berkas ini.
 services:
   db:
     image: postgres:17-alpine
@@ -19,5 +20,39 @@ services:
       timeout: 5s
       retries: 10
 
+  # Object storage S3-compatible untuk foto dokumentasi (padanan lokal R2).
+  # Port 9100/9101 dipakai agar tidak bentrok dengan MinIO lain di mesin lokal.
+  minio:
+    image: minio/minio
+    container_name: simbibit-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: simbibit
+      MINIO_ROOT_PASSWORD: simbibit123
+    ports:
+      - "9100:9000"
+      - "9101:9001"
+    volumes:
+      - simbibit-minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Sekali jalan: buat bucket "simbibit" bila belum ada, lalu selesai.
+  minio-bucket:
+    image: minio/mc
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 simbibit simbibit123 &&
+      mc mb --ignore-existing local/simbibit
+      "
+
 volumes:
   simbibit-pgdata:
+  simbibit-minio:

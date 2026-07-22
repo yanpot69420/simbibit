@@ -3,6 +3,8 @@
 import { useActionState, useState } from "react";
 import { simpanMilestone, type HasilMilestone } from "./actions";
 import { AreaTeks, Bidang, Isian, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { IsianFoto } from "@/components/isian-foto";
+import { MAKS_FOTO } from "@/lib/foto-batas";
 import { hariIni } from "@/lib/utils";
 
 type Varietas = { id: number; nama: string };
@@ -24,11 +26,14 @@ export function MilestoneForm({
   entresList,
   petugasList,
   tahapDefault,
+  fotoAktif,
 }: {
   bedengId: number;
   entresList: Varietas[];
   petugasList: Personel[];
   tahapDefault: Tahap;
+  /** false bila variabel S3_* belum diisi — isian foto disembunyikan. */
+  fotoAktif: boolean;
 }) {
   const [hasil, aksi, kirim] = useActionState(simpanMilestone, awal);
   const [tahap, setTahap] = useState<Tahap>(tahapDefault);
@@ -192,6 +197,15 @@ export function MilestoneForm({
       <Bidang label="Catatan">
         <AreaTeks name="catatan" rows={2} className="font-sans" />
       </Bidang>
+
+      {fotoAktif && (
+        <Bidang
+          label="Foto dokumentasi (opsional)"
+          hint={`Berbasis sampel, maks ${MAKS_FOTO} foto — dipadatkan otomatis sebelum terkirim`}
+        >
+          <IsianFoto />
+        </Bidang>
+      )}
 
       {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
       {hasil.sukses && (

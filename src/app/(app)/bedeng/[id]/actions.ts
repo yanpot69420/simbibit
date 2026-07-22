@@ -7,6 +7,7 @@ import { batch, bedeng, catatanTahap, masterPersonel } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
+import { unggahFotoDariForm } from "@/lib/foto";
 import {
   hitungKeluar, hitungRekonsiliasi, STATUS_SETELAH,
 } from "@/lib/milestone";
@@ -112,6 +113,15 @@ export async function simpanMilestone(
   const [bd] = await db.select().from(bedeng).where(eq(bedeng.id, d.bedengId)).limit(1);
   if (!bd) return { galat: "Bedeng tidak ditemukan." };
 
+  // Unggah foto dokumentasi (opsional) SEBELUM menulis apa pun ke database,
+  // supaya gagal unggah tidak meninggalkan catatan setengah jadi.
+  let fotoUrls: string[] = [];
+  try {
+    fotoUrls = await unggahFotoDariForm(formData, `catatan/${d.bedengId}`);
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
   // Tentukan jumlahMasuk sesuai tahap (untuk rekonsiliasi & snapshot).
   const jumlahMasuk =
     tahap === "semai" ? d.jumlahMasuk ?? null
@@ -203,6 +213,7 @@ export async function simpanMilestone(
       supervisorId: sup?.id ?? null,
       nomorForm: d.nomorForm,
       sumberData: "form",
+      fotoUrls: fotoUrls.length > 0 ? fotoUrls : null,
       createdBy: sesi.userId,
     })
     .returning({ id: catatanTahap.id });
@@ -217,7 +228,14 @@ export async function simpanMilestone(
   }
   await db.update(bedeng).set(patch).where(eq(bedeng.id, d.bedengId));
 
-  await catatAudit(sesi, "buat", "catatan_tahap", rec.id, `Catat ${tahap} bedeng #${d.bedengId}`);
+  await catatAudit(
+    sesi,
+    "buat",
+    "catatan_tahap",
+    rec.id,
+    `Catat ${tahap} bedeng #${d.bedengId}` +
+      (fotoUrls.length > 0 ? ` (${fotoUrls.length} foto)` : ""),
+  );
   revalidatePath(`/bedeng/${d.bedengId}`);
 
   const catatanRekon =
