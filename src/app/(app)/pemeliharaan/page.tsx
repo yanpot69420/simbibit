@@ -1,7 +1,7 @@
 import { wajibBisaTulis } from "@/lib/guard";
 import { db } from "@/db";
 import { bedeng, blok, kematianBibit, logPemeliharaan } from "@/db/schema";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { Kartu, Kosong, Pesan, Tabel, Td, Th, TautanTombol } from "@/components/ui";
 import { angka, tanggalPanjang } from "@/lib/utils";
 import { LogForm } from "./log-form";
@@ -38,7 +38,8 @@ export default async function Pemeliharaan({
     db
       .select({ id: bedeng.id, nomor: bedeng.nomor })
       .from(bedeng)
-      .where(eq(bedeng.blokId, blokAktif.id))
+      // Bedeng nonaktif tidak lagi ditawarkan untuk input baru.
+      .where(and(eq(bedeng.blokId, blokAktif.id), eq(bedeng.aktif, true)))
       .orderBy(asc(bedeng.nomor)),
     db
       .select()

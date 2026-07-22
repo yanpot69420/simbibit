@@ -14,6 +14,7 @@ import { bedeng, blok, masterVarietas } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { Kartu, TautanTombol, JudulHalaman } from "@/components/ui";
 import { TabelBedeng, type BarisBedeng } from "./tabel";
+import { TambahBedengForm } from "./tambah-form";
 
 export const metadata = { title: "Bedeng — SIMBIBIT" };
 
@@ -25,20 +26,24 @@ export default async function DaftarBedeng({
   const sesi = await wajibSesi();
   const { blok: filterBlok } = await searchParams;
 
-  const daftar = await db
-    .select({
-      id: bedeng.id,
-      nomor: bedeng.nomor,
-      nomorKartu: bedeng.nomorKartu,
-      status: bedeng.status,
-      kodeBlok: blok.kode,
-      klon: masterVarietas.nama,
-      tanggalSambung: bedeng.tanggalSambungSelesai,
-    })
-    .from(bedeng)
-    .innerJoin(blok, eq(blok.id, bedeng.blokId))
-    .leftJoin(masterVarietas, eq(masterVarietas.id, bedeng.klonEntresId))
-    .orderBy(asc(blok.kode), asc(bedeng.nomor));
+  const [daftar, blokList] = await Promise.all([
+    db
+      .select({
+        id: bedeng.id,
+        nomor: bedeng.nomor,
+        nomorKartu: bedeng.nomorKartu,
+        status: bedeng.status,
+        kodeBlok: blok.kode,
+        klon: masterVarietas.nama,
+        tanggalSambung: bedeng.tanggalSambungSelesai,
+        aktif: bedeng.aktif,
+      })
+      .from(bedeng)
+      .innerJoin(blok, eq(blok.id, bedeng.blokId))
+      .leftJoin(masterVarietas, eq(masterVarietas.id, bedeng.klonEntresId))
+      .orderBy(asc(blok.kode), asc(bedeng.nomor)),
+    db.select({ id: blok.id, kode: blok.kode }).from(blok).orderBy(asc(blok.kode)),
+  ]);
 
   const baris: BarisBedeng[] = daftar.map((b) => ({
     id: b.id,
@@ -48,6 +53,7 @@ export default async function DaftarBedeng({
     status: b.status,
     kodeBlok: b.kodeBlok,
     tanggalSambung: b.tanggalSambung,
+    aktif: b.aktif,
   }));
 
   const blokTersedia = [...new Set(baris.map((b) => b.kodeBlok))].sort();
@@ -68,6 +74,8 @@ export default async function DaftarBedeng({
           ) : undefined
         }
       />
+
+      {bisaTulis(sesi) && <TambahBedengForm blokList={blokList} />}
 
       <Kartu>
         <TabelBedeng baris={baris} blokTersedia={blokTersedia} blokAwal={blokAwal} />

@@ -12,13 +12,22 @@ export type BarisPratinjau = BarisBaseline & {
   cocok: boolean;
   bedengId?: number;
   klonId?: number | null;
+  /** Bedeng belum ada tetapi bloknya ada — akan DIBUAT saat commit. */
+  baru?: boolean;
+  blokId?: number;
   peringatan?: string;
 };
 
 export type HasilPratinjau = {
   galat?: string;
   baris?: BarisPratinjau[];
-  ringkas?: { total: number; cocok: number; takCocok: number; formatSalah: number };
+  ringkas?: {
+    total: number;
+    cocok: number;
+    baru: number;
+    takCocok: number;
+    formatSalah: number;
+  };
 };
 
 /** Tahap 1: unggah + parse + cocokkan ke DB, TANPA menulis apa pun. */
@@ -49,31 +58,56 @@ export async function pratinjauImport(
   }
 
   // Muat master untuk pencocokan.
-  const [varietasRows, bedengRows] = await Promise.all([
+  const [varietasRows, bedengRows, blokRows] = await Promise.all([
     db.select().from(masterVarietas),
     db
       .select({ id: bedeng.id, nomor: bedeng.nomor, kodeBlok: blok.kode })
       .from(bedeng)
       .innerJoin(blok, eq(blok.id, bedeng.blokId)),
+    db.select({ id: blok.id, kode: blok.kode }).from(blok),
   ]);
 
   const petaBedeng = new Map(bedengRows.map((b) => [`${b.kodeBlok}-${b.nomor}`, b.id]));
+  const petaBlok = new Map(blokRows.map((b) => [b.kode, b.id]));
   const petaKlon = new Map(
     varietasRows
       .filter((v) => v.tipe === "entres")
       .map((v) => [v.nama.toLowerCase(), v.id]),
   );
 
+  /**
+   * Bedeng yang belum ada TIDAK lagi didiamkan: bila bloknya dikenal, ia
+   * ditandai `baru` dan akan dibuat saat commit. Jumlah bedeng sungguhan
+   * bersumber dari papan lapangan yang masuk lewat berkas ini (PRD §18.3).
+   *
+   * Kategori `baru` sengaja dipisah dan ditonjolkan di pratinjau — kalau
+   * digabung dengan yang cocok, satu salah ketik di Excel akan diam-diam
+   * melahirkan bedeng yang tidak pernah ada di lapangan.
+   */
   const baris: BarisPratinjau[] = parsed.valid.map((r) => {
     const kunci = `${r.blok}-${r.nomor}`;
     const bedengId = petaBedeng.get(kunci);
+    const blokId = petaBlok.get(r.blok);
     const klonId = r.klon ? petaKlon.get(r.klon.toLowerCase()) ?? null : null;
-    const peringatan = !bedengId
-      ? `Bedeng ${kunci} tidak ada di master.`
-      : r.klon && klonId === null
-        ? `Klon "${r.klon}" tidak dikenal — akan dikosongkan.`
-        : undefined;
-    return { ...r, cocok: Boolean(bedengId), bedengId, klonId, peringatan };
+    const baru = !bedengId && Boolean(blokId);
+
+    const peringatan = !bedengId && !blokId
+      ? `Blok "${r.blok}" tidak ada di master — baris dilewati.`
+      : baru
+        ? `Bedeng ${kunci} belum ada — AKAN DIBUAT BARU.`
+        : r.klon && klonId === null
+          ? `Klon "${r.klon}" tidak dikenal — akan dikosongkan.`
+          : undefined;
+
+    return {
+      ...r,
+      cocok: Boolean(bedengId) || baru,
+      bedengId,
+      blokId,
+      baru,
+      klonId,
+      peringatan,
+    };
   });
 
   // Baris format-salah dijadikan entri tak-cocok agar operator melihat semuanya.
@@ -89,7 +123,8 @@ export async function pratinjauImport(
     baris,
     ringkas: {
       total: baris.length,
-      cocok: baris.filter((b) => b.cocok).length,
+      cocok: baris.filter((b) => b.cocok && !b.baru).length,
+      baru: baris.filter((b) => b.baru).length,
       takCocok: parsed.valid.length - baris.filter((b) => b.cocok).length,
       formatSalah: parsed.galat.length,
     },
@@ -122,11 +157,42 @@ export async function commitImport(
     return { galat: "Data pratinjau tidak terbaca. Ulangi unggah." };
   }
 
-  const cocok = baris.filter((b) => b.cocok && b.bedengId);
+  const cocok = baris.filter((b) => b.cocok && (b.bedengId || (b.baru && b.blokId)));
   if (cocok.length === 0) return { galat: "Tidak ada baris yang cocok untuk disimpan." };
+
+  // Buat lebih dulu bedeng yang belum ada, agar langkah berikutnya bisa
+  // memperlakukan semua baris secara seragam.
+  let dibuat = 0;
+  for (const r of cocok) {
+    if (!r.baru || !r.blokId || r.bedengId) continue;
+    const [rec] = await db
+      .insert(bedeng)
+      .values({
+        blokId: r.blokId,
+        nomor: r.nomor,
+        nomorKartu: `KB-${r.blok}-${r.nomor}`,
+        status: "kosong",
+      })
+      // Bila baris yang sama muncul dua kali di berkas, yang kedua diabaikan.
+      .onConflictDoNothing()
+      .returning({ id: bedeng.id });
+
+    if (rec) {
+      r.bedengId = rec.id;
+      dibuat++;
+    } else {
+      const [ada] = await db
+        .select({ id: bedeng.id })
+        .from(bedeng)
+        .where(and(eq(bedeng.blokId, r.blokId), eq(bedeng.nomor, r.nomor)))
+        .limit(1);
+      r.bedengId = ada?.id;
+    }
+  }
 
   let ditulis = 0;
   for (const r of cocok) {
+    if (!r.bedengId) continue;
     const bedengId = r.bedengId!;
     const kodeBatch = `BL-${r.blok}${r.nomor}`;
 
@@ -187,7 +253,17 @@ export async function commitImport(
     ditulis++;
   }
 
-  await catatAudit(sesi, "impor", "bedeng", null, `Import baseline ${ditulis} bedeng`);
+  await catatAudit(
+    sesi,
+    "impor",
+    "bedeng",
+    null,
+    `Import baseline ${ditulis} bedeng (${dibuat} dibuat baru)`,
+  );
   revalidatePath("/bedeng");
-  return { sukses: `${ditulis} bedeng berhasil diperbarui dari data baseline.` };
+  return {
+    sukses:
+      `${ditulis} bedeng berhasil diperbarui dari data baseline` +
+      (dibuat > 0 ? `, termasuk ${dibuat} bedeng yang baru dibuat.` : "."),
+  };
 }

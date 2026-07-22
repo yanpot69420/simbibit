@@ -41,6 +41,8 @@ export async function ambilTunggakan(): Promise<Tunggakan[]> {
       and(
         eq(bedeng.status, "tersambung"),
         lte(bedeng.tanggalSambungSelesai, batasSiap),
+        // Bedeng nonaktif tidak boleh menuntut tindakan yang tak akan dikerjakan.
+        eq(bedeng.aktif, true),
       ),
     )
     .limit(50);

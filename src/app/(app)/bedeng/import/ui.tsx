@@ -51,6 +51,7 @@ export function ImportUI() {
           aksi={
             <span className="text-xs text-redup">
               {namaBerkas} · {pratinjau.ringkas.cocok} cocok
+              {pratinjau.ringkas.baru > 0 && `, ${pratinjau.ringkas.baru} baru`}
               {pratinjau.ringkas.formatSalah > 0 && `, ${pratinjau.ringkas.formatSalah} format salah`}
             </span>
           }
@@ -63,6 +64,18 @@ export function ImportUI() {
                 Belum ada yang disimpan. Periksa dulu, lalu tekan simpan. Import bisa
                 diulang berkali-kali tanpa menggandakan data.
               </p>
+
+              {/* Pembuatan bedeng baru ditonjolkan: menambah bedeng mengubah
+                  struktur lapangan, dan satu salah ketik di Excel tidak boleh
+                  lolos diam-diam bersama baris yang sekadar diperbarui. */}
+              {(pratinjau.ringkas?.baru ?? 0) > 0 && (
+                <Pesan nada="ingat" className="mb-3">
+                  <b>{pratinjau.ringkas!.baru} bedeng akan DIBUAT BARU</b> karena belum ada
+                  di master. Periksa baris bertanda <i>akan dibuat baru</i> di bawah — bila
+                  ada salah ketik nomor bedeng di berkas Excel, ia akan menjadi bedeng yang
+                  tidak pernah ada di lapangan.
+                </Pesan>
+              )}
 
               {(pratinjau.baris ?? []).length === 0 ? (
                 <Kosong>Tidak ada baris terbaca.</Kosong>
@@ -107,21 +120,25 @@ export function ImportUI() {
 
 function BarisPreview({ b }: { b: BarisPratinjau }) {
   return (
-    <tr className={b.cocok ? "" : "bg-bahaya-terang/40"}>
+    <tr
+      className={
+        !b.cocok ? "bg-bahaya-terang/40" : b.baru ? "bg-ingat-terang/50" : ""
+      }
+    >
       <Td className="text-redup">{b.baris}</Td>
       <Td className="font-medium">{b.blok && b.nomor ? `${b.blok}-${b.nomor}` : "—"}</Td>
       <Td>{b.klon ?? "—"}</Td>
       <Td>{b.status || "—"}</Td>
       <Td className="tabular text-right">{b.jumlah !== null ? angka(b.jumlah) : "—"}</Td>
       <Td>
-        {b.cocok ? (
-          b.peringatan ? (
-            <Lencana nada="ingat">{b.peringatan}</Lencana>
-          ) : (
-            <Lencana nada="utama">akan disimpan</Lencana>
-          )
-        ) : (
+        {!b.cocok ? (
           <Lencana nada="bahaya">{b.peringatan ?? "dilewati"}</Lencana>
+        ) : b.baru ? (
+          <Lencana nada="ingat">akan dibuat baru</Lencana>
+        ) : b.peringatan ? (
+          <Lencana nada="ingat">{b.peringatan}</Lencana>
+        ) : (
+          <Lencana nada="utama">akan disimpan</Lencana>
         )}
       </Td>
     </tr>

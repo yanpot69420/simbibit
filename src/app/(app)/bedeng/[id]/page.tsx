@@ -37,7 +37,10 @@ import {
   Tr,
   TautanTombol,
   JudulHalaman,
+  Tombol,
+  Pesan,
 } from "@/components/ui";
+import { ubahAktifBedeng } from "../actions";
 import { angka, tanggalPanjang } from "@/lib/utils";
 import { populasiTerkini } from "@/lib/milestone";
 import { MilestoneForm } from "./milestone-form";
@@ -377,9 +380,29 @@ export default async function DetailBedeng({
             <Lencana nada={b.status === "siap_salur" || b.status === "tersalur" ? "baik" : "netral"}>
               {LABEL_STATUS[b.status]}
             </Lencana>
+            {!b.aktif && <Lencana nada="ingat">nonaktif</Lencana>}
           </>
         }
+        aksi={
+          bolehTulis ? (
+            <form action={ubahAktifBedeng}>
+              <input type="hidden" name="id" value={bedengId} />
+              <input type="hidden" name="aktif" value={String(!b.aktif)} />
+              <Tombol varian={b.aktif ? "biasa" : "utama"} type="submit" className="text-xs">
+                {b.aktif ? "Nonaktifkan bedeng" : "Aktifkan kembali"}
+              </Tombol>
+            </form>
+          ) : undefined
+        }
       />
+
+      {!b.aktif && (
+        <Pesan nada="ingat">
+          Bedeng ini <b>nonaktif</b>: ia tidak muncul di daftar maupun pilihan input.
+          Riwayat dan angka yang sudah tercatat tetap dihitung di laporan — produksinya
+          sungguh terjadi.
+        </Pesan>
+      )}
 
       {/* Identitas + ketertelusuran hulu */}
       <Kartu judul="Identitas & asal benih">

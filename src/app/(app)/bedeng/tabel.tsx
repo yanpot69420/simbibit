@@ -14,6 +14,7 @@ export type BarisBedeng = {
   status: string;
   kodeBlok: string;
   tanggalSambung: string | null;
+  aktif: boolean;
 };
 
 export const LABEL_STATUS: Record<string, string> = {
@@ -56,6 +57,12 @@ export function TabelBedeng({
   const [cari, setCari] = useState("");
   const [blok, setBlok] = useState<string | null>(blokAwal);
   const [status, setStatus] = useState<string | null>(null);
+  const [denganNonaktif, setDenganNonaktif] = useState(false);
+
+  const jumlahNonaktif = useMemo(
+    () => baris.filter((b) => !b.aktif).length,
+    [baris],
+  );
 
   // Penyaringan dilakukan di klien: 302 baris itu kecil, dan operator yang
   // memegang kartu fisik butuh hasil seketika saat mengetik — bukan menunggu
@@ -63,6 +70,7 @@ export function TabelBedeng({
   const hasil = useMemo(() => {
     const q = normal(cari);
     return baris.filter((b) => {
+      if (!b.aktif && !denganNonaktif) return false;
       if (blok && b.kodeBlok !== blok) return false;
       if (status && b.status !== status) return false;
       if (!q) return true;
@@ -72,28 +80,33 @@ export function TabelBedeng({
         (b.klon ? normal(b.klon).includes(q) : false)
       );
     });
-  }, [baris, cari, blok, status]);
+  }, [baris, cari, blok, status, denganNonaktif]);
 
   // Jumlah dihitung dari data yang sudah tersaring filter LAIN, sehingga
   // angkanya menjawab "kalau saya klik ini, berapa yang muncul?".
   const jumlahStatus = useMemo(() => {
     const m = new Map<string, number>();
     for (const b of baris) {
+      if (!b.aktif && !denganNonaktif) continue;
       if (blok && b.kodeBlok !== blok) continue;
       m.set(b.status, (m.get(b.status) ?? 0) + 1);
     }
     return m;
-  }, [baris, blok]);
+  }, [baris, blok, denganNonaktif]);
 
   const jumlahBlok = useMemo(() => {
     const m = new Map<string, number>();
     for (const b of baris) {
+      if (!b.aktif && !denganNonaktif) continue;
       if (status && b.status !== status) continue;
       m.set(b.kodeBlok, (m.get(b.kodeBlok) ?? 0) + 1);
     }
     return m;
-  }, [baris, status]);
+  }, [baris, status, denganNonaktif]);
 
+  const totalTampil = denganNonaktif
+    ? baris.length
+    : baris.length - jumlahNonaktif;
   const adaFilter = Boolean(cari || blok || status);
 
   return (
@@ -111,8 +124,22 @@ export function TabelBedeng({
           />
         </div>
         <span className="tabular text-xs text-redup">
-          {hasil.length} dari {baris.length} bedeng
+          {hasil.length} dari {totalTampil} bedeng
         </span>
+        {jumlahNonaktif > 0 && (
+          <button
+            type="button"
+            onClick={() => setDenganNonaktif((v) => !v)}
+            className={cn(
+              "rounded-md border px-2 py-1 text-xs transition-colors",
+              denganNonaktif
+                ? "border-utama bg-utama text-white"
+                : "border-garis bg-kertas text-redup hover:text-tinta",
+            )}
+          >
+            {denganNonaktif ? "Sembunyikan" : "Tampilkan"} {jumlahNonaktif} nonaktif
+          </button>
+        )}
         {adaFilter && (
           <button
             type="button"
@@ -205,6 +232,11 @@ export function TabelBedeng({
                     >
                       {b.label}
                     </Link>
+                    {!b.aktif && (
+                      <Lencana nada="netral" className="ml-1.5">
+                        nonaktif
+                      </Lencana>
+                    )}
                   </Td>
                   <Td label="Kartu" className="text-redup">
                     {b.nomorKartu ?? "—"}
