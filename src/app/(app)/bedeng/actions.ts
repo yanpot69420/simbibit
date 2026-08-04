@@ -4,9 +4,20 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { bedeng, blok } from "@/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
+
+/**
+ * Halaman yang menampilkan bedeng. Detail blok ikut disegarkan karena sejak
+ * layar Blok punya halaman detail, di sanalah bedeng ditambah dan dihapus.
+ */
+function segarkanBedeng(bedengId?: number): void {
+  revalidatePath("/bedeng");
+  revalidatePath("/master/blok");
+  revalidatePath("/master/blok/[id]", "page");
+  if (bedengId) revalidatePath(`/bedeng/${bedengId}`);
+}
 
 /**
  * Tambah bedeng, satuan atau per rentang.
@@ -103,7 +114,7 @@ export async function tambahBedeng(
     null,
     `Tambah ${baru.length} bedeng di blok ${bl.kode}: ${baru.join(", ")}`,
   );
-  revalidatePath("/bedeng");
+  segarkanBedeng();
 
   return {
     sukses: `${baru.length} bedeng ditambahkan di blok ${bl.kode} (${baru[0]}${baru.length > 1 ? `–${baru[baru.length - 1]}` : ""}).`,
@@ -144,6 +155,88 @@ export async function ubahAktifBedeng(formData: FormData): Promise<void> {
     id,
     `${jadikanAktif ? "Aktifkan" : "Nonaktifkan"} bedeng #${id}`,
   );
-  revalidatePath(`/bedeng/${id}`);
-  revalidatePath("/bedeng");
+  segarkanBedeng(id);
+}
+
+/* ------------------------------------------------------------------ */
+/* Hapus bedeng                                                        */
+/* ------------------------------------------------------------------ */
+
+export type HasilHapusBedeng = { galat?: string; sukses?: string };
+
+/**
+ * Hapus bedeng — HANYA bila belum menyentuh data apa pun.
+ *
+ * Yang dilayani: bedeng yang salah masuk, mis. operator menambah rentang
+ * 01–40 padahal blok itu hanya berisi 38 papan. Tanpa jalur ini, salah ketik
+ * menumpuk selamanya sebagai baris nonaktif dan tidak ada cara
+ * membersihkannya dari aplikasi.
+ *
+ * Yang TIDAK dilayani: bedeng yang sudah punya riwayat. Ia dirujuk batch,
+ * catatan tahap, kematian, mutasi, muatan trip, dan alokasi BAST — seluruh
+ * jejak yang menjadi dasar laporan ke BPSB. Untuk itu ada Nonaktifkan, yang
+ * menyembunyikannya dari pilihan input tetapi mempertahankan angkanya di KPI:
+ * produksinya sungguh terjadi, dan menghapusnya akan memalsukan laporan.
+ */
+export async function hapusBedeng(
+  _prev: HasilHapusBedeng,
+  formData: FormData,
+): Promise<HasilHapusBedeng> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
+  const id = Number(formData.get("id"));
+  if (!Number.isInteger(id)) return { galat: "Bedeng tidak sah." };
+
+  const [bd] = await db
+    .select({ id: bedeng.id, nomor: bedeng.nomor, kodeBlok: blok.kode })
+    .from(bedeng)
+    .innerJoin(blok, eq(blok.id, bedeng.blokId))
+    .where(eq(bedeng.id, id))
+    .limit(1);
+  if (!bd) return { galat: "Bedeng tidak ditemukan." };
+
+  const label = `${bd.kodeBlok}-${bd.nomor}`;
+
+  // Dirinci per jenis, bukan satu angka gabungan: operator perlu tahu APA
+  // yang menahannya supaya bisa memutuskan langkah berikutnya.
+  const [pakai] = await db.execute(sql`
+    select
+      (select count(*) from batch             where bedeng_awal_id = ${id})::int  batch,
+      (select count(*) from catatan_tahap     where bedeng_id      = ${id})::int  tahap,
+      (select count(*) from kematian_bibit    where bedeng_id      = ${id})::int  kematian,
+      (select count(*) from perpindahan_bibit
+         where bedeng_asal_id = ${id} or bedeng_tujuan_id = ${id})::int           mutasi,
+      (select count(*) from trip_muatan       where bedeng_id      = ${id})::int  muatan,
+      (select count(*) from alokasi_bast      where bedeng_id      = ${id})::int  alokasi
+  `);
+  const p = (pakai ?? {}) as Record<string, number>;
+  const rincian = [
+    [Number(p.batch ?? 0), "batch"],
+    [Number(p.tahap ?? 0), "catatan tahap"],
+    [Number(p.kematian ?? 0), "catatan kematian"],
+    [Number(p.mutasi ?? 0), "mutasi bibit"],
+    [Number(p.muatan ?? 0), "baris muatan trip"],
+    [Number(p.alokasi ?? 0), "alokasi BAST"],
+  ] as const;
+  const menahan = rincian.filter(([n]) => n > 0);
+
+  if (menahan.length > 0) {
+    return {
+      galat:
+        `Bedeng ${label} tidak bisa dihapus karena sudah punya ` +
+        `${menahan.map(([n, nama]) => `${n} ${nama}`).join(", ")}. ` +
+        `Menghapusnya akan memutus riwayat produksi yang jadi dasar laporan. ` +
+        `Gunakan Nonaktifkan — bedeng hilang dari pilihan input, tetapi angkanya tetap terhitung.`,
+    };
+  }
+
+  await db.delete(bedeng).where(eq(bedeng.id, id));
+  await catatAudit(sesi, "hapus", "bedeng", id, `Hapus bedeng ${label} (belum terpakai)`);
+  segarkanBedeng();
+  return { sukses: `Bedeng ${label} dihapus.` };
 }

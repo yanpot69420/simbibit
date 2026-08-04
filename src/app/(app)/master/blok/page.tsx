@@ -2,6 +2,7 @@ import { wajibBisaTulis } from "@/lib/guard";
 import { db } from "@/db";
 import { bedeng, blok } from "@/db/schema";
 import { asc, count, eq } from "drizzle-orm";
+import Link from "next/link";
 import {
   Kartu,
   Kosong,
@@ -11,11 +12,11 @@ import {
   Th,
   Tr,
   Tombol,
+  TautanTombol,
   JudulHalaman,
 } from "@/components/ui";
 import { angka } from "@/lib/utils";
 import { FormBlok } from "./form";
-import { BarisBlokKontrol } from "./baris-ui";
 import { ubahAktifBlok } from "./actions";
 
 export const metadata = { title: "Blok — SIMBIBIT" };
@@ -72,7 +73,12 @@ export default async function HalamanBlok() {
               {daftar.map((b) => (
                 <Tr key={b.id} className={b.aktif ? "" : "text-samar"}>
                   <Td label="Kode" className="font-medium">
-                    {b.kode}
+                    <Link
+                      href={`/master/blok/${b.id}`}
+                      className="hover:text-utama hover:underline"
+                    >
+                      {b.kode}
+                    </Link>
                   </Td>
                   <Td label="Nama" className="text-redup">
                     {b.nama ?? "—"}
@@ -103,14 +109,14 @@ export default async function HalamanBlok() {
                       </form>
                     </div>
                   </Td>
-                  <Td label="Aksi" className="min-w-[240px]">
-                    <BarisBlokKontrol
-                      id={b.id}
-                      kode={b.kode}
-                      nama={b.nama}
-                      urutan={b.urutan}
-                      jumlahBedeng={b.jumlahBedeng}
-                    />
+                  <Td label="Aksi">
+                    <TautanTombol
+                      href={`/master/blok/${b.id}`}
+                      varian="biasa"
+                      className="text-xs"
+                    >
+                      Kelola
+                    </TautanTombol>
                   </Td>
                 </Tr>
               ))}
@@ -120,11 +126,11 @@ export default async function HalamanBlok() {
       </Kartu>
 
       <p className="text-xs text-samar">
-        Blok <b>nonaktif</b> tidak lagi muncul sebagai pilihan saat menambah
-        bedeng, mengisi personel, atau membuka layar pemeliharaan — tetapi
-        seluruh data yang terlanjur tercatat di bawahnya tetap terbaca dan tetap
-        dihitung di laporan. Hapus hanya bisa untuk blok yang belum menyentuh
-        data apa pun.
+        Klik <b>Kelola</b> untuk mengubah nama, mengatur urutan, serta menambah
+        atau menghapus bedeng di blok itu. Blok <b>nonaktif</b> tidak lagi muncul
+        sebagai pilihan saat menambah bedeng, mengisi personel, atau membuka layar
+        pemeliharaan — tetapi seluruh data yang terlanjur tercatat di bawahnya
+        tetap terbaca dan tetap dihitung di laporan.
       </p>
     </div>
   );
