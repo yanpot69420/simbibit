@@ -8,6 +8,7 @@ import { alokasiBast, bast } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
+import { galatIndeksUnik } from "@/lib/galat-db";
 import { nomorBastBerikutnya } from "@/lib/dokumen/nomor";
 import { stokSiapSalur } from "@/lib/stok";
 import { terbilang } from "@/lib/utils";
@@ -92,7 +93,7 @@ export async function buatBast(
         .returning({ id: bast.id });
       idBaru = baru.id;
     } catch (e) {
-      if (String(e).includes("bast_nomor_idx")) continue; // tabrakan nomor, coba lagi
+      if (galatIndeksUnik(e, "bast_nomor_idx")) continue; // tabrakan nomor, coba lagi
       throw e;
     }
   }
@@ -125,7 +126,11 @@ export async function terbitkanBast(formData: FormData) {
 
   // Blokir keras: BAST tidak boleh melebihi stok siap salur (PRD §7.2).
   // Ditegakkan hanya bila stok sudah diketahui (data seleksi ada).
-  const stok = await stokSiapSalur();
+  //
+  // BAST ini dikecualikan dari perhitungan stok: alokasinya sendiri sudah
+  // tercatat sejak berstatus draft, jadi tanpa pengecualian jumlahnya
+  // dikurangkan dua kali dan penerbitan yang sah ikut tertolak.
+  const stok = await stokSiapSalur(id);
   if (stok.tersedia !== null && b.totalJumlah > stok.tersedia) {
     throw new Error(
       `Tidak bisa diterbitkan: jumlah ${b.totalJumlah} melebihi stok siap salur ${stok.tersedia}.`,

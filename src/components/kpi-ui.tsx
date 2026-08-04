@@ -105,22 +105,46 @@ export function CorongProduksi({
   data: Corong;
   proyeksi?: { proyeksiCapaian: number; target: number; tersambungProyeksi: number };
 }) {
-  const maks = Math.max(data.populasi, 1);
+  /*
+   * Lebar batang memakai nilai TERBESAR di corong, bukan populasi.
+   *
+   * Populasi tidak dijamin yang terbesar: ia hanya dihitung dari bedeng yang
+   * punya milestone ber-`jumlah_masuk`, sedangkan tahap sesudahnya
+   * menjumlahkan kolom lain di seluruh bedeng. Bedeng baseline yang diimport
+   * langsung pada tahap akhir menyumbang ke "lolos seleksi" dan "tersalur"
+   * tetapi nol ke populasi — keadaan normal untuk 302 bedeng yang masuk lewat
+   * import, bukan kasus aneh.
+   *
+   * Dengan populasi sebagai penyebut, batang bisa mencapai 1000% dan menembus
+   * kartu sampai halaman tergeser ke samping berkali-kali lebarnya.
+   */
+  const nilaiTahap = NAMA_TAHAP_CORONG.map(([kunci]) => data[kunci]);
+  const maksBatang = Math.max(...nilaiTahap, 1);
 
   return (
     <div className="space-y-2">
       {NAMA_TAHAP_CORONG.map(([kunci, nama], i) => {
         const n = data[kunci];
-        const lebar = Math.max(0.6, (n / maks) * 100);
-        const bagian = (n / maks) * 100;
+        const lebar = Math.min(100, Math.max(0.6, (n / maksBatang) * 100));
+        /*
+         * Persentase TETAP dihitung terhadap populasi — itulah arti corongnya.
+         * Nilai di atas 100% sengaja tidak disembunyikan: ia tanda data memang
+         * tidak konsisten, dan menormalkannya diam-diam justru menutupi hal
+         * yang harus terlihat (PRD §7.2). Yang diperbaiki geometrinya, bukan
+         * angkanya.
+         */
+        const bagian = data.populasi > 0 ? (n / data.populasi) * 100 : null;
+        const janggal = bagian !== null && bagian > 100;
         return (
           <div
             key={kunci}
             className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[9.5rem_1fr_auto]"
           >
             <span className="text-xs text-redup sm:truncate">{nama}</span>
-            {/* Batang pindah ke baris sendiri di layar sempit agar tetap terbaca. */}
-            <div className="col-span-2 h-5 rounded bg-latar sm:col-span-1">
+            {/* Batang pindah ke baris sendiri di layar sempit agar tetap terbaca.
+                `overflow-hidden` adalah jaring pengaman: sekali pun lebarnya
+                salah hitung lagi, ia terpotong di rel — tidak merusak halaman. */}
+            <div className="col-span-2 h-5 overflow-hidden rounded bg-latar sm:col-span-1">
               <div
                 className="h-5 rounded bg-utama transition-[width]"
                 style={{ width: `${lebar}%`, opacity: 1 - i * 0.07 }}
@@ -128,8 +152,18 @@ export function CorongProduksi({
             </div>
             <span className="tabular whitespace-nowrap text-right text-xs font-medium">
               {angka(n)}
-              <span className="ml-1.5 font-normal text-samar">
-                {bagian.toFixed(0)}%
+              <span
+                className={cn(
+                  "ml-1.5",
+                  janggal ? "font-medium text-ingat" : "font-normal text-samar",
+                )}
+                title={
+                  janggal
+                    ? "Melebihi populasi tercatat — kemungkinan bedeng baseline yang masuk sistem tanpa catatan jumlah awal."
+                    : undefined
+                }
+              >
+                {bagian === null ? "—" : `${bagian.toFixed(0)}%`}
               </span>
             </span>
           </div>

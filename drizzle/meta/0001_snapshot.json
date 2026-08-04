@@ -1,0 +1,2813 @@
+{
+  "id": "16d80693-b99b-4775-af15-271709bab7e6",
+  "prevId": "3e5e7b65-bebc-4941-9e92-909fda7560de",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.alokasi_bast": {
+      "name": "alokasi_bast",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "bast_id": {
+          "name": "bast_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bedeng_id": {
+          "name": "bedeng_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "klon_entres_id": {
+          "name": "klon_entres_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah": {
+          "name": "jumlah",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "keterangan": {
+          "name": "keterangan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "alokasi_bast_idx": {
+          "name": "alokasi_bast_idx",
+          "columns": [
+            {
+              "expression": "bast_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "alokasi_bast_bast_id_bast_id_fk": {
+          "name": "alokasi_bast_bast_id_bast_id_fk",
+          "tableFrom": "alokasi_bast",
+          "tableTo": "bast",
+          "columnsFrom": [
+            "bast_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "alokasi_bast_batch_id_batch_id_fk": {
+          "name": "alokasi_bast_batch_id_batch_id_fk",
+          "tableFrom": "alokasi_bast",
+          "tableTo": "batch",
+          "columnsFrom": [
+            "batch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "alokasi_bast_bedeng_id_bedeng_id_fk": {
+          "name": "alokasi_bast_bedeng_id_bedeng_id_fk",
+          "tableFrom": "alokasi_bast",
+          "tableTo": "bedeng",
+          "columnsFrom": [
+            "bedeng_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "alokasi_bast_klon_entres_id_master_varietas_id_fk": {
+          "name": "alokasi_bast_klon_entres_id_master_varietas_id_fk",
+          "tableFrom": "alokasi_bast",
+          "tableTo": "master_varietas",
+          "columnsFrom": [
+            "klon_entres_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.armada": {
+      "name": "armada",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kode": {
+          "name": "kode",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nomor_polisi": {
+          "name": "nomor_polisi",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kapasitas": {
+          "name": "kapasitas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 8000
+        },
+        "aktif": {
+          "name": "aktif",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        }
+      },
+      "indexes": {
+        "armada_kode_idx": {
+          "name": "armada_kode_idx",
+          "columns": [
+            {
+              "expression": "kode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.audit_log": {
+      "name": "audit_log",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "aksi": {
+          "name": "aksi",
+          "type": "aksi_audit",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tabel": {
+          "name": "tabel",
+          "type": "varchar(48)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ringkasan": {
+          "name": "ringkasan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "detail": {
+          "name": "detail",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "audit_created_idx": {
+          "name": "audit_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "audit_user_idx": {
+          "name": "audit_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "audit_log_user_id_users_id_fk": {
+          "name": "audit_log_user_id_users_id_fk",
+          "tableFrom": "audit_log",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.bast": {
+      "name": "bast",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nomor": {
+          "name": "nomor",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tanggal": {
+          "name": "tanggal",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kelompok_tani_id": {
+          "name": "kelompok_tani_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "trip_id": {
+          "name": "trip_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pihak_pertama_nama": {
+          "name": "pihak_pertama_nama",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pihak_pertama_jabatan": {
+          "name": "pihak_pertama_jabatan",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ketua_penerima": {
+          "name": "ketua_penerima",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "saksi_nama": {
+          "name": "saksi_nama",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "saksi_jabatan": {
+          "name": "saksi_jabatan",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "total_jumlah": {
+          "name": "total_jumlah",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "terbilang": {
+          "name": "terbilang",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "status_bast",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "alasan_batal": {
+          "name": "alasan_batal",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dokumen_scan_url": {
+          "name": "dokumen_scan_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nomor_form": {
+          "name": "nomor_form",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "catatan": {
+          "name": "catatan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "bast_nomor_idx": {
+          "name": "bast_nomor_idx",
+          "columns": [
+            {
+              "expression": "nomor",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bast_tanggal_idx": {
+          "name": "bast_tanggal_idx",
+          "columns": [
+            {
+              "expression": "tanggal",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bast_status_idx": {
+          "name": "bast_status_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "bast_kelompok_tani_id_kelompok_tani_id_fk": {
+          "name": "bast_kelompok_tani_id_kelompok_tani_id_fk",
+          "tableFrom": "bast",
+          "tableTo": "kelompok_tani",
+          "columnsFrom": [
+            "kelompok_tani_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bast_trip_id_trip_id_fk": {
+          "name": "bast_trip_id_trip_id_fk",
+          "tableFrom": "bast",
+          "tableTo": "trip",
+          "columnsFrom": [
+            "trip_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bast_created_by_users_id_fk": {
+          "name": "bast_created_by_users_id_fk",
+          "tableFrom": "bast",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.batch": {
+      "name": "batch",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kode": {
+          "name": "kode",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "penerimaan_benih_id": {
+          "name": "penerimaan_benih_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bedeng_awal_id": {
+          "name": "bedeng_awal_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tanggal_semai": {
+          "name": "tanggal_semai",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah_awal": {
+          "name": "jumlah_awal",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sumber_data": {
+          "name": "sumber_data",
+          "type": "sumber_data",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'form'"
+        },
+        "catatan": {
+          "name": "catatan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "batch_kode_idx": {
+          "name": "batch_kode_idx",
+          "columns": [
+            {
+              "expression": "kode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "batch_penerimaan_benih_id_penerimaan_benih_id_fk": {
+          "name": "batch_penerimaan_benih_id_penerimaan_benih_id_fk",
+          "tableFrom": "batch",
+          "tableTo": "penerimaan_benih",
+          "columnsFrom": [
+            "penerimaan_benih_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "batch_bedeng_awal_id_bedeng_id_fk": {
+          "name": "batch_bedeng_awal_id_bedeng_id_fk",
+          "tableFrom": "batch",
+          "tableTo": "bedeng",
+          "columnsFrom": [
+            "bedeng_awal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.bedeng": {
+      "name": "bedeng",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "blok_id": {
+          "name": "blok_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nomor": {
+          "name": "nomor",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nomor_kartu": {
+          "name": "nomor_kartu",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "klon_entres_id": {
+          "name": "klon_entres_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tanggal_sambung_selesai": {
+          "name": "tanggal_sambung_selesai",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "status_bedeng",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'kosong'"
+        },
+        "aktif": {
+          "name": "aktif",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "catatan": {
+          "name": "catatan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "bedeng_blok_nomor_idx": {
+          "name": "bedeng_blok_nomor_idx",
+          "columns": [
+            {
+              "expression": "blok_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "nomor",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bedeng_status_idx": {
+          "name": "bedeng_status_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "bedeng_blok_id_blok_id_fk": {
+          "name": "bedeng_blok_id_blok_id_fk",
+          "tableFrom": "bedeng",
+          "tableTo": "blok",
+          "columnsFrom": [
+            "blok_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bedeng_klon_entres_id_master_varietas_id_fk": {
+          "name": "bedeng_klon_entres_id_master_varietas_id_fk",
+          "tableFrom": "bedeng",
+          "tableTo": "master_varietas",
+          "columnsFrom": [
+            "klon_entres_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.blok": {
+      "name": "blok",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kode": {
+          "name": "kode",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nama": {
+          "name": "nama",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "urutan": {
+          "name": "urutan",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "aktif": {
+          "name": "aktif",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        }
+      },
+      "indexes": {
+        "blok_kode_idx": {
+          "name": "blok_kode_idx",
+          "columns": [
+            {
+              "expression": "kode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.catatan_tahap": {
+      "name": "catatan_tahap",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "bedeng_id": {
+          "name": "bedeng_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tahap": {
+          "name": "tahap",
+          "type": "tahap",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tanggal_aktivitas": {
+          "name": "tanggal_aktivitas",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "jumlah_masuk": {
+          "name": "jumlah_masuk",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah_keluar": {
+          "name": "jumlah_keluar",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah_mati_gagal": {
+          "name": "jumlah_mati_gagal",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "alasan": {
+          "name": "alasan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "selisih_belum_dijelaskan": {
+          "name": "selisih_belum_dijelaskan",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "media_tanam": {
+          "name": "media_tanam",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "penerimaan_benih_id": {
+          "name": "penerimaan_benih_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tinggi_rata_rata": {
+          "name": "tinggi_rata_rata",
+          "type": "numeric(6, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "diameter_rata_rata": {
+          "name": "diameter_rata_rata",
+          "type": "numeric(6, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah_siap": {
+          "name": "jumlah_siap",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah_belum_siap": {
+          "name": "jumlah_belum_siap",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tanggal_mulai_sambung": {
+          "name": "tanggal_mulai_sambung",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "klon_entres_id": {
+          "name": "klon_entres_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "asal_entres": {
+          "name": "asal_entres",
+          "type": "varchar(160)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nomor_sertifikat_entres": {
+          "name": "nomor_sertifikat_entres",
+          "type": "varchar(96)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah_disambung": {
+          "name": "jumlah_disambung",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sisa_tidak_disambung": {
+          "name": "sisa_tidak_disambung",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "alasan_sisa": {
+          "name": "alasan_sisa",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metode": {
+          "name": "metode",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "petugas_id": {
+          "name": "petugas_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah_berhasil": {
+          "name": "jumlah_berhasil",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah_gagal": {
+          "name": "jumlah_gagal",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "penyebab_kegagalan": {
+          "name": "penyebab_kegagalan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah_layak": {
+          "name": "jumlah_layak",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah_perlu_perawatan": {
+          "name": "jumlah_perlu_perawatan",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah_reject": {
+          "name": "jumlah_reject",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "alasan_reject": {
+          "name": "alasan_reject",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bpsb_tanggal": {
+          "name": "bpsb_tanggal",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bpsb_petugas": {
+          "name": "bpsb_petugas",
+          "type": "varchar(160)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bpsb_nomor_label": {
+          "name": "bpsb_nomor_label",
+          "type": "varchar(96)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bpsb_jumlah_lolos": {
+          "name": "bpsb_jumlah_lolos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supervisor_id": {
+          "name": "supervisor_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nomor_form": {
+          "name": "nomor_form",
+          "type": "varchar(48)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sumber_data": {
+          "name": "sumber_data",
+          "type": "sumber_data",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'form'"
+        },
+        "foto_urls": {
+          "name": "foto_urls",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "catatan": {
+          "name": "catatan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "catatan_bedeng_tahap_idx": {
+          "name": "catatan_bedeng_tahap_idx",
+          "columns": [
+            {
+              "expression": "bedeng_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "tahap",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "catatan_tanggal_idx": {
+          "name": "catatan_tanggal_idx",
+          "columns": [
+            {
+              "expression": "tanggal_aktivitas",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "catatan_selisih_idx": {
+          "name": "catatan_selisih_idx",
+          "columns": [
+            {
+              "expression": "selisih_belum_dijelaskan",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "catatan_tahap_bedeng_id_bedeng_id_fk": {
+          "name": "catatan_tahap_bedeng_id_bedeng_id_fk",
+          "tableFrom": "catatan_tahap",
+          "tableTo": "bedeng",
+          "columnsFrom": [
+            "bedeng_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "catatan_tahap_batch_id_batch_id_fk": {
+          "name": "catatan_tahap_batch_id_batch_id_fk",
+          "tableFrom": "catatan_tahap",
+          "tableTo": "batch",
+          "columnsFrom": [
+            "batch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "catatan_tahap_penerimaan_benih_id_penerimaan_benih_id_fk": {
+          "name": "catatan_tahap_penerimaan_benih_id_penerimaan_benih_id_fk",
+          "tableFrom": "catatan_tahap",
+          "tableTo": "penerimaan_benih",
+          "columnsFrom": [
+            "penerimaan_benih_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "catatan_tahap_klon_entres_id_master_varietas_id_fk": {
+          "name": "catatan_tahap_klon_entres_id_master_varietas_id_fk",
+          "tableFrom": "catatan_tahap",
+          "tableTo": "master_varietas",
+          "columnsFrom": [
+            "klon_entres_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "catatan_tahap_petugas_id_master_personel_id_fk": {
+          "name": "catatan_tahap_petugas_id_master_personel_id_fk",
+          "tableFrom": "catatan_tahap",
+          "tableTo": "master_personel",
+          "columnsFrom": [
+            "petugas_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "catatan_tahap_supervisor_id_master_personel_id_fk": {
+          "name": "catatan_tahap_supervisor_id_master_personel_id_fk",
+          "tableFrom": "catatan_tahap",
+          "tableTo": "master_personel",
+          "columnsFrom": [
+            "supervisor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "catatan_tahap_created_by_users_id_fk": {
+          "name": "catatan_tahap_created_by_users_id_fk",
+          "tableFrom": "catatan_tahap",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.kelompok_tani": {
+      "name": "kelompok_tani",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nama": {
+          "name": "nama",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ketua": {
+          "name": "ketua",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "desa": {
+          "name": "desa",
+          "type": "varchar(96)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kecamatan": {
+          "name": "kecamatan",
+          "type": "varchar(96)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kabupaten": {
+          "name": "kabupaten",
+          "type": "kabupaten",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_alokasi": {
+          "name": "target_alokasi",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "terkunci": {
+          "name": "terkunci",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "aktif": {
+          "name": "aktif",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "catatan": {
+          "name": "catatan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.kematian_bibit": {
+      "name": "kematian_bibit",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "log_pemeliharaan_id": {
+          "name": "log_pemeliharaan_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bedeng_id": {
+          "name": "bedeng_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tanggal_aktivitas": {
+          "name": "tanggal_aktivitas",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "jumlah": {
+          "name": "jumlah",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "penyebab": {
+          "name": "penyebab",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sumber_data": {
+          "name": "sumber_data",
+          "type": "sumber_data",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'form'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "kematian_bedeng_idx": {
+          "name": "kematian_bedeng_idx",
+          "columns": [
+            {
+              "expression": "bedeng_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "kematian_tanggal_idx": {
+          "name": "kematian_tanggal_idx",
+          "columns": [
+            {
+              "expression": "tanggal_aktivitas",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "kematian_bibit_log_pemeliharaan_id_log_pemeliharaan_id_fk": {
+          "name": "kematian_bibit_log_pemeliharaan_id_log_pemeliharaan_id_fk",
+          "tableFrom": "kematian_bibit",
+          "tableTo": "log_pemeliharaan",
+          "columnsFrom": [
+            "log_pemeliharaan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "kematian_bibit_bedeng_id_bedeng_id_fk": {
+          "name": "kematian_bibit_bedeng_id_bedeng_id_fk",
+          "tableFrom": "kematian_bibit",
+          "tableTo": "bedeng",
+          "columnsFrom": [
+            "bedeng_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "kematian_bibit_created_by_users_id_fk": {
+          "name": "kematian_bibit_created_by_users_id_fk",
+          "tableFrom": "kematian_bibit",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.koreksi": {
+      "name": "koreksi",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tabel": {
+          "name": "tabel",
+          "type": "varchar(48)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kolom": {
+          "name": "kolom",
+          "type": "varchar(48)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nilai_lama": {
+          "name": "nilai_lama",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nilai_baru": {
+          "name": "nilai_baru",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "alasan": {
+          "name": "alasan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "koreksi_tabel_record_idx": {
+          "name": "koreksi_tabel_record_idx",
+          "columns": [
+            {
+              "expression": "tabel",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "record_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "koreksi_created_idx": {
+          "name": "koreksi_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "koreksi_user_id_users_id_fk": {
+          "name": "koreksi_user_id_users_id_fk",
+          "tableFrom": "koreksi",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.laporan_snapshot": {
+      "name": "laporan_snapshot",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nomor_laporan": {
+          "name": "nomor_laporan",
+          "type": "varchar(48)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "jenis": {
+          "name": "jenis",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'mingguan'"
+        },
+        "periode_mulai": {
+          "name": "periode_mulai",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "periode_selesai": {
+          "name": "periode_selesai",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cutoff_tanggal": {
+          "name": "cutoff_tanggal",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data": {
+          "name": "data",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dicetak_oleh": {
+          "name": "dicetak_oleh",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "snapshot_nomor_idx": {
+          "name": "snapshot_nomor_idx",
+          "columns": [
+            {
+              "expression": "nomor_laporan",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "laporan_snapshot_dicetak_oleh_users_id_fk": {
+          "name": "laporan_snapshot_dicetak_oleh_users_id_fk",
+          "tableFrom": "laporan_snapshot",
+          "tableTo": "users",
+          "columnsFrom": [
+            "dicetak_oleh"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.log_pemeliharaan": {
+      "name": "log_pemeliharaan",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "blok_id": {
+          "name": "blok_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tanggal_aktivitas": {
+          "name": "tanggal_aktivitas",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "siram": {
+          "name": "siram",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "pupuk": {
+          "name": "pupuk",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "penyiangan": {
+          "name": "penyiangan",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "hama": {
+          "name": "hama",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "pemangkasan": {
+          "name": "pemangkasan",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "catatan": {
+          "name": "catatan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nomor_form": {
+          "name": "nomor_form",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supervisor_id": {
+          "name": "supervisor_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sumber_data": {
+          "name": "sumber_data",
+          "type": "sumber_data",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'form'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "log_blok_tanggal_idx": {
+          "name": "log_blok_tanggal_idx",
+          "columns": [
+            {
+              "expression": "blok_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "tanggal_aktivitas",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "log_pemeliharaan_blok_id_blok_id_fk": {
+          "name": "log_pemeliharaan_blok_id_blok_id_fk",
+          "tableFrom": "log_pemeliharaan",
+          "tableTo": "blok",
+          "columnsFrom": [
+            "blok_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "log_pemeliharaan_supervisor_id_master_personel_id_fk": {
+          "name": "log_pemeliharaan_supervisor_id_master_personel_id_fk",
+          "tableFrom": "log_pemeliharaan",
+          "tableTo": "master_personel",
+          "columnsFrom": [
+            "supervisor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "log_pemeliharaan_created_by_users_id_fk": {
+          "name": "log_pemeliharaan_created_by_users_id_fk",
+          "tableFrom": "log_pemeliharaan",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.master_personel": {
+      "name": "master_personel",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nama": {
+          "name": "nama",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "jabatan": {
+          "name": "jabatan",
+          "type": "jabatan",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "blok_id": {
+          "name": "blok_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "aktif": {
+          "name": "aktif",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "master_personel_blok_id_blok_id_fk": {
+          "name": "master_personel_blok_id_blok_id_fk",
+          "tableFrom": "master_personel",
+          "tableTo": "blok",
+          "columnsFrom": [
+            "blok_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.master_varietas": {
+      "name": "master_varietas",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nama": {
+          "name": "nama",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tipe": {
+          "name": "tipe",
+          "type": "tipe_varietas",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "keterangan": {
+          "name": "keterangan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "aktif": {
+          "name": "aktif",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        }
+      },
+      "indexes": {
+        "varietas_nama_idx": {
+          "name": "varietas_nama_idx",
+          "columns": [
+            {
+              "expression": "nama",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.penerimaan_benih": {
+      "name": "penerimaan_benih",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nomor_do": {
+          "name": "nomor_do",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tanggal_terima": {
+          "name": "tanggal_terima",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pemasok": {
+          "name": "pemasok",
+          "type": "varchar(160)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "varietas_id": {
+          "name": "varietas_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah_pesan": {
+          "name": "jumlah_pesan",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "refraksi": {
+          "name": "refraksi",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "jumlah_diterima": {
+          "name": "jumlah_diterima",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nomor_form": {
+          "name": "nomor_form",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sumber_data": {
+          "name": "sumber_data",
+          "type": "sumber_data",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'form'"
+        },
+        "catatan": {
+          "name": "catatan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "penerimaan_do_idx": {
+          "name": "penerimaan_do_idx",
+          "columns": [
+            {
+              "expression": "nomor_do",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "penerimaan_benih_varietas_id_master_varietas_id_fk": {
+          "name": "penerimaan_benih_varietas_id_master_varietas_id_fk",
+          "tableFrom": "penerimaan_benih",
+          "tableTo": "master_varietas",
+          "columnsFrom": [
+            "varietas_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.pengaturan": {
+      "name": "pengaturan",
+      "schema": "",
+      "columns": {
+        "kunci": {
+          "name": "kunci",
+          "type": "varchar(64)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nilai": {
+          "name": "nilai",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "keterangan": {
+          "name": "keterangan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.perpindahan_bibit": {
+      "name": "perpindahan_bibit",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "tanggal": {
+          "name": "tanggal",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bedeng_asal_id": {
+          "name": "bedeng_asal_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bedeng_tujuan_id": {
+          "name": "bedeng_tujuan_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah": {
+          "name": "jumlah",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alasan": {
+          "name": "alasan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nomor_form": {
+          "name": "nomor_form",
+          "type": "varchar(48)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supervisor_id": {
+          "name": "supervisor_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sumber_data": {
+          "name": "sumber_data",
+          "type": "sumber_data",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'form'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "pindah_tanggal_idx": {
+          "name": "pindah_tanggal_idx",
+          "columns": [
+            {
+              "expression": "tanggal",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "perpindahan_bibit_bedeng_asal_id_bedeng_id_fk": {
+          "name": "perpindahan_bibit_bedeng_asal_id_bedeng_id_fk",
+          "tableFrom": "perpindahan_bibit",
+          "tableTo": "bedeng",
+          "columnsFrom": [
+            "bedeng_asal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "perpindahan_bibit_bedeng_tujuan_id_bedeng_id_fk": {
+          "name": "perpindahan_bibit_bedeng_tujuan_id_bedeng_id_fk",
+          "tableFrom": "perpindahan_bibit",
+          "tableTo": "bedeng",
+          "columnsFrom": [
+            "bedeng_tujuan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "perpindahan_bibit_batch_id_batch_id_fk": {
+          "name": "perpindahan_bibit_batch_id_batch_id_fk",
+          "tableFrom": "perpindahan_bibit",
+          "tableTo": "batch",
+          "columnsFrom": [
+            "batch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "perpindahan_bibit_supervisor_id_master_personel_id_fk": {
+          "name": "perpindahan_bibit_supervisor_id_master_personel_id_fk",
+          "tableFrom": "perpindahan_bibit",
+          "tableTo": "master_personel",
+          "columnsFrom": [
+            "supervisor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "perpindahan_bibit_created_by_users_id_fk": {
+          "name": "perpindahan_bibit_created_by_users_id_fk",
+          "tableFrom": "perpindahan_bibit",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.trip": {
+      "name": "trip",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nomor_trip": {
+          "name": "nomor_trip",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tanggal_muat": {
+          "name": "tanggal_muat",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tanggal_feri": {
+          "name": "tanggal_feri",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "armada_id": {
+          "name": "armada_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sopir": {
+          "name": "sopir",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "koridor": {
+          "name": "koridor",
+          "type": "koridor",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kelompok_tani_id": {
+          "name": "kelompok_tani_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "total_muatan": {
+          "name": "total_muatan",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "status": {
+          "name": "status",
+          "type": "status_trip",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'rencana'"
+        },
+        "nomor_form": {
+          "name": "nomor_form",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "catatan": {
+          "name": "catatan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "trip_nomor_idx": {
+          "name": "trip_nomor_idx",
+          "columns": [
+            {
+              "expression": "nomor_trip",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "trip_tanggal_idx": {
+          "name": "trip_tanggal_idx",
+          "columns": [
+            {
+              "expression": "tanggal_muat",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "trip_armada_id_armada_id_fk": {
+          "name": "trip_armada_id_armada_id_fk",
+          "tableFrom": "trip",
+          "tableTo": "armada",
+          "columnsFrom": [
+            "armada_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "trip_kelompok_tani_id_kelompok_tani_id_fk": {
+          "name": "trip_kelompok_tani_id_kelompok_tani_id_fk",
+          "tableFrom": "trip",
+          "tableTo": "kelompok_tani",
+          "columnsFrom": [
+            "kelompok_tani_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "trip_created_by_users_id_fk": {
+          "name": "trip_created_by_users_id_fk",
+          "tableFrom": "trip",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.trip_muatan": {
+      "name": "trip_muatan",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "trip_id": {
+          "name": "trip_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bedeng_id": {
+          "name": "bedeng_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "klon_entres_id": {
+          "name": "klon_entres_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jumlah": {
+          "name": "jumlah",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "keterangan": {
+          "name": "keterangan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "trip_muatan_trip_id_trip_id_fk": {
+          "name": "trip_muatan_trip_id_trip_id_fk",
+          "tableFrom": "trip_muatan",
+          "tableTo": "trip",
+          "columnsFrom": [
+            "trip_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "trip_muatan_bedeng_id_bedeng_id_fk": {
+          "name": "trip_muatan_bedeng_id_bedeng_id_fk",
+          "tableFrom": "trip_muatan",
+          "tableTo": "bedeng",
+          "columnsFrom": [
+            "bedeng_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "trip_muatan_batch_id_batch_id_fk": {
+          "name": "trip_muatan_batch_id_batch_id_fk",
+          "tableFrom": "trip_muatan",
+          "tableTo": "batch",
+          "columnsFrom": [
+            "batch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "trip_muatan_klon_entres_id_master_varietas_id_fk": {
+          "name": "trip_muatan_klon_entres_id_master_varietas_id_fk",
+          "tableFrom": "trip_muatan",
+          "tableTo": "master_varietas",
+          "columnsFrom": [
+            "klon_entres_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.users": {
+      "name": "users",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "username": {
+          "name": "username",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nama": {
+          "name": "nama",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "peran": {
+          "name": "peran",
+          "type": "peran",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'operator'"
+        },
+        "instansi": {
+          "name": "instansi",
+          "type": "instansi",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "aktif": {
+          "name": "aktif",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "users_username_idx": {
+          "name": "users_username_idx",
+          "columns": [
+            {
+              "expression": "username",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.aksi_audit": {
+      "name": "aksi_audit",
+      "schema": "public",
+      "values": [
+        "buat",
+        "ubah",
+        "hapus",
+        "koreksi",
+        "login",
+        "logout",
+        "cetak",
+        "ekspor",
+        "impor"
+      ]
+    },
+    "public.instansi": {
+      "name": "instansi",
+      "schema": "public",
+      "values": [
+        "ppk",
+        "bpsb"
+      ]
+    },
+    "public.jabatan": {
+      "name": "jabatan",
+      "schema": "public",
+      "values": [
+        "manager",
+        "supervisor",
+        "petugas_sambung"
+      ]
+    },
+    "public.kabupaten": {
+      "name": "kabupaten",
+      "schema": "public",
+      "values": [
+        "buton_utara",
+        "buton",
+        "kabaena"
+      ]
+    },
+    "public.koridor": {
+      "name": "koridor",
+      "schema": "public",
+      "values": [
+        "amolengu_labuan",
+        "kabaena"
+      ]
+    },
+    "public.peran": {
+      "name": "peran",
+      "schema": "public",
+      "values": [
+        "admin",
+        "operator",
+        "viewer"
+      ]
+    },
+    "public.status_bast": {
+      "name": "status_bast",
+      "schema": "public",
+      "values": [
+        "draft",
+        "terbit",
+        "batal"
+      ]
+    },
+    "public.status_bedeng": {
+      "name": "status_bedeng",
+      "schema": "public",
+      "values": [
+        "kosong",
+        "semai",
+        "pemeliharaan_awal",
+        "siap_sambung",
+        "tersambung",
+        "pemeliharaan_pasca",
+        "seleksi",
+        "siap_salur",
+        "tersalur"
+      ]
+    },
+    "public.status_trip": {
+      "name": "status_trip",
+      "schema": "public",
+      "values": [
+        "rencana",
+        "berangkat",
+        "selesai",
+        "batal"
+      ]
+    },
+    "public.sumber_data": {
+      "name": "sumber_data",
+      "schema": "public",
+      "values": [
+        "baseline",
+        "form"
+      ]
+    },
+    "public.tahap": {
+      "name": "tahap",
+      "schema": "public",
+      "values": [
+        "semai",
+        "kesiapan_batang_bawah",
+        "sambung",
+        "monitoring",
+        "seleksi",
+        "distribusi"
+      ]
+    },
+    "public.tipe_varietas": {
+      "name": "tipe_varietas",
+      "schema": "public",
+      "values": [
+        "batang_bawah",
+        "entres"
+      ]
+    }
+  },
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

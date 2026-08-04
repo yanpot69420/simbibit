@@ -73,8 +73,10 @@ try {
   /* --- blok --- */
   await sql`
     insert into blok ${sql(
-      KODE_BLOK.map((kode) => ({ kode, nama: `Blok ${kode}` })),
-      "kode", "nama",
+      // `urutan` diisi eksplisit supaya blok yang ditambahkan operator lewat
+      // Master data → Blok menempel di belakang A–H, bukan menyelip di tengah.
+      KODE_BLOK.map((kode, i) => ({ kode, nama: `Blok ${kode}`, urutan: i + 1 })),
+      "kode", "nama", "urutan",
     )}
     on conflict do nothing`;
 

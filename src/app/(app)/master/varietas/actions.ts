@@ -7,6 +7,7 @@ import { masterVarietas } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
+import { galatIndeksUnik } from "@/lib/galat-db";
 
 const skema = z.object({
   nama: z.string().trim().min(1, "Nama varietas wajib diisi"),
@@ -40,7 +41,7 @@ export async function tambahVarietas(
     const [baru] = await db.insert(masterVarietas).values(parsed.data).returning();
     await catatAudit(sesi, "buat", "master_varietas", baru.id, `Tambah varietas "${parsed.data.nama}"`);
   } catch (e) {
-    if (String(e).includes("varietas_nama_idx")) {
+    if (galatIndeksUnik(e, "varietas_nama_idx")) {
       return { galat: `Varietas "${parsed.data.nama}" sudah ada.` };
     }
     throw e;
@@ -105,7 +106,7 @@ export async function ubahVarietas(
       .set({ nama: d.nama, keterangan: d.keterangan ?? null })
       .where(eq(masterVarietas.id, d.id));
   } catch (e) {
-    if (String(e).includes("varietas_nama_idx")) {
+    if (galatIndeksUnik(e, "varietas_nama_idx")) {
       return { galat: `Varietas "${d.nama}" sudah ada.` };
     }
     throw e;

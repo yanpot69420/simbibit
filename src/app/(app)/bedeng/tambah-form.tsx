@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { tambahBedeng, type HasilTambahBedeng } from "./actions";
 import { Bidang, Isian, Kartu, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { labelBlok } from "@/lib/utils";
 
 const awal: HasilTambahBedeng = {};
 
@@ -14,7 +15,7 @@ const awal: HasilTambahBedeng = {};
 export function TambahBedengForm({
   blokList,
 }: {
-  blokList: { id: number; kode: string }[];
+  blokList: { id: number; kode: string; nama: string | null }[];
 }) {
   const [buka, setBuka] = useState(false);
   const [rentang, setRentang] = useState(false);
@@ -54,7 +55,7 @@ export function TambahBedengForm({
                 </option>
                 {blokList.map((b) => (
                   <option key={b.id} value={b.id}>
-                    Blok {b.kode}
+                    {labelBlok(b.kode, b.nama)}
                   </option>
                 ))}
               </Pilihan>

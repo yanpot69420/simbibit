@@ -1,6 +1,7 @@
 import { wajibSesi, wajibBisaTulis } from "@/lib/guard";
 import { db } from "@/db";
 import {
+  blok,
   kelompokTani,
   masterPersonel,
   masterVarietas,
@@ -16,6 +17,7 @@ import { angka } from "@/lib/utils";
 export const metadata = { title: "Master data — SIMBIBIT" };
 
 const KARTU = [
+  { href: "/master/blok", judul: "Blok", ket: "Blok tanam di lapangan. Kode dipakai pada label bedeng & nomor kartu." },
   { href: "/master/kelompok-tani", judul: "Kelompok Tani", ket: "Penerima bibit; target alokasi per kelompok." },
   { href: "/master/personel", judul: "Personel", ket: "Manager, supervisor, petugas sambung." },
   { href: "/master/penerimaan-benih", judul: "Penerimaan Benih (DO)", ket: "Hulu rantai audit; per Delivery Order." },
@@ -38,7 +40,8 @@ export default async function MasterData() {
   const sesi = await wajibSesi();
   await wajibBisaTulis();
 
-  const [[kt], [ps], [pb], [vr], [ar], [us], [pg]] = await Promise.all([
+  const [[bl], [kt], [ps], [pb], [vr], [ar], [us], [pg]] = await Promise.all([
+    db.select({ n: count() }).from(blok),
     db.select({ n: count() }).from(kelompokTani),
     db.select({ n: count() }).from(masterPersonel),
     db.select({ n: count() }).from(penerimaanBenih),
@@ -48,6 +51,7 @@ export default async function MasterData() {
     db.select({ n: count() }).from(pengaturan),
   ]);
   const jumlah: Record<string, number> = {
+    "/master/blok": bl.n,
     "/master/kelompok-tani": kt.n,
     "/master/personel": ps.n,
     "/master/penerimaan-benih": pb.n,

@@ -41,8 +41,14 @@ export default async function DaftarBedeng({
       .from(bedeng)
       .innerJoin(blok, eq(blok.id, bedeng.blokId))
       .leftJoin(masterVarietas, eq(masterVarietas.id, bedeng.klonEntresId))
-      .orderBy(asc(blok.kode), asc(bedeng.nomor)),
-    db.select({ id: blok.id, kode: blok.kode }).from(blok).orderBy(asc(blok.kode)),
+      .orderBy(asc(blok.urutan), asc(blok.kode), asc(bedeng.nomor)),
+    // Hanya blok aktif yang ditawarkan sebagai tujuan bedeng baru; blok
+    // nonaktif tetap tampil di daftar bedeng karena datanya tetap sah.
+    db
+      .select({ id: blok.id, kode: blok.kode, nama: blok.nama })
+      .from(blok)
+      .where(eq(blok.aktif, true))
+      .orderBy(asc(blok.urutan), asc(blok.kode)),
   ]);
 
   const baris: BarisBedeng[] = daftar.map((b) => ({
@@ -56,7 +62,10 @@ export default async function DaftarBedeng({
     aktif: b.aktif,
   }));
 
-  const blokTersedia = [...new Set(baris.map((b) => b.kodeBlok))].sort();
+  // Tanpa .sort(): kueri di atas sudah terurut mengikuti `blok.urutan` master,
+  // dan Set mempertahankan urutan kemunculan. Mengurutkan ulang sebagai teks
+  // justru merusaknya begitu ada blok bernomor — "10" akan mendahului "2".
+  const blokTersedia = [...new Set(baris.map((b) => b.kodeBlok))];
   // Tautan lama `?blok=A` tetap berfungsi sebagai nilai awal filter.
   const blokAwal =
     filterBlok && blokTersedia.includes(filterBlok) ? filterBlok : null;

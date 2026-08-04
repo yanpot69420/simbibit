@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Sprout,
   Truck,
+  UserRound,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -192,16 +193,35 @@ export function Sidebar({
 
       {/* Pengguna + keluar */}
       <div className="shrink-0 border-t border-white/10 p-2">
+        {/* Nama pengguna sekaligus pintu ke "Akun saya" — satu-satunya layar
+            yang bisa dibuka semua peran, termasuk pemeriksa. */}
         {!ciut && (
-          <div className="px-2.5 pb-1.5">
+          <Link
+            href="/akun-saya"
+            title="Akun saya"
+            onClick={() => setBukaPonsel(false)}
+            className="mb-1 block rounded-md px-2.5 py-1 hover:bg-white/10"
+          >
             <div className="truncate text-xs font-medium text-white">{nama}</div>
             <div className="truncate text-[10px] text-rimba-teks/60">
               {LABEL_PERAN[peran]}
               {instansi ? ` · ${instansi.toUpperCase()}` : ""}
             </div>
-          </div>
+          </Link>
         )}
         <div className={cn("flex gap-1", ciut ? "lg:flex-col" : "")}>
+          {/* Saat menu diciutkan, blok nama hilang — jadi pintunya jadi ikon. */}
+          {ciut && (
+            <Link
+              href="/akun-saya"
+              title="Akun saya"
+              aria-label="Akun saya"
+              onClick={() => setBukaPonsel(false)}
+              className="flex items-center justify-center rounded-md p-1.5 text-rimba-teks/85 hover:bg-white/10 hover:text-white"
+            >
+              <UserRound className="size-4" />
+            </Link>
+          )}
           <form action={keluar} className="flex-1">
             <button
               type="submit"

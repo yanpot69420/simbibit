@@ -186,12 +186,16 @@ export default async function DetailBedeng({
             and(
               ne(bedeng.id, bedengId),
               eq(bedeng.aktif, true),
+              // Bedeng di blok nonaktif tidak ditawarkan sebagai tujuan mutasi,
+              // sejalan dengan pilihan input lain. Tidak mengubah apa pun pada
+              // data sekarang — seluruh blok bawaan aktif.
+              eq(blok.aktif, true),
               b.klonEntresId === null
                 ? undefined
                 : or(isNull(bedeng.klonEntresId), eq(bedeng.klonEntresId, b.klonEntresId)),
             ),
           )
-          .orderBy(asc(blok.kode), asc(bedeng.nomor)),
+          .orderBy(asc(blok.urutan), asc(blok.kode), asc(bedeng.nomor)),
       ])
     : [[], [], []];
 

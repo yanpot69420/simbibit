@@ -129,20 +129,43 @@ export type SuccessRate = {
 };
 
 export async function successRate(cutoff?: string): Promise<SuccessRate> {
-  // Pasangkan sambung dengan monitoring pada bedeng yang sama.
+  // Pasangkan sambung dengan monitoring pada bedeng yang sama — tetapi
+  // AGREGASIKAN MASING-MASING PER BEDENG LEBIH DULU.
+  //
+  // Versi sebelumnya menjoin kedua tahap secara langsung. Begitu satu bedeng
+  // punya lebih dari satu catatan monitoring (monitoring susulan — kejadian
+  // yang justru diantisipasi di `milestone.ts`), join itu menghasilkan
+  // perkalian silang: `jumlah_disambung` yang sama ikut terhitung sekali per
+  // baris monitoring. Satu bedeng dengan 100 disambung dan monitoring 80 + 5
+  // tampil sebagai 200 disambung / 85 berhasil = 42,5%, bukan 85% —
+  // dan angka itu ikut dibekukan ke snapshot laporan mingguan.
+  //
+  // Dengan meringkas tiap tahap menjadi satu baris per bedeng, join di bawah
+  // dijamin 1:1. Penjumlahan (bukan "ambil yang terakhir") dipilih agar
+  // sejalan dengan `corong()` dan `aktivitasPekan()` yang juga menjumlahkan
+  // seluruh catatan.
   const rows = await db.execute(sql`
-    select
-      coalesce(v.nama,'(tanpa klon)') klon,
-      s.jumlah_disambung d,
-      mo.jumlah_berhasil b
-    from catatan_tahap s
-    join catatan_tahap mo
-      on mo.bedeng_id = s.bedeng_id and mo.tahap='monitoring'
-      ${cutoff ? sql`and mo.tanggal_aktivitas <= ${cutoff}` : sql``}
-    left join master_varietas v on v.id = s.klon_entres_id
-    where s.tahap='sambung' and s.jumlah_disambung is not null
-      and mo.jumlah_berhasil is not null
-      ${cutoff ? sql`and s.tanggal_aktivitas <= ${cutoff}` : sql``}
+    with s as (
+      select
+        bedeng_id,
+        sum(jumlah_disambung)::int d,
+        -- Klon diambil dari catatan sambung terbaru; invariant PRD §7.1
+        -- menjamin satu bedeng satu klon, ini sekadar penentu yang pasti.
+        (array_agg(klon_entres_id order by tanggal_aktivitas desc, id desc))[1] klon_id
+      from catatan_tahap ct
+      where tahap='sambung' and jumlah_disambung is not null ${cut(cutoff)}
+      group by bedeng_id
+    ),
+    mo as (
+      select bedeng_id, sum(jumlah_berhasil)::int b
+      from catatan_tahap ct
+      where tahap='monitoring' and jumlah_berhasil is not null ${cut(cutoff)}
+      group by bedeng_id
+    )
+    select coalesce(v.nama,'(tanpa klon)') klon, s.d, mo.b
+    from s
+    join mo on mo.bedeng_id = s.bedeng_id
+    left join master_varietas v on v.id = s.klon_id
   `);
 
   let sumD = 0,

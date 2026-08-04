@@ -66,7 +66,13 @@ export async function masuk(
     ringkasan: `${sesi.username} masuk`,
   });
 
-  const tujuan = parsed.data.lanjut?.startsWith("/") ? parsed.data.lanjut : "/";
+  // Hanya jalur internal. Memeriksa `startsWith("/")` saja tidak cukup:
+  // "//evil.com" adalah URL protokol-relatif, sehingga pengguna yang baru
+  // berhasil masuk justru dilempar ke domain lain — umpan phishing yang
+  // tautan awalnya tampak sah karena memang domain SIMBIBIT. Sebagian browser
+  // memperlakukan "/\evil.com" dengan cara yang sama, jadi ikut ditolak.
+  const lanjut = parsed.data.lanjut ?? "";
+  const tujuan = /^\/(?![/\\])/.test(lanjut) ? lanjut : "/";
   redirect(tujuan);
 }
 

@@ -26,7 +26,12 @@ const GAYA_LAPORAN = `
   .kpi .ket { font-size:8pt; color:#555; }
   .corong .baris { display:flex; align-items:center; gap:2mm; margin:.6mm 0; }
   .corong .nama { width:34mm; font-size:9pt; }
-  .corong .bar { height:5mm; background:#16653a; border-radius:1mm; min-width:1px; }
+  /* flex:none wajib. Sebagai flex item, batang yang lebarnya berlebihan tidak
+     meluber melainkan DISUSUTKAN proporsional — dan yang paling berlebihan
+     menyusut paling banyak, sehingga urutan panjangnya bisa terbalik terhadap
+     angkanya sendiri. Itu lebih berbahaya daripada meluber: cetakannya tampak
+     rapi padahal grafiknya membantah angkanya. */
+  .corong .bar { height:5mm; background:#16653a; border-radius:1mm; min-width:1px; flex:none; }
   .corong .num { font-size:9pt; font-variant-numeric:tabular-nums; }
   .proy { border:1px solid #8a5a00; background:#fdf3e0; border-radius:2mm; padding:2mm 3mm; margin:2mm 0; font-size:9.5pt; }
   .na { color:#8a5a00; font-style:italic; }
@@ -36,8 +41,6 @@ const GAYA_LAPORAN = `
 export function laporanKeHtml(d: DataLaporan): string {
   const { corong: c, successRate: sr, survival: sv, realisasi: real, proyeksi: proy, aktivitas: akt } = d;
 
-  const maks = Math.max(c.populasi, 1);
-  const lebar = (n: number) => `${Math.max(0.5, (n / maks) * 90)}mm`;
   const tahapCorong: [string, number][] = [
     ["Populasi", c.populasi],
     ["Siap sambung", c.siapSambung],
@@ -47,6 +50,22 @@ export function laporanKeHtml(d: DataLaporan): string {
     ["Siap salur (stok)", c.siapSalur],
     ["Tersalur", c.tersalur],
   ];
+
+  /*
+   * Penyebut = nilai TERBESAR di corong, bukan populasi.
+   *
+   * Populasi tidak dijamin yang terbesar: ia hanya dihitung dari bedeng yang
+   * punya milestone ber-`jumlah_masuk`, sedangkan tahap sesudahnya
+   * menjumlahkan kolom lain di seluruh bedeng. Bedeng baseline yang masuk
+   * sistem langsung pada tahap akhir menyumbang ke "lolos seleksi" dan
+   * "tersalur" tetapi nol ke populasi. Dengan populasi sebagai penyebut,
+   * batang bisa diminta selebar 900mm di atas kertas A4.
+   *
+   * 90mm dijepit agar batang terpanjang tetap muat bersama nama (34mm) dan
+   * angkanya di dalam lebar cetak (182mm).
+   */
+  const maks = Math.max(...tahapCorong.map(([, n]) => n), 1);
+  const lebar = (n: number) => `${Math.min(90, Math.max(0.5, (n / maks) * 90))}mm`;
 
   const barisKabupaten = real.perKabupaten
     .map(
