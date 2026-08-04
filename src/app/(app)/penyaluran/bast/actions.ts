@@ -8,6 +8,7 @@ import { alokasiBast, bast } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
+import { galatIndeksUnik } from "@/lib/galat-db";
 import { nomorBastBerikutnya } from "@/lib/dokumen/nomor";
 import { stokSiapSalur } from "@/lib/stok";
 import { terbilang } from "@/lib/utils";
@@ -92,7 +93,7 @@ export async function buatBast(
         .returning({ id: bast.id });
       idBaru = baru.id;
     } catch (e) {
-      if (String(e).includes("bast_nomor_idx")) continue; // tabrakan nomor, coba lagi
+      if (galatIndeksUnik(e, "bast_nomor_idx")) continue; // tabrakan nomor, coba lagi
       throw e;
     }
   }

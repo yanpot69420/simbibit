@@ -8,6 +8,7 @@ import { trip, tripMuatan } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
+import { galatIndeksUnik } from "@/lib/galat-db";
 import { nomorTripBerikutnya } from "@/lib/dokumen/nomor";
 
 const muatanSkema = z.object({
@@ -83,7 +84,7 @@ export async function buatTrip(
         .returning({ id: trip.id });
       idBaru = baru.id;
     } catch (e) {
-      if (String(e).includes("trip_nomor_idx")) continue;
+      if (galatIndeksUnik(e, "trip_nomor_idx")) continue;
       throw e;
     }
   }

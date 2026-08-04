@@ -157,7 +157,11 @@ export function TabelBedeng({
 
       {/* Filter blok */}
       <Kelompok judul="Blok">
-        <Cip aktif={!blok} onClick={() => setBlok(null)} jumlah={baris.length}>
+        {/* `totalTampil`, bukan `baris.length`: cip per-blok di sebelahnya
+            menghitung tanpa bedeng nonaktif, jadi memakai jumlah mentah di
+            sini membuat "Semua" tidak sama dengan jumlah cip di kanannya —
+            dan tidak sama dengan hitungan di kepala tabel. */}
+        <Cip aktif={!blok} onClick={() => setBlok(null)} jumlah={totalTampil}>
           Semua
         </Cip>
         {blokTersedia.map((k) => (

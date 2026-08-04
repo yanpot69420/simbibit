@@ -7,6 +7,7 @@ import { bedeng, blok } from "@/db/schema";
 import { count, desc, eq, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
+import { galatIndeksUnik } from "@/lib/galat-db";
 
 /**
  * Kode blok sengaja dibatasi huruf dan angka tanpa spasi, dan disimpan huruf
@@ -31,11 +32,20 @@ const zKode = z
   );
 
 const zNama = z.string().trim().max(64, "Nama blok maksimal 64 karakter");
+
+/**
+ * Batas urutan. Dipakai validasi DAN penomoran otomatis — keduanya harus
+ * memakai angka yang sama, karena nilai otomatis di luar batas ini membuat
+ * form ubah blok itu ditolak browser sejak dibuka, pada kolom yang tidak
+ * pernah disentuh operator.
+ */
+const MAKS_URUTAN = 999;
+
 const zUrutan = z.coerce
   .number()
   .int()
   .min(0, "Urutan minimal 0")
-  .max(999, "Urutan maksimal 999");
+  .max(MAKS_URUTAN, `Urutan maksimal ${MAKS_URUTAN}`);
 
 /**
  * Baca kode dari form, sudah dirapikan dan dihurufbesarkan.
@@ -103,6 +113,12 @@ export async function tambahBlok(
 
   // Bila operator tidak menentukan urutan, blok baru diletakkan paling
   // belakang — menaruhnya di 0 akan menggeser A–H yang sudah tertata.
+  //
+  // Hasilnya DIJEPIT ke MAKS_URUTAN: tanpa itu, satu blok bernilai 999 membuat
+  // blok berikutnya bernilai 1000 dan form ubahnya ditolak browser sejak
+  // dibuka, sehingga blok itu tidak bisa diganti nama selamanya. Bila jepitan
+  // ini membuat urutannya seri, kode yang menentukan susunan — dan operator
+  // tetap bisa mengaturnya sendiri.
   let urutan = d.urutan;
   if (urutan === undefined) {
     const [terakhir] = await db
@@ -110,7 +126,7 @@ export async function tambahBlok(
       .from(blok)
       .orderBy(desc(blok.urutan))
       .limit(1);
-    urutan = (terakhir?.urutan ?? 0) + 1;
+    urutan = Math.min(MAKS_URUTAN, (terakhir?.urutan ?? 0) + 1);
   }
 
   try {
@@ -126,7 +142,7 @@ export async function tambahBlok(
       `Tambah blok "${d.kode}"${d.nama ? ` (${d.nama})` : ""}`,
     );
   } catch (e) {
-    if (String(e).includes("blok_kode_idx")) {
+    if (galatIndeksUnik(e, "blok_kode_idx")) {
       return { galat: `Blok dengan kode "${d.kode}" sudah ada.` };
     }
     throw e;
@@ -226,7 +242,7 @@ export async function ubahBlok(
   try {
     await db.update(blok).set(ubahan).where(eq(blok.id, d.id));
   } catch (e) {
-    if (String(e).includes("blok_kode_idx")) {
+    if (galatIndeksUnik(e, "blok_kode_idx")) {
       return { galat: `Blok dengan kode "${d.kode}" sudah ada.` };
     }
     throw e;

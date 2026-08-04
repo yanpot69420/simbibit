@@ -7,6 +7,7 @@ import { penerimaanBenih } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
+import { galatIndeksUnik } from "@/lib/galat-db";
 
 const skema = z.object({
   nomorDO: z.string().trim().min(1, "Nomor DO wajib diisi"),
@@ -61,7 +62,7 @@ export async function simpanPenerimaan(
     }
   } catch (e) {
     // Nomor DO unik — tangkap pelanggaran agar pesannya jelas.
-    if (String(e).includes("penerimaan_do_idx")) {
+    if (galatIndeksUnik(e, "penerimaan_do_idx")) {
       return { galat: `Nomor DO "${nilai.nomorDO}" sudah terdaftar.` };
     }
     throw e;
