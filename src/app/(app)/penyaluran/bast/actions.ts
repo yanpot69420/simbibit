@@ -125,7 +125,11 @@ export async function terbitkanBast(formData: FormData) {
 
   // Blokir keras: BAST tidak boleh melebihi stok siap salur (PRD §7.2).
   // Ditegakkan hanya bila stok sudah diketahui (data seleksi ada).
-  const stok = await stokSiapSalur();
+  //
+  // BAST ini dikecualikan dari perhitungan stok: alokasinya sendiri sudah
+  // tercatat sejak berstatus draft, jadi tanpa pengecualian jumlahnya
+  // dikurangkan dua kali dan penerbitan yang sah ikut tertolak.
+  const stok = await stokSiapSalur(id);
   if (stok.tersedia !== null && b.totalJumlah > stok.tersedia) {
     throw new Error(
       `Tidak bisa diterbitkan: jumlah ${b.totalJumlah} melebihi stok siap salur ${stok.tersedia}.`,
