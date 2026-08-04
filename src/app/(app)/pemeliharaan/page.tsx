@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { bedeng, blok, kematianBibit, logPemeliharaan } from "@/db/schema";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { Kartu, Kosong, Pesan, Tabel, Td, Th, TautanTombol } from "@/components/ui";
-import { angka, tanggalPanjang } from "@/lib/utils";
+import { angka, labelBlok, tanggalPanjang } from "@/lib/utils";
 import { LogForm } from "./log-form";
 import { GridKematian } from "./grid-kematian";
 
@@ -22,14 +22,23 @@ export default async function Pemeliharaan({
   await wajibBisaTulis();
   const { blok: kodeBlok } = await searchParams;
 
-  const blokList = await db.select().from(blok).orderBy(asc(blok.kode));
+  // Blok nonaktif tidak ditawarkan: layar ini murni permukaan input harian.
+  // Datanya tidak hilang — blok tinggal diaktifkan lagi dari Master data.
+  const blokList = await db
+    .select()
+    .from(blok)
+    .where(eq(blok.aktif, true))
+    .orderBy(asc(blok.urutan), asc(blok.kode));
   const blokAktif = blokList.find((b) => b.kode === kodeBlok) ?? blokList[0] ?? null;
 
   if (!blokAktif) {
     return (
       <div className="space-y-4">
         <h1 className="text-base font-semibold">Pemeliharaan</h1>
-        <Pesan nada="ingat">Belum ada blok. Seed master data dulu.</Pesan>
+        <Pesan nada="ingat">
+          Belum ada blok aktif. Tambahkan atau aktifkan kembali lewat Master
+          data → Blok.
+        </Pesan>
       </div>
     );
   }
@@ -69,7 +78,9 @@ export default async function Pemeliharaan({
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-base font-semibold">Pemeliharaan — Blok {blokAktif.kode}</h1>
+        <h1 className="text-base font-semibold">
+          Pemeliharaan — {labelBlok(blokAktif.kode, blokAktif.nama)}
+        </h1>
         <p className="text-xs text-redup">
           Log berulang tanpa rekonsiliasi. Kematian yang dicatat di sini otomatis
           menjelaskan penyusutan jumlah pada milestone berikutnya.
@@ -84,7 +95,7 @@ export default async function Pemeliharaan({
             varian={b.id === blokAktif.id ? "utama" : "biasa"}
             className="px-2.5 py-1 text-xs"
           >
-            Blok {b.kode}
+            {labelBlok(b.kode, b.nama)}
           </TautanTombol>
         ))}
       </div>

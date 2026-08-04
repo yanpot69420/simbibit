@@ -37,6 +37,22 @@ export function persen(
   return `${((pembilang / penyebut) * 100).toFixed(1)}%`;
 }
 
+/**
+ * Label tampilan sebuah blok: namanya bila diisi, selain itu "Blok {kode}".
+ *
+ * Sengaja bukan gabungan keduanya. Seed mengisi nama dengan "Blok A".."Blok H",
+ * sehingga menampilkan kode dan nama sekaligus akan terbaca "Blok A · Blok A".
+ * Dengan satu label, tampilan data lama persis seperti sebelumnya dan langsung
+ * ikut berubah begitu operator mengganti nama bloknya.
+ *
+ * Label padat bedeng (`A-07`) dan nomor kartu (`KB-A-07`) TETAP memakai kode,
+ * bukan fungsi ini — keduanya harus sama persis dengan yang tertulis di kartu
+ * fisik lapangan.
+ */
+export function labelBlok(kode: string, nama?: string | null): string {
+  return nama?.trim() || `Blok ${kode}`;
+}
+
 const BULAN = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
   "Juli", "Agustus", "September", "Oktober", "November", "Desember",

@@ -151,12 +151,31 @@ export const pengaturan = pgTable("pengaturan", {
 /* Master data                                                         */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Blok tanam.
+ *
+ * `kode` bukan sekadar label: ia ikut membentuk `bedeng.nomorKartu` (KB-A-07)
+ * yang sudah tercetak di kartu F-A fisik di lapangan. Karena itu kode blok yang
+ * sudah punya bedeng TIDAK boleh diubah — layar dan kertas harus tetap menyebut
+ * bedeng yang sama (PRD §10.1). `nama` bebas diubah kapan saja karena tidak ada
+ * data lain yang bergantung padanya.
+ *
+ * Panjang kode 8 karakter, bukan 4, supaya blok tidak terkurung pola alfabet
+ * A–H: "1", "10", atau "TMR" sama sahnya. Disimpan huruf besar agar cocok
+ * dengan import baseline yang meng-uppercase kolom blok (lihat lib/excel).
+ */
 export const blok = pgTable(
   "blok",
   {
     id: serial("id").primaryKey(),
-    kode: varchar("kode", { length: 4 }).notNull(), // A .. H
+    kode: varchar("kode", { length: 8 }).notNull(), // A..H bawaan; blok baru bebas
     nama: varchar("nama", { length: 64 }),
+    /**
+     * Urutan tampilan. Diperlukan karena pengurutan teks menempatkan "10"
+     * sebelum "2"; tanpa kolom ini blok bernomor tampil kacau begitu ada
+     * lebih dari sembilan.
+     */
+    urutan: integer("urutan").notNull().default(0),
     aktif: boolean("aktif").notNull().default(true),
   },
   (t) => [uniqueIndex("blok_kode_idx").on(t.kode)],

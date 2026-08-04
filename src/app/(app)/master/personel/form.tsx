@@ -3,10 +3,11 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { simpanPersonel, type HasilForm } from "./actions";
 import { Bidang, Isian, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { labelBlok } from "@/lib/utils";
 
 const awal: HasilForm = {};
 
-type Blok = { id: number; kode: string };
+type Blok = { id: number; kode: string; nama: string | null };
 
 export function FormPersonel({ blokList }: { blokList: Blok[] }) {
   const [hasil, aksi, kirim] = useActionState(simpanPersonel, awal);
@@ -47,7 +48,7 @@ export function FormPersonel({ blokList }: { blokList: Blok[] }) {
         <Pilihan name="blokId" disabled={jabatan !== "supervisor"}>
           <option value="">—</option>
           {blokList.map((b) => (
-            <option key={b.id} value={b.id}>Blok {b.kode}</option>
+            <option key={b.id} value={b.id}>{labelBlok(b.kode, b.nama)}</option>
           ))}
         </Pilihan>
       </Bidang>
