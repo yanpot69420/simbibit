@@ -36,7 +36,7 @@ const GRUP: Grup[] = [
   {
     judul: "Produksi",
     butir: [
-      { href: "/bedeng", label: "Bedeng", ikon: Sprout },
+      { href: "/bedeng", label: "Blok", ikon: Sprout },
       { href: "/pemeliharaan", label: "Pemeliharaan", ikon: Droplets, peran: ["admin", "operator"] },
     ],
   },

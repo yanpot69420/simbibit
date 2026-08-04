@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
 import { bedeng, blok } from "@/db/schema";
@@ -65,6 +66,8 @@ function bacaKode(formData: FormData): string | undefined {
 /** Halaman yang menampilkan daftar atau pilihan blok. */
 function segarkan(): void {
   revalidatePath("/master/blok");
+  // Seluruh halaman detail blok sekaligus — nama dan urutan tampil di sana.
+  revalidatePath("/master/blok/[id]", "page");
   revalidatePath("/bedeng");
   revalidatePath("/pemeliharaan");
   revalidatePath("/master/personel");
@@ -343,5 +346,14 @@ export async function hapusBlok(
   await db.delete(blok).where(eq(blok.id, id));
   await catatAudit(sesi, "hapus", "blok", id, `Hapus blok "${b.kode}" (belum terpakai)`);
   segarkan();
-  return { sukses: `Blok "${b.kode}" dihapus.` };
+
+  /*
+   * Alihkan dari SERVER, bukan lewat useEffect di klien.
+   *
+   * Halaman detail blok ini ikut disegarkan oleh segarkan() di atas, dan
+   * bloknya sudah tidak ada — jadi ia langsung merender notFound(). Pengalihan
+   * di sisi klien kalah cepat dan pengguna mendarat di halaman 404 alih-alih
+   * kembali ke daftar. Pola ini sama dengan hapusDraftBast.
+   */
+  redirect("/master/blok");
 }

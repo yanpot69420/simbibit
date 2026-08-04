@@ -3,8 +3,8 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Lencana, Tabel, Td, Th, Tr, Kosong } from "@/components/ui";
-import { cn, tanggalPanjang } from "@/lib/utils";
+import { Kartu, Lencana, Tabel, Td, Th, Tr, Kosong } from "@/components/ui";
+import { cn, labelBlok, tanggalPanjang } from "@/lib/utils";
 
 export type BarisBedeng = {
   id: number;
@@ -16,6 +16,8 @@ export type BarisBedeng = {
   tanggalSambung: string | null;
   aktif: boolean;
 };
+
+export type InfoBlok = { kode: string; nama: string | null; aktif: boolean };
 
 export const LABEL_STATUS: Record<string, string> = {
   kosong: "Kosong",
@@ -41,16 +43,21 @@ const NADA_STATUS: Record<string, "netral" | "baik" | "ingat"> = {
   tersalur: "baik",
 };
 
+const TITIK_NADA: Record<string, string> = {
+  ingat: "bg-ingat",
+  baik: "bg-baik",
+};
+
 /** Longgar terhadap kapital, spasi, dan tanda hubung: "a07" menemukan "A-07". */
 const normal = (s: string) => s.toLowerCase().replace(/[\s-]/g, "");
 
 export function TabelBedeng({
   baris,
-  blokTersedia,
+  infoBlok,
   blokAwal,
 }: {
   baris: BarisBedeng[];
-  blokTersedia: string[];
+  infoBlok: InfoBlok[];
   blokAwal: string | null;
 }) {
   const router = useRouter();
@@ -104,163 +111,274 @@ export function TabelBedeng({
     return m;
   }, [baris, status, denganNonaktif]);
 
+  /** Ringkasan tiap blok untuk kartu: total + rincian status yang ada isinya. */
+  const ringkasBlok = useMemo(() => {
+    const m = new Map<string, { total: number; status: Map<string, number> }>();
+    for (const b of baris) {
+      if (!b.aktif && !denganNonaktif) continue;
+      let e = m.get(b.kodeBlok);
+      if (!e) {
+        e = { total: 0, status: new Map() };
+        m.set(b.kodeBlok, e);
+      }
+      e.total += 1;
+      e.status.set(b.status, (e.status.get(b.status) ?? 0) + 1);
+    }
+    return m;
+  }, [baris, denganNonaktif]);
+
   const totalTampil = denganNonaktif
     ? baris.length
     : baris.length - jumlahNonaktif;
   const adaFilter = Boolean(cari || blok || status);
 
-  return (
-    <div className="space-y-3">
-      {/* Pencarian */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[15rem] flex-1">
-          <input
-            type="search"
-            value={cari}
-            onChange={(e) => setCari(e.target.value)}
-            placeholder="Cari bedeng, kartu, atau klon…  (mis. A-07, KB-A-07)"
-            aria-label="Cari bedeng"
-            className="w-full rounded-md border border-garis bg-kertas px-3 py-1.5 text-sm placeholder:text-samar focus:border-utama"
-          />
-        </div>
-        <span className="tabular text-xs text-redup">
-          {hasil.length} dari {totalTampil} bedeng
-        </span>
-        {jumlahNonaktif > 0 && (
-          <button
-            type="button"
-            onClick={() => setDenganNonaktif((v) => !v)}
-            className={cn(
-              "rounded-md border px-2 py-1 text-xs transition-colors",
-              denganNonaktif
-                ? "border-utama bg-utama text-white"
-                : "border-garis bg-kertas text-redup hover:text-tinta",
-            )}
-          >
-            {denganNonaktif ? "Sembunyikan" : "Tampilkan"} {jumlahNonaktif} nonaktif
-          </button>
+  /*
+   * Kartu blok hanya jadi layar depan. Begitu operator mengetik atau memilih
+   * blok, tampilannya berganti tabel — mengetik nomor kartu harus langsung
+   * memberi hasil, bukan menuntut memilih blok lebih dulu.
+   */
+  const modeKartu = !cari && !blok && !status;
+
+  const pencarian = (
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="relative min-w-[15rem] flex-1">
+        <input
+          type="search"
+          value={cari}
+          onChange={(e) => setCari(e.target.value)}
+          placeholder="Cari bedeng, kartu, atau klon…  (mis. A-07, KB-A-07)"
+          aria-label="Cari bedeng"
+          className="w-full rounded-md border border-garis bg-kertas px-3 py-1.5 text-sm placeholder:text-samar focus:border-utama"
+        />
+      </div>
+      <span className="tabular text-xs text-redup">
+        {modeKartu
+          ? `${totalTampil} bedeng di ${ringkasBlok.size} blok`
+          : `${hasil.length} dari ${totalTampil} bedeng`}
+      </span>
+      {jumlahNonaktif > 0 && (
+        <button
+          type="button"
+          onClick={() => setDenganNonaktif((v) => !v)}
+          className={cn(
+            "rounded-md border px-2 py-1 text-xs transition-colors",
+            denganNonaktif
+              ? "border-utama bg-utama text-white"
+              : "border-garis bg-kertas text-redup hover:text-tinta",
+          )}
+        >
+          {denganNonaktif ? "Sembunyikan" : "Tampilkan"} {jumlahNonaktif} nonaktif
+        </button>
+      )}
+      {adaFilter && (
+        <button
+          type="button"
+          onClick={() => {
+            setCari("");
+            setBlok(null);
+            setStatus(null);
+          }}
+          className="rounded-md px-2 py-1 text-xs text-redup hover:bg-latar hover:text-tinta"
+        >
+          Bersihkan filter
+        </button>
+      )}
+    </div>
+  );
+
+  if (modeKartu) {
+    const urut = infoBlok.filter((b) => ringkasBlok.has(b.kode));
+    return (
+      <div className="space-y-4">
+        <Kartu>{pencarian}</Kartu>
+
+        {urut.length === 0 ? (
+          <Kartu>
+            <Kosong>Belum ada bedeng. Tambahkan lewat Master data → Blok.</Kosong>
+          </Kartu>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {urut.map((b) => {
+              const r = ringkasBlok.get(b.kode)!;
+              const rincian = Object.keys(LABEL_STATUS)
+                .filter((s) => (r.status.get(s) ?? 0) > 0)
+                .map((s) => [s, r.status.get(s)!] as const);
+              return (
+                <button
+                  key={b.kode}
+                  type="button"
+                  onClick={() => setBlok(b.kode)}
+                  className="rounded-lg border border-garis bg-kertas p-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,.04)] transition-colors hover:border-utama hover:bg-latar/40"
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-lg font-semibold tracking-tight">
+                      {b.kode}
+                    </span>
+                    <span className="tabular text-xs text-redup">
+                      {r.total} bedeng
+                    </span>
+                  </div>
+
+                  <div className="mt-0.5 flex items-center gap-1.5">
+                    <span className="truncate text-xs text-redup">
+                      {labelBlok(b.kode, b.nama)}
+                    </span>
+                    {!b.aktif && <Lencana nada="netral">nonaktif</Lencana>}
+                  </div>
+
+                  <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 border-t border-garis/60 pt-2">
+                    {rincian.map(([s, n]) => {
+                      const nada = NADA_STATUS[s];
+                      return (
+                        <span
+                          key={s}
+                          className="inline-flex items-center gap-1 text-[11px]"
+                        >
+                          {nada && (
+                            <span
+                              className={cn(
+                                "size-1.5 rounded-full",
+                                TITIK_NADA[nada],
+                              )}
+                              aria-hidden
+                            />
+                          )}
+                          <span className="text-redup">{LABEL_STATUS[s]}</span>
+                          <span className="tabular font-medium">{n}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         )}
-        {adaFilter && (
+      </div>
+    );
+  }
+
+  return (
+    <Kartu>
+      <div className="space-y-3">
+        {pencarian}
+
+        {blok && (
           <button
             type="button"
             onClick={() => {
-              setCari("");
               setBlok(null);
               setStatus(null);
             }}
-            className="rounded-md px-2 py-1 text-xs text-redup hover:bg-latar hover:text-tinta"
+            className="inline-flex items-center gap-1 text-xs text-redup hover:text-utama hover:underline"
           >
-            Bersihkan filter
+            ← Semua blok
           </button>
         )}
-      </div>
 
-      {/* Filter blok */}
-      <Kelompok judul="Blok">
-        {/* `totalTampil`, bukan `baris.length`: cip per-blok di sebelahnya
-            menghitung tanpa bedeng nonaktif, jadi memakai jumlah mentah di
-            sini membuat "Semua" tidak sama dengan jumlah cip di kanannya —
-            dan tidak sama dengan hitungan di kepala tabel. */}
-        <Cip aktif={!blok} onClick={() => setBlok(null)} jumlah={totalTampil}>
-          Semua
-        </Cip>
-        {blokTersedia.map((k) => (
-          <Cip
-            key={k}
-            aktif={blok === k}
-            onClick={() => setBlok(blok === k ? null : k)}
-            jumlah={jumlahBlok.get(k) ?? 0}
-          >
-            {k}
+        {/* Filter blok */}
+        <Kelompok judul="Blok">
+          <Cip aktif={!blok} onClick={() => setBlok(null)} jumlah={totalTampil}>
+            Semua
           </Cip>
-        ))}
-      </Kelompok>
-
-      {/* Filter status — hanya status yang benar-benar ada datanya */}
-      <Kelompok judul="Status">
-        <Cip aktif={!status} onClick={() => setStatus(null)}>
-          Semua
-        </Cip>
-        {Object.keys(LABEL_STATUS)
-          .filter((s) => (jumlahStatus.get(s) ?? 0) > 0)
-          .map((s) => (
+          {infoBlok.map((b) => (
             <Cip
-              key={s}
-              aktif={status === s}
-              onClick={() => setStatus(status === s ? null : s)}
-              jumlah={jumlahStatus.get(s) ?? 0}
-              nada={NADA_STATUS[s]}
+              key={b.kode}
+              aktif={blok === b.kode}
+              onClick={() => setBlok(blok === b.kode ? null : b.kode)}
+              jumlah={jumlahBlok.get(b.kode) ?? 0}
             >
-              {LABEL_STATUS[s]}
+              {b.kode}
             </Cip>
           ))}
-      </Kelompok>
+        </Kelompok>
 
-      {/* Tabel */}
-      {hasil.length === 0 ? (
-        <Kosong>Tidak ada bedeng yang cocok dengan filter ini.</Kosong>
-      ) : (
-        <Tabel responsif>
-          <thead>
-            <tr>
-              {/* Header lengket: dengan puluhan baris, judul kolom hilang
-                  begitu operator menggulir. */}
-              <Th className="sticky top-0 z-10 bg-kertas">Bedeng</Th>
-              <Th className="sticky top-0 z-10 bg-kertas">Kartu</Th>
-              <Th className="sticky top-0 z-10 bg-kertas">Klon entres</Th>
-              <Th className="sticky top-0 z-10 bg-kertas">Status</Th>
-              <Th className="sticky top-0 z-10 bg-kertas">Tgl sambung</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {hasil.map((b) => {
-              const kosong = b.status === "kosong";
-              return (
-                <Tr
-                  key={b.id}
-                  onClick={() => router.push(`/bedeng/${b.id}`)}
-                  className={cn(
-                    "cursor-pointer",
-                    // Bedeng kosong diredupkan: 42 dari 302 tidak perlu
-                    // menuntut perhatian yang sama dengan bedeng berisi.
-                    kosong && "text-samar",
-                  )}
-                >
-                  <Td label="Bedeng" className="font-medium">
-                    {/* Tetap tautan sungguhan demi keyboard & klik-kanan,
-                        sementara seluruh baris ikut bisa diklik. */}
-                    <Link
-                      href={`/bedeng/${b.id}`}
-                      className="hover:text-utama hover:underline"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {b.label}
-                    </Link>
-                    {!b.aktif && (
-                      <Lencana nada="netral" className="ml-1.5">
-                        nonaktif
-                      </Lencana>
+        {/* Filter status — hanya status yang benar-benar ada datanya */}
+        <Kelompok judul="Status">
+          <Cip aktif={!status} onClick={() => setStatus(null)}>
+            Semua
+          </Cip>
+          {Object.keys(LABEL_STATUS)
+            .filter((s) => (jumlahStatus.get(s) ?? 0) > 0)
+            .map((s) => (
+              <Cip
+                key={s}
+                aktif={status === s}
+                onClick={() => setStatus(status === s ? null : s)}
+                jumlah={jumlahStatus.get(s) ?? 0}
+                nada={NADA_STATUS[s]}
+              >
+                {LABEL_STATUS[s]}
+              </Cip>
+            ))}
+        </Kelompok>
+
+        {/* Tabel */}
+        {hasil.length === 0 ? (
+          <Kosong>Tidak ada bedeng yang cocok dengan filter ini.</Kosong>
+        ) : (
+          <Tabel responsif>
+            <thead>
+              <tr>
+                {/* Header lengket: dengan puluhan baris, judul kolom hilang
+                    begitu operator menggulir. */}
+                <Th className="sticky top-0 z-10 bg-kertas">Bedeng</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Kartu</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Klon entres</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Status</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Tgl sambung</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {hasil.map((b) => {
+                const kosong = b.status === "kosong";
+                return (
+                  <Tr
+                    key={b.id}
+                    onClick={() => router.push(`/bedeng/${b.id}`)}
+                    className={cn(
+                      "cursor-pointer",
+                      // Bedeng kosong diredupkan: 42 dari 302 tidak perlu
+                      // menuntut perhatian yang sama dengan bedeng berisi.
+                      kosong && "text-samar",
                     )}
-                  </Td>
-                  <Td label="Kartu" className="text-redup">
-                    {b.nomorKartu ?? "—"}
-                  </Td>
-                  <Td label="Klon entres">{b.klon ?? "—"}</Td>
-                  <Td label="Status">
-                    <Lencana nada={NADA_STATUS[b.status] ?? "netral"}>
-                      {LABEL_STATUS[b.status]}
-                    </Lencana>
-                  </Td>
-                  <Td label="Tgl sambung" className="whitespace-nowrap text-redup">
-                    {b.tanggalSambung ? tanggalPanjang(b.tanggalSambung) : "—"}
-                  </Td>
-                </Tr>
-              );
-            })}
-          </tbody>
-        </Tabel>
-      )}
-    </div>
+                  >
+                    <Td label="Bedeng" className="font-medium">
+                      {/* Tetap tautan sungguhan demi keyboard & klik-kanan,
+                          sementara seluruh baris ikut bisa diklik. */}
+                      <Link
+                        href={`/bedeng/${b.id}`}
+                        className="hover:text-utama hover:underline"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {b.label}
+                      </Link>
+                      {!b.aktif && (
+                        <Lencana nada="netral" className="ml-1.5">
+                          nonaktif
+                        </Lencana>
+                      )}
+                    </Td>
+                    <Td label="Kartu" className="text-redup">
+                      {b.nomorKartu ?? "—"}
+                    </Td>
+                    <Td label="Klon entres">{b.klon ?? "—"}</Td>
+                    <Td label="Status">
+                      <Lencana nada={NADA_STATUS[b.status] ?? "netral"}>
+                        {LABEL_STATUS[b.status]}
+                      </Lencana>
+                    </Td>
+                    <Td label="Tgl sambung" className="whitespace-nowrap text-redup">
+                      {b.tanggalSambung ? tanggalPanjang(b.tanggalSambung) : "—"}
+                    </Td>
+                  </Tr>
+                );
+              })}
+            </tbody>
+          </Tabel>
+        )}
+      </div>
+    </Kartu>
   );
 }
 
