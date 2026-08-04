@@ -1,24 +1,31 @@
 /**
- * Daftar bedeng. Halaman ini hanya mengambil data; penyaringan (cari, blok,
- * status) dilakukan di klien oleh ./tabel.tsx.
+ * Produksi → Blok. Halaman ini hanya mengambil data; pemilihan blok,
+ * pencarian, dan penyaringan status dikerjakan di klien oleh ./tabel.tsx.
  *
  * Alasannya: 302 baris itu kecil untuk dikirim sekali, sedangkan operator yang
  * memegang kartu fisik butuh hasil SEKETIKA saat mengetik. Menyaring di server
  * berarti satu perjalanan jaringan per ketikan — pekerjaan harian yang diulang
  * puluhan kali jadi terasa berat tanpa imbalan.
+ *
+ * Layar depannya berupa kartu per blok, tetapi kotak pencarian tetap ada di
+ * sana: melompat ke satu bedeng dari kartu fisik adalah tindakan yang paling
+ * sering, dan memaksa operator memilih blok lebih dulu akan menambah satu klik
+ * pada pekerjaan yang diulang puluhan kali sehari.
+ *
+ * Menambah dan menghapus bedeng TIDAK di sini — itu perubahan struktur, dan
+ * tempatnya di Master data → Blok → Kelola.
  */
 
 import { wajibSesi, bisaTulis } from "@/lib/guard";
 import { db } from "@/db";
 import { bedeng, blok, masterVarietas } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
-import { Kartu, TautanTombol, JudulHalaman } from "@/components/ui";
-import { TabelBedeng, type BarisBedeng } from "./tabel";
-import { TambahBedengForm } from "./tambah-form";
+import { TautanTombol, JudulHalaman } from "@/components/ui";
+import { TabelBedeng, type BarisBedeng, type InfoBlok } from "./tabel";
 
-export const metadata = { title: "Bedeng — SIMBIBIT" };
+export const metadata = { title: "Blok — SIMBIBIT" };
 
-export default async function DaftarBedeng({
+export default async function DaftarBlokProduksi({
   searchParams,
 }: {
   searchParams: Promise<{ blok?: string }>;
@@ -42,12 +49,11 @@ export default async function DaftarBedeng({
       .innerJoin(blok, eq(blok.id, bedeng.blokId))
       .leftJoin(masterVarietas, eq(masterVarietas.id, bedeng.klonEntresId))
       .orderBy(asc(blok.urutan), asc(blok.kode), asc(bedeng.nomor)),
-    // Hanya blok aktif yang ditawarkan sebagai tujuan bedeng baru; blok
-    // nonaktif tetap tampil di daftar bedeng karena datanya tetap sah.
+    // Seluruh blok, termasuk yang nonaktif: bedeng di bawahnya tetap ada dan
+    // datanya tetap sah, jadi ia harus tetap bisa dibuka dari layar produksi.
     db
-      .select({ id: blok.id, kode: blok.kode, nama: blok.nama })
+      .select({ kode: blok.kode, nama: blok.nama, aktif: blok.aktif })
       .from(blok)
-      .where(eq(blok.aktif, true))
       .orderBy(asc(blok.urutan), asc(blok.kode)),
   ]);
 
@@ -62,19 +68,22 @@ export default async function DaftarBedeng({
     aktif: b.aktif,
   }));
 
-  // Tanpa .sort(): kueri di atas sudah terurut mengikuti `blok.urutan` master,
-  // dan Set mempertahankan urutan kemunculan. Mengurutkan ulang sebagai teks
-  // justru merusaknya begitu ada blok bernomor — "10" akan mendahului "2".
-  const blokTersedia = [...new Set(baris.map((b) => b.kodeBlok))];
-  // Tautan lama `?blok=A` tetap berfungsi sebagai nilai awal filter.
+  // Hanya blok yang benar-benar punya bedeng yang muncul sebagai kartu; blok
+  // kosong tidak berguna di layar produksi, tempatnya di Master data.
+  const adaBedeng = new Set(baris.map((b) => b.kodeBlok));
+  const infoBlok: InfoBlok[] = blokList
+    .filter((b) => adaBedeng.has(b.kode))
+    .map((b) => ({ kode: b.kode, nama: b.nama, aktif: b.aktif }));
+
+  // Tautan lama `?blok=A` tetap berfungsi sebagai pilihan awal.
   const blokAwal =
-    filterBlok && blokTersedia.includes(filterBlok) ? filterBlok : null;
+    filterBlok && adaBedeng.has(filterBlok) ? filterBlok : null;
 
   return (
     <div className="padat space-y-4">
       <JudulHalaman
-        judul={`Bedeng (${baris.length})`}
-        ket="Ketik nomor bedeng atau nomor kartu untuk melompat langsung. Klik baris mana pun untuk membukanya."
+        judul="Blok"
+        ket="Pilih blok untuk melihat bedeng di dalamnya, atau ketik nomor bedeng / nomor kartu untuk melompat langsung."
         aksi={
           bisaTulis(sesi) ? (
             <TautanTombol href="/bedeng/import" varian="utama">
@@ -84,11 +93,7 @@ export default async function DaftarBedeng({
         }
       />
 
-      {bisaTulis(sesi) && <TambahBedengForm blokList={blokList} />}
-
-      <Kartu>
-        <TabelBedeng baris={baris} blokTersedia={blokTersedia} blokAwal={blokAwal} />
-      </Kartu>
+      <TabelBedeng baris={baris} infoBlok={infoBlok} blokAwal={blokAwal} />
     </div>
   );
 }
