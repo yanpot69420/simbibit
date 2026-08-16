@@ -21,6 +21,7 @@ import {
   Kosong,
 } from "@/components/ui";
 import { PratinjauLaporan } from "./pratinjau";
+import { BukaKunciLaporan } from "./buka-kunci";
 
 export const metadata = { title: "Laporan mingguan — SIMBIBIT" };
 
@@ -136,6 +137,10 @@ export default async function LaporanMingguan({
       </Kartu>
 
       <PratinjauLaporan data={data} />
+
+      {terkunci && sesi.peran === "admin" && (
+        <BukaKunciLaporan selesai={selesai} nomor={nomor} />
+      )}
 
       {/* Riwayat snapshot */}
       <Kartu judul={`Riwayat laporan terkunci (${snapshots.length})`}>

@@ -107,6 +107,32 @@ export async function buatTrip(
 type StatusTrip = "rencana" | "berangkat" | "selesai" | "batal";
 const STATUS_VALID: StatusTrip[] = ["rencana", "berangkat", "selesai", "batal"];
 
+/**
+ * Transisi yang diizinkan dari tiap status.
+ *
+ * Sebelumnya hanya NILAI status yang divalidasi, bukan perpindahannya: layar
+ * memang cuma menawarkan langkah maju, tetapi permintaan yang disusun sendiri
+ * bisa memundurkan trip "selesai" kembali ke "rencana" atau menghidupkan trip
+ * yang sudah dibatalkan. Mesin status yang hanya ditegakkan di layar bukan
+ * mesin status — dan trip menempel pada BAST serta surat jalan yang sudah
+ * dicetak, jadi riwayatnya harus maju satu arah.
+ *
+ * `selesai` dan `batal` adalah keadaan akhir: tidak ada jalan keluar darinya.
+ */
+const TRANSISI: Record<StatusTrip, StatusTrip[]> = {
+  rencana: ["berangkat", "batal"],
+  berangkat: ["selesai", "batal"],
+  selesai: [],
+  batal: [],
+};
+
+const LABEL_STATUS: Record<StatusTrip, string> = {
+  rencana: "rencana",
+  berangkat: "berangkat",
+  selesai: "selesai",
+  batal: "batal",
+};
+
 export async function ubahStatusTrip(formData: FormData) {
   const sesi = await sesiUntukAksi();
   const id = Number(formData.get("id"));
@@ -116,6 +142,23 @@ export async function ubahStatusTrip(formData: FormData) {
 
   const [t] = await db.select().from(trip).where(eq(trip.id, id)).limit(1);
   if (!t) return;
+
+  const sekarang = t.status as StatusTrip;
+  if (status === sekarang) return; // tidak ada perubahan, jangan menulis audit palsu
+  if (!TRANSISI[sekarang].includes(status)) {
+    // Ditolak diam-diam, seperti penjagaan lain di berkas ini: layar tidak
+    // pernah menawarkan langkah ini, jadi yang sampai ke sini bukan operator
+    // yang sedang bekerja. Percobaannya tetap dicatat.
+    await catatAudit(
+      sesi,
+      "ubah",
+      "trip",
+      id,
+      `DITOLAK: transisi status trip ${t.nomorTrip} dari ` +
+        `${LABEL_STATUS[sekarang]} ke ${LABEL_STATUS[status]} tidak diizinkan`,
+    );
+    return;
+  }
 
   await db.update(trip).set({ status }).where(eq(trip.id, id));
   await catatAudit(sesi, "ubah", "trip", id, `Status trip ${t.nomorTrip} → ${status}`);

@@ -17,7 +17,12 @@ export type BarisBedeng = {
   aktif: boolean;
 };
 
-export type InfoBlok = { kode: string; nama: string | null; aktif: boolean };
+export type InfoBlok = {
+  id: number;
+  kode: string;
+  nama: string | null;
+  aktif: boolean;
+};
 
 export const LABEL_STATUS: Record<string, string> = {
   kosong: "Kosong",
@@ -54,10 +59,13 @@ const normal = (s: string) => s.toLowerCase().replace(/[\s-]/g, "");
 export function TabelBedeng({
   baris,
   infoBlok,
+  bolehTulis,
   blokAwal,
 }: {
   baris: BarisBedeng[];
   infoBlok: InfoBlok[];
+  /** Viewer tidak diberi tautan ke layar kelola — ia akan ditolak di sana. */
+  bolehTulis: boolean;
   blokAwal: string | null;
 }) {
   const router = useRouter();
@@ -194,7 +202,13 @@ export function TabelBedeng({
 
         {urut.length === 0 ? (
           <Kartu>
-            <Kosong>Belum ada bedeng. Tambahkan lewat Master data → Blok.</Kosong>
+            <Kosong>
+              Belum ada bedeng. Tambahkan lewat{" "}
+              <Link href="/master/blok" className="text-utama hover:underline">
+                Master data → Blok
+              </Link>
+              .
+            </Kosong>
           </Kartu>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -204,11 +218,19 @@ export function TabelBedeng({
                 .filter((s) => (r.status.get(s) ?? 0) > 0)
                 .map((s) => [s, r.status.get(s)!] as const);
               return (
-                <button
+                /*
+                 * Kartu dibungkus div, bukan satu <button> utuh, supaya
+                 * tautan "Kelola bedeng" bisa berdiri sendiri di dalamnya —
+                 * elemen interaktif tidak boleh bersarang di dalam button.
+                 */
+                <div
                   key={b.kode}
+                  className="flex flex-col rounded-lg border border-garis bg-kertas shadow-[0_1px_2px_rgba(16,24,40,.04)] transition-colors hover:border-utama"
+                >
+                <button
                   type="button"
                   onClick={() => setBlok(b.kode)}
-                  className="rounded-lg border border-garis bg-kertas p-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,.04)] transition-colors hover:border-utama hover:bg-latar/40"
+                  className="flex-1 rounded-t-lg p-3.5 text-left transition-colors hover:bg-latar/40"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-lg font-semibold tracking-tight">
@@ -250,6 +272,25 @@ export function TabelBedeng({
                     })}
                   </div>
                 </button>
+
+                {/*
+                  Satu-satunya jalan dari layar Produksi ke tempat bedeng
+                  ditambah dan dihapus. Sebelumnya tidak ada tautan apa pun
+                  ke sana — komentar di page.tsx menulis "tempatnya di Master
+                  data → Blok → Kelola", tetapi operator harus menebaknya
+                  sendiri dan pindah menu.
+                */}
+                {bolehTulis && (
+                  <div className="border-t border-garis/60 px-3.5 py-1.5 text-right">
+                    <Link
+                      href={`/master/blok/${b.id}`}
+                      className="text-[11px] text-redup hover:text-utama hover:underline"
+                    >
+                      Kelola bedeng →
+                    </Link>
+                  </div>
+                )}
+                </div>
               );
             })}
           </div>

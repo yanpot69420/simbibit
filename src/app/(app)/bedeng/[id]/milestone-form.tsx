@@ -5,6 +5,7 @@ import { simpanMilestone, type HasilMilestone } from "./actions";
 import { AreaTeks, Bidang, Isian, Pesan, Pilihan, Tombol } from "@/components/ui";
 import { IsianFoto } from "@/components/isian-foto";
 import { MAKS_FOTO } from "@/lib/foto-batas";
+import { usePenandaPerubahan } from "@/components/penjaga-navigasi";
 import { hariIni } from "@/lib/utils";
 
 type Varietas = { id: number; nama: string };
@@ -38,8 +39,26 @@ export function MilestoneForm({
   const [hasil, aksi, kirim] = useActionState(simpanMilestone, awal);
   const [tahap, setTahap] = useState<Tahap>(tahapDefault);
 
+  /*
+   * Penanda "ada isian belum tersimpan".
+   *
+   * Form ini belasan isian dan diisi puluhan kali sehari; satu klik keliru ke
+   * menu samping dulu menghapus semuanya tanpa sepatah kata pun. Penanda
+   * dinyalakan pada perubahan pertama dan dimatikan begitu penyimpanan
+   * berhasil — bukan saat tombol ditekan, karena penyimpanan bisa saja ditolak
+   * dan isiannya masih berharga.
+   */
+  const [tersentuh, setTersentuh] = useState(false);
+  const belumTersimpan = tersentuh && !hasil.sukses;
+  usePenandaPerubahan(belumTersimpan);
+
   return (
-    <form action={aksi} className="space-y-3">
+    <form
+      action={aksi}
+      className="space-y-3"
+      onChange={() => setTersentuh(true)}
+      onSubmit={() => setTersentuh(false)}
+    >
       <input type="hidden" name="bedengId" value={bedengId} />
 
       <div className="grid gap-3 sm:grid-cols-2">

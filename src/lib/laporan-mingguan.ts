@@ -292,6 +292,36 @@ export async function daftarSnapshot() {
     .orderBy(sql`${laporanSnapshot.periodeSelesai} desc`);
 }
 
+/**
+ * Buka kunci sebuah snapshot supaya periodenya bisa dikunci ulang dari angka
+ * terkini. Mengembalikan data lama untuk dicatat pemanggil, atau null bila
+ * snapshot-nya memang tidak ada.
+ *
+ * Ini melonggarkan jaminan "angka tidak berubah diam-diam" (PRD §9.2), jadi
+ * kontrolnya sama dengan mekanisme koreksi (PRD A1): bukan larangan, melainkan
+ * VISIBILITAS. Pemanggil wajib meminta alasan dan mencatatnya ke audit log.
+ * Tanpa jalan ini, satu penguncian keliru hanya bisa dibetulkan lewat psql —
+ * tembok bagi PIC non-developer setelah serah terima.
+ */
+export async function bukaKunciSnapshot(
+  periodeSelesai: string,
+): Promise<{ nomor: string; periodeMulai: string; periodeSelesai: string } | null> {
+  const nomor = nomorLaporanMingguan(periodeSelesai);
+  const [row] = await db
+    .select()
+    .from(laporanSnapshot)
+    .where(eq(laporanSnapshot.nomorLaporan, nomor))
+    .limit(1);
+  if (!row) return null;
+
+  await db.delete(laporanSnapshot).where(eq(laporanSnapshot.nomorLaporan, nomor));
+  return {
+    nomor: row.nomorLaporan,
+    periodeMulai: row.periodeMulai,
+    periodeSelesai: row.periodeSelesai,
+  };
+}
+
 export function sudahAdaSnapshot(periodeSelesai: string) {
   const nomor = nomorLaporanMingguan(periodeSelesai);
   return db

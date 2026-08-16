@@ -52,7 +52,7 @@ export default async function DaftarBlokProduksi({
     // Seluruh blok, termasuk yang nonaktif: bedeng di bawahnya tetap ada dan
     // datanya tetap sah, jadi ia harus tetap bisa dibuka dari layar produksi.
     db
-      .select({ kode: blok.kode, nama: blok.nama, aktif: blok.aktif })
+      .select({ id: blok.id, kode: blok.kode, nama: blok.nama, aktif: blok.aktif })
       .from(blok)
       .orderBy(asc(blok.urutan), asc(blok.kode)),
   ]);
@@ -73,7 +73,7 @@ export default async function DaftarBlokProduksi({
   const adaBedeng = new Set(baris.map((b) => b.kodeBlok));
   const infoBlok: InfoBlok[] = blokList
     .filter((b) => adaBedeng.has(b.kode))
-    .map((b) => ({ kode: b.kode, nama: b.nama, aktif: b.aktif }));
+    .map((b) => ({ id: b.id, kode: b.kode, nama: b.nama, aktif: b.aktif }));
 
   // Tautan lama `?blok=A` tetap berfungsi sebagai pilihan awal.
   const blokAwal =
@@ -93,7 +93,12 @@ export default async function DaftarBlokProduksi({
         }
       />
 
-      <TabelBedeng baris={baris} infoBlok={infoBlok} blokAwal={blokAwal} />
+      <TabelBedeng
+        baris={baris}
+        infoBlok={infoBlok}
+        blokAwal={blokAwal}
+        bolehTulis={bisaTulis(sesi)}
+      />
     </div>
   );
 }
