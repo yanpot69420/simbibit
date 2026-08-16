@@ -307,7 +307,10 @@ export async function hapusBedengMassal(
   const bolehHapus: typeof kandidat = [];
   const tertahan: { nomor: string; sebab: string }[] = [];
 
-  for (const b of kandidat) {
+  // Diurutkan menurut nomor. Urutan bawaan dari database sewenang-wenang, dan
+  // baris audit "Hapus 5 bedeng: 34, 35, 33, 36, 37" lebih sulit dicocokkan
+  // dengan papan lapangan daripada "33, 34, 35, 36, 37".
+  for (const b of [...kandidat].sort((a, c) => a.nomor.localeCompare(c.nomor))) {
     const r = pakai.get(b.id)!;
     if (totalPakai(r) === 0) bolehHapus.push(b);
     else tertahan.push({ nomor: b.nomor, sebab: teksPakai(r) });

@@ -47,8 +47,11 @@ console.log("─".repeat(60));
 
 try {
   /* --- 1. BAST karangan dari src/db/contoh.ts --- */
+  // `tanggal::text` — postgres.js menerjemahkan kolom `date` menjadi objek
+  // Date, yang tercetak sebagai "Tue Aug 11 2026 08:00:00 GMT+0800 (...)".
+  // Yang dibutuhkan di laporan sesingkat ini adalah tanggalnya saja.
   const bastContoh = await sql`
-    select id, nomor, tanggal, status, total_jumlah, pihak_pertama_nama
+    select id, nomor, tanggal::text tanggal, status, total_jumlah, pihak_pertama_nama
     from bast
     where nomor = ${BAST_CONTOH} or pihak_pertama_nama = ${PIHAK_CONTOH}`;
 

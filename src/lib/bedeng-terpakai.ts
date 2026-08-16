@@ -68,28 +68,42 @@ export async function rincianPakaiBedeng(
   const peta = new Map<number, RincianPakai>();
   if (ids.length === 0) return peta;
 
-  const rows = await db
-    .select({
-      id: bedeng.id,
-      batch: sql<number>`(select count(*) from batch where bedeng_awal_id = ${bedeng.id})::int`,
-      tahap: sql<number>`(select count(*) from catatan_tahap where bedeng_id = ${bedeng.id})::int`,
-      kematian: sql<number>`(select count(*) from kematian_bibit where bedeng_id = ${bedeng.id})::int`,
-      mutasi: sql<number>`(select count(*) from perpindahan_bibit where bedeng_asal_id = ${bedeng.id} or bedeng_tujuan_id = ${bedeng.id})::int`,
-      muatan: sql<number>`(select count(*) from trip_muatan where bedeng_id = ${bedeng.id})::int`,
-      alokasi: sql<number>`(select count(*) from alokasi_bast where bedeng_id = ${bedeng.id})::int`,
-    })
-    .from(bedeng)
-    .where(inArray(bedeng.id, ids));
+  /*
+   * Nama tabel ditulis LENGKAP (`bedeng.id`), bukan lewat `${bedeng.id}` di
+   * dalam `db.select`.
+   *
+   * Ini bukan selera. Di dalam template `sql`, Drizzle merender kolom sebagai
+   * `"id"` polos tanpa kualifikasi tabel, sehingga `where bedeng_awal_id =
+   * "id"` di dalam subkueri justru menunjuk `batch.id` — kolom milik tabel
+   * yang sedang dihitung, bukan bedeng di baris luar. Kuerinya tetap sah di
+   * mata Postgres dan tidak melempar galat apa pun; ia cuma selalu menjawab
+   * nol, sehingga SETIAP bedeng tampak belum terpakai dan aman dihapus.
+   * Kegagalan sediam itu tidak boleh diulang: subkueri korelasi ditulis
+   * apa adanya agar yang dirujuk terbaca langsung.
+   */
+  const rows = (await db.execute(sql`
+    select
+      bedeng.id,
+      (select count(*) from batch             where bedeng_awal_id = bedeng.id)::int  batch,
+      (select count(*) from catatan_tahap     where bedeng_id      = bedeng.id)::int  tahap,
+      (select count(*) from kematian_bibit    where bedeng_id      = bedeng.id)::int  kematian,
+      (select count(*) from perpindahan_bibit
+         where bedeng_asal_id = bedeng.id or bedeng_tujuan_id = bedeng.id)::int       mutasi,
+      (select count(*) from trip_muatan       where bedeng_id      = bedeng.id)::int  muatan,
+      (select count(*) from alokasi_bast      where bedeng_id      = bedeng.id)::int  alokasi
+    from bedeng
+    where ${inArray(bedeng.id, ids)}
+  `)) as unknown as (RincianPakai & { id: number })[];
 
   for (const r of rows) {
-    peta.set(r.id, {
+    peta.set(Number(r.id), {
       batch: Number(r.batch), tahap: Number(r.tahap),
       kematian: Number(r.kematian), mutasi: Number(r.mutasi),
       muatan: Number(r.muatan), alokasi: Number(r.alokasi),
     });
   }
-  // id yang tidak ada di database sama sekali: anggap tanpa rujukan, pemanggil
-  // yang memutuskan bagaimana memperlakukan bedeng yang sudah lenyap.
+  // id yang tidak ada di tabel bedeng sama sekali: tidak ada yang bisa
+  // dihapus, jadi nol adalah jawaban yang benar — bukan penyembunyian galat.
   for (const id of ids) if (!peta.has(id)) peta.set(id, { ...KOSONG });
 
   return peta;

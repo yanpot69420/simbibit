@@ -121,13 +121,34 @@ export function FormHapusBedengMassal({
 }) {
   const [hasil, aksi, kirim] = useActionState(hapusBedengMassal, awalMassal);
 
+  /*
+   * Pesan hasil dirender di KEDUA cabang, bukan hanya di dalam form.
+   *
+   * Penghapusan yang berhasil sepenuhnya mengosongkan daftar yang boleh
+   * dihapus, sehingga komponen berpindah ke cabang "tidak ada yang bisa
+   * dihapus" — dan bila pesannya hanya ada di dalam form, laporan "5 bedeng
+   * dihapus, 3 ditahan karena..." lenyap tepat pada saat operator paling
+   * membutuhkannya. Daftar yang ditahan beserta alasannya justru satu-satunya
+   * keluaran yang tidak bisa dibaca ulang dari layar.
+   */
+  const pesanHasil = (
+    <>
+      {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
+      {hasil.sukses && <Pesan nada="baik">{hasil.sukses}</Pesan>}
+      {hasil.peringatan && <Pesan nada="ingat">{hasil.peringatan}</Pesan>}
+    </>
+  );
+
   if (nomorBolehHapus.length === 0) {
     return (
-      <p className="text-xs text-redup">
-        Semua bedeng di blok ini sudah punya data, jadi tidak ada yang bisa
-        dihapus. Bedeng yang tidak dipakai lagi bisa <b>dinonaktifkan</b> lewat
-        tabel di atas — datanya tetap terbaca dan tetap dihitung di laporan.
-      </p>
+      <div className="space-y-3">
+        {pesanHasil}
+        <p className="text-xs text-redup">
+          Semua bedeng di blok ini sudah punya data, jadi tidak ada yang bisa
+          dihapus. Bedeng yang tidak dipakai lagi bisa <b>dinonaktifkan</b> lewat
+          tabel di atas — datanya tetap terbaca dan tetap dihitung di laporan.
+        </p>
+      </div>
     );
   }
 
@@ -170,9 +191,7 @@ export function FormHapusBedengMassal({
         </Bidang>
       </div>
 
-      {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-      {hasil.sukses && <Pesan nada="baik">{hasil.sukses}</Pesan>}
-      {hasil.peringatan && <Pesan nada="ingat">{hasil.peringatan}</Pesan>}
+      {pesanHasil}
 
       <Tombol varian="bahaya" type="submit" disabled={kirim}>
         {kirim ? "Menghapus…" : "Hapus bedeng pada rentang ini"}
