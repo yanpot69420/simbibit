@@ -4,6 +4,7 @@ import { kelompokTani, masterVarietas, pengaturan } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { Kartu, Pesan, TautanTombol } from "@/components/ui";
+import { stokSiapSalur } from "@/lib/stok";
 import { FormBast } from "./form";
 
 export const metadata = { title: "BAST baru — SIMBIBIT" };
@@ -11,7 +12,7 @@ export const metadata = { title: "BAST baru — SIMBIBIT" };
 export default async function BastBaru() {
   await wajibBisaTulis();
 
-  const [kelompokList, entresList, setelan] = await Promise.all([
+  const [kelompokList, entresList, setelan, stok] = await Promise.all([
     db
       .select({ id: kelompokTani.id, nama: kelompokTani.nama, ketua: kelompokTani.ketua })
       .from(kelompokTani)
@@ -22,6 +23,8 @@ export default async function BastBaru() {
       .where(eq(masterVarietas.tipe, "entres"))
       .orderBy(asc(masterVarietas.nama)),
     db.select().from(pengaturan).where(eq(pengaturan.kunci, "nama_kontraktor")),
+    // Tanpa `kecualiBastId`: BAST-nya belum ada, jadi ini sisa stok apa adanya.
+    stokSiapSalur(),
   ]);
 
   const namaKontraktor = setelan[0]?.nilai ?? "CV Bangun Nusa Sejahtera";
@@ -46,6 +49,7 @@ export default async function BastBaru() {
             kelompokList={kelompokList}
             entresList={entresList}
             namaKontraktor={namaKontraktor}
+            stokTersedia={stok.tersedia}
           />
         </Kartu>
       )}
