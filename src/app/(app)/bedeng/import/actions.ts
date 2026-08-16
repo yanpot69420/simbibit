@@ -8,6 +8,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
 import { MAKS_JUMLAH } from "@/lib/validasi";
+import { hariIni } from "@/lib/utils";
 import { parseBaseline, STATUS_VALID, type BarisBaseline } from "@/lib/excel/baseline";
 
 export type BarisPratinjau = BarisBaseline & {
@@ -306,7 +307,9 @@ export async function commitImport(
         bedengId,
         batchId,
         tahap,
-        tanggalAktivitas: r.tanggalSambung ?? new Date().toISOString().slice(0, 10),
+        // hariIni() memakai tanggal setempat (WITA), bukan UTC — baris baseline
+        // tanpa tanggal sambung tidak boleh distempel tanggal kemarin.
+        tanggalAktivitas: r.tanggalSambung ?? hariIni(),
         jumlahMasuk: r.jumlah,
         ...(tahap === "seleksi" ? { jumlahLayak: r.jumlah } : {}),
         klonEntresId: r.klonId ?? null,

@@ -66,11 +66,23 @@ export function tanggalPanjang(iso: string | Date | null | undefined): string {
   return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-/** Tanggal hari ini dalam format YYYY-MM-DD (waktu lokal, bukan UTC). */
-export function hariIni(): string {
-  const d = new Date();
+/**
+ * Tanggal sebuah `Date` sebagai YYYY-MM-DD menurut ZONA WAKTU SETEMPAT.
+ *
+ * Sengaja bukan `toISOString().slice(0,10)`, yang selalu memakai UTC. Seluruh
+ * tanggal di aplikasi ini adalah tanggal lapangan di Konawe Selatan (WITA,
+ * UTC+8); dengan UTC, sepanjang 00:00–08:00 WITA sistem menyebut hari kemarin.
+ * Container produksi menyetel `TZ=Asia/Makassar` (lihat Dockerfile) sehingga
+ * "setempat" di server berarti WITA, sama dengan yang dilihat operator.
+ */
+export function tanggalLokal(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Tanggal hari ini dalam format YYYY-MM-DD (waktu setempat, bukan UTC). */
+export function hariIni(): string {
+  return tanggalLokal(new Date());
 }
 
 /** Selisih hari antara dua tanggal ISO (b - a). */
@@ -84,8 +96,7 @@ export function selisihHari(a: string, b: string): number {
 export function tambahHari(iso: string, n: number): string {
   const d = new Date(iso + "T00:00:00");
   d.setDate(d.getDate() + n);
-  const p = (x: number) => String(x).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return tanggalLokal(d);
 }
 
 const SATUAN = [

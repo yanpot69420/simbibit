@@ -28,16 +28,26 @@ WORKDIR /app
 # HOSTNAME wajib 0.0.0.0: Docker menyetel env HOSTNAME ke id container, dan
 # server standalone Next memakainya sebagai alamat bind — akibatnya
 # localhost:3000 (yang diperiksa healthcheck Coolify) menolak koneksi.
+#
+# TZ wajib WITA. Container Alpine berjalan UTC, sedangkan seluruh tanggal di
+# aplikasi ini adalah tanggal LAPANGAN di Konawe Selatan (UTC+8). Tanpa ini,
+# antara 00:00 dan 08:00 WITA server masih menganggap hari kemarin: tanggal
+# hari ini ditolak sebagai "di masa depan" saat input, periode laporan
+# mingguan meleset satu hari, dan catatan baseline distempel tanggal keliru.
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
-    HOSTNAME=0.0.0.0
+    HOSTNAME=0.0.0.0 \
+    TZ=Asia/Makassar
 
 # Chromium + font. Font wajib ada, tanpanya PDF tercetak berupa kotak-kotak.
+# tzdata menyediakan berkas zona untuk TZ di atas; tanpa paket ini Alpine
+# mengabaikan TZ dan diam-diam kembali ke UTC.
 RUN apk add --no-cache \
       chromium \
       nss freetype harfbuzz ca-certificates \
       ttf-freefont font-noto \
+      tzdata \
   && addgroup -g 1001 -S nodejs \
   && adduser -S nextjs -u 1001
 

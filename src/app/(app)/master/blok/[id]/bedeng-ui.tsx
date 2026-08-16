@@ -4,14 +4,17 @@ import { useActionState, useState } from "react";
 import {
   tambahBedeng,
   hapusBedeng,
+  hapusBedengMassal,
   ubahAktifBedeng,
   type HasilTambahBedeng,
   type HasilHapusBedeng,
+  type HasilHapusMassal,
 } from "../../../bedeng/actions";
 import { Bidang, Isian, Pesan, Tombol } from "@/components/ui";
 
 const awalTambah: HasilTambahBedeng = {};
 const awalHapus: HasilHapusBedeng = {};
+const awalMassal: HasilHapusMassal = {};
 
 /**
  * Tambah bedeng untuk SATU blok — tanpa pilihan blok, karena konteksnya sudah
@@ -64,6 +67,115 @@ export function FormTambahBedeng({
 
       <Tombol varian="utama" type="submit" disabled={kirim}>
         {kirim ? "Menyimpan…" : "Tambah bedeng"}
+      </Tombol>
+    </form>
+  );
+}
+
+/**
+ * Ringkas daftar nomor menjadi rentang terbaca: ["25","26","27","30"] jadi
+ * "25–27, 30". Daftar 14 nomor berderet lebih cepat dipahami sebagai satu
+ * rentang daripada sebagai empat belas angka.
+ */
+function ringkasRentang(nomor: string[]): string {
+  const angka = [...nomor].map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+  if (angka.length === 0) return "";
+
+  const bagian: string[] = [];
+  let mulai = angka[0];
+  let akhir = angka[0];
+  for (const n of angka.slice(1)) {
+    if (n === akhir + 1) {
+      akhir = n;
+      continue;
+    }
+    bagian.push(mulai === akhir ? `${mulai}` : `${mulai}–${akhir}`);
+    mulai = akhir = n;
+  }
+  bagian.push(mulai === akhir ? `${mulai}` : `${mulai}–${akhir}`);
+  return bagian.join(", ");
+}
+
+/**
+ * Hapus beberapa bedeng sekaligus lewat rentang nomor.
+ *
+ * Ada karena pembersihan setelah import baseline bukan pekerjaan satu-dua
+ * baris: seed memakai pembagian sementara 6x38 + 2x37, dan blok yang di
+ * lapangan ternyata lebih pendek meninggalkan belasan bedeng placeholder
+ * sekaligus. Menghapusnya satu per satu berarti puluhan klik untuk satu
+ * pekerjaan yang sama.
+ *
+ * Nomor yang boleh dihapus disebutkan DI DEPAN dan isian sudah terisi
+ * seadanya, mengikuti pola ZonaHapusBlok: operator tahu hasilnya sebelum
+ * menekan, bukan setelah ditolak.
+ */
+export function FormHapusBedengMassal({
+  blokId,
+  kodeBlok,
+  nomorBolehHapus,
+}: {
+  blokId: number;
+  kodeBlok: string;
+  /** Nomor bedeng di blok ini yang belum menyentuh data apa pun. */
+  nomorBolehHapus: string[];
+}) {
+  const [hasil, aksi, kirim] = useActionState(hapusBedengMassal, awalMassal);
+
+  if (nomorBolehHapus.length === 0) {
+    return (
+      <p className="text-xs text-redup">
+        Semua bedeng di blok ini sudah punya data, jadi tidak ada yang bisa
+        dihapus. Bedeng yang tidak dipakai lagi bisa <b>dinonaktifkan</b> lewat
+        tabel di atas — datanya tetap terbaca dan tetap dihitung di laporan.
+      </p>
+    );
+  }
+
+  const angka = nomorBolehHapus.map(Number).filter(Number.isFinite);
+  const min = Math.min(...angka);
+  const maks = Math.max(...angka);
+
+  return (
+    <form
+      action={aksi}
+      className="space-y-3"
+      onSubmit={(e) => {
+        const f = new FormData(e.currentTarget);
+        const d = f.get("dari");
+        const s = f.get("sampai");
+        if (
+          !confirm(
+            `Hapus bedeng ${kodeBlok}-${d} sampai ${kodeBlok}-${s}?\n\n` +
+              `Bedeng yang sudah punya data akan dilewati, bukan dihapus. ` +
+              `Sisanya hilang permanen dan tidak bisa dibatalkan.`,
+          )
+        ) {
+          e.preventDefault();
+        }
+      }}
+    >
+      <input type="hidden" name="blokId" value={blokId} />
+
+      <p className="text-xs text-redup">
+        Belum menyentuh data apa pun, jadi boleh dihapus:{" "}
+        <b>{ringkasRentang(nomorBolehHapus)}</b> ({nomorBolehHapus.length} bedeng).
+      </p>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Bidang label="Dari nomor" wajib>
+          <Isian name="dari" type="number" min={1} max={999} defaultValue={min} required />
+        </Bidang>
+        <Bidang label="Sampai nomor" wajib hint="Maksimal 100 sekali hapus.">
+          <Isian name="sampai" type="number" min={1} max={999} defaultValue={maks} required />
+        </Bidang>
+      </div>
+
+      {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
+      {hasil.sukses && <Pesan nada="baik">{hasil.sukses}</Pesan>}
+      {hasil.peringatan && <Pesan nada="ingat">{hasil.peringatan}</Pesan>}
+
+      <Tombol varian="bahaya" type="submit" disabled={kirim}>
+        {kirim ? "Menghapus…" : "Hapus bedeng pada rentang ini"}
       </Tombol>
     </form>
   );

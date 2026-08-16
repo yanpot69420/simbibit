@@ -28,6 +28,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { eq, sql } from "drizzle-orm";
 import * as schema from "./schema";
+import { periksaIzinDemo } from "./pengaman-demo";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL belum diisi.");
@@ -37,61 +38,18 @@ if (!connectionString) throw new Error("DATABASE_URL belum diisi.");
 /* ------------------------------------------------------------------ */
 
 /**
- * Peringatan di dokumen bukan pengaman. Sekali produksi dan staging berdiri
- * berdampingan, dua terminal terlihat sama dan satu salah ketik menghapus
- * seluruh data lapangan: milestone, BAST, koreksi, dan snapshot laporan yang
- * sudah diserahkan ke PPK. Karena itu skrip ini menolak jalan kecuali izinnya
- * diberikan secara sadar.
+ * Pengamannya kini ada di `./pengaman-demo`, dipakai bersama `contoh.ts`.
+ * Nama variabel lingkungan dan perilakunya tidak berubah.
  */
-function periksaIzin(url: string) {
-  const tolak = (pesan: string): never => {
-    console.error("\n╔══════════════════════════════════════════════════════╗");
-    console.error("║  DIBATALKAN — seed data contoh tidak dijalankan      ║");
-    console.error("╚══════════════════════════════════════════════════════╝");
-    console.error(pesan + "\n");
-    process.exit(1);
-  };
-
-  if (process.env.NODE_ENV === "production") {
-    tolak(
-      "NODE_ENV=production. Skrip ini menghapus seluruh data transaksional dan\n" +
-        "tidak boleh menyentuh produksi dalam keadaan apa pun.",
-    );
-  }
-
-  if (process.env.IZINKAN_SEED_DEMO !== "ya") {
-    tolak(
-      "Izin belum diberikan. Skrip ini akan MENGHAPUS seluruh data transaksional\n" +
-        "(milestone, kematian, mutasi, trip, BAST, koreksi, snapshot laporan)\n" +
-        "lalu menggantinya dengan data karangan.\n\n" +
-        "Bila ini memang database pengembangan/staging, jalankan:\n" +
-        "  IZINKAN_SEED_DEMO=ya npm run db:seed-realistis",
-    );
-  }
-
-  // Database produksi hampir selalu berada di host lain. Salah sasaran yang
-  // paling mungkin terjadi adalah menunjuk DATABASE_URL ke server produksi.
-  const host = (() => {
-    try {
-      return new URL(url).hostname;
-    } catch {
-      return "";
-    }
-  })();
-  const lokal = ["localhost", "127.0.0.1", "::1", "db", "simbibit-db"];
-  if (!lokal.includes(host) && process.env.IZINKAN_SEED_DEMO_REMOTE !== "ya") {
-    tolak(
-      `Database yang dituju BUKAN lokal (host: ${host}).\n` +
-        "Ini biasanya tanda DATABASE_URL menunjuk ke server produksi.\n\n" +
-        "Bila host itu memang staging dan Anda yakin, tambahkan:\n" +
-        "  IZINKAN_SEED_DEMO_REMOTE=ya",
-    );
-  }
-
-  console.log(`Izin diberikan. Target: ${host || "(host tak terbaca)"}`);
-}
-
-periksaIzin(connectionString);
+periksaIzinDemo(connectionString, {
+  judul: "seed data contoh tidak dijalankan",
+  bahaya:
+    "Skrip ini MENGHAPUS seluruh data transaksional (milestone, kematian,\n" +
+    "mutasi, trip, BAST, koreksi, snapshot laporan) lalu menggantinya dengan\n" +
+    "data karangan.",
+  envIzin: "IZINKAN_SEED_DEMO",
+  perintah: "IZINKAN_SEED_DEMO=ya npm run db:seed-realistis",
+});
 
 const client = postgres(connectionString, { max: 1 });
 const db = drizzle(client, { schema });

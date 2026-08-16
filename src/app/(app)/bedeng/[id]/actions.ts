@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { batch, bedeng, catatanTahap, masterPersonel, masterVarietas } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
 import { unggahFotoDariForm } from "@/lib/foto";
@@ -209,12 +209,23 @@ export async function simpanMilestone(
     jumlahLayak: d.jumlahLayak,
   });
 
-  // Pastikan ada batch untuk bedeng ini (buat bila belum ada).
+  /*
+   * Pastikan ada batch untuk bedeng ini.
+   *
+   * Diurutkan `asc(id)` — bukan dibiarkan tanpa urutan. Sebuah bedeng bisa
+   * punya lebih dari satu batch (mis. batch baseline `BL-A01` dari import plus
+   * batch form), dan tanpa ORDER BY, batch mana yang dirujuk milestone
+   * ditentukan Postgres, bukan oleh kita. Batch terlama dipilih karena ia yang
+   * mewakili asal-usul bedeng itu.
+   */
   let [bt] = await db
     .select()
     .from(batch)
-    .where(and(eq(batch.bedengAwalId, d.bedengId)))
+    .where(eq(batch.bedengAwalId, d.bedengId))
+    .orderBy(asc(batch.id))
     .limit(1);
+
+  let jumlahAwalDiisi = false;
   if (!bt) {
     [bt] = await db
       .insert(batch)
@@ -226,6 +237,30 @@ export async function simpanMilestone(
         sumberData: "form",
       })
       .returning();
+  } else if (tahap === "semai" && bt.jumlahAwal === null && jumlahMasuk !== null) {
+    /*
+     * Isi susulan jumlah awal semai.
+     *
+     * Batch dibuat pada milestone PERTAMA apa pun, dan hanya milestone semai
+     * yang tahu jumlah awalnya. Bila urutan input tidak dimulai dari semai —
+     * bedeng baseline hasil import, atau operator mencatat kesiapan batang
+     * bawah lebih dulu — batch terlanjur lahir dengan `jumlahAwal` null, dan
+     * pencatatan semai berikutnya tidak pernah mengisinya. Akibatnya Survival
+     * Rate bedeng itu "tidak tersedia" selamanya walau angkanya sudah masuk,
+     * dan KPI jadi bergantung pada urutan pengetikan operator.
+     *
+     * Hanya mengisi yang MASIH KOSONG. Mengubah jumlah awal yang sudah ada
+     * adalah koreksi, dan koreksi punya jalurnya sendiri yang ber-alasan dan
+     * tercatat permanen (PRD A1).
+     */
+    await db
+      .update(batch)
+      .set({
+        jumlahAwal: jumlahMasuk,
+        tanggalSemai: bt.tanggalSemai ?? d.tanggalAktivitas,
+      })
+      .where(eq(batch.id, bt.id));
+    jumlahAwalDiisi = true;
   }
 
   // Supervisor otomatis dari blok bedeng.
@@ -297,7 +332,13 @@ export async function simpanMilestone(
     "catatan_tahap",
     rec.id,
     `Catat ${tahap} bedeng #${d.bedengId}` +
-      (fotoUrls.length > 0 ? ` (${fotoUrls.length} foto)` : ""),
+      (fotoUrls.length > 0 ? ` (${fotoUrls.length} foto)` : "") +
+      // Pengisian susulan jumlah awal mengubah batch, bukan hanya menambah
+      // catatan — dan ia menghidupkan Survival Rate bedeng ini. Disebut di
+      // audit supaya perubahan angka itu punya jejak.
+      (jumlahAwalDiisi
+        ? `; jumlah awal batch ${bt.kode} diisi ${jumlahMasuk} dari catatan semai ini`
+        : ""),
   );
   revalidatePath(`/bedeng/${d.bedengId}`);
 

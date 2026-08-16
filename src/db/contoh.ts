@@ -2,7 +2,15 @@
  * Data contoh untuk menguji cetak dokumen.
  * BUKAN bagian dari seed produksi — dijalankan manual saat pengembangan:
  *
- *   npx tsx src/db/contoh.ts
+ *   IZINKAN_DATA_CONTOH=ya npx tsx src/db/contoh.ts
+ *
+ * Kenapa berpengaman, padahal ia hanya MENAMBAH baris dan tidak menghapus
+ * apa pun: BAST yang dibuat di sini berstatus `terbit`, dan BAST terbit ikut
+ * dijumlahkan sebagai realisasi penyaluran (`kpi.ts` → `realisasi`, `corong`).
+ * Sekali masuk ke produksi, ia menggelembungkan angka yang dilaporkan ke PPK,
+ * memakai satu nomor BAST yang tidak boleh didaur ulang (PRD §7), dan
+ * menambah kelompok tani karangan yang target alokasinya ikut jadi penyebut
+ * KPI. Menghapusnya kembali jauh lebih sulit daripada mencegahnya masuk.
  */
 
 import "dotenv/config";
@@ -11,8 +19,22 @@ import postgres from "postgres";
 import { eq } from "drizzle-orm";
 import * as schema from "./schema";
 import { terbilang } from "../lib/utils";
+import { periksaIzinDemo } from "./pengaman-demo";
 
-const client = postgres(process.env.DATABASE_URL!, { max: 1 });
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) throw new Error("DATABASE_URL belum diisi.");
+
+periksaIzinDemo(connectionString, {
+  judul: "data contoh tidak dibuat",
+  bahaya:
+    "Skrip ini menambah kelompok tani karangan dan satu BAST berstatus\n" +
+    "TERBIT. BAST terbit ikut terhitung sebagai realisasi penyaluran, jadi\n" +
+    "di produksi ia menggelembungkan angka laporan ke PPK.",
+  envIzin: "IZINKAN_DATA_CONTOH",
+  perintah: "IZINKAN_DATA_CONTOH=ya npx tsx src/db/contoh.ts",
+});
+
+const client = postgres(connectionString, { max: 1 });
 const db = drizzle(client, { schema });
 
 async function main() {

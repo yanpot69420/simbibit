@@ -9,6 +9,7 @@
  */
 
 import "server-only";
+import { cache } from "react";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import bcrypt from "bcryptjs";
@@ -91,24 +92,53 @@ export async function hapusSesi(): Promise<void> {
   jar.delete(NAMA_COOKIE);
 }
 
-/** Mengembalikan sesi aktif, atau null bila tidak ada / tanda tangan tidak sah / kedaluwarsa. */
-export async function bacaSesi(): Promise<Sesi | null> {
+/**
+ * Mengembalikan sesi aktif, atau null bila tidak ada / tanda tangan tidak sah /
+ * kedaluwarsa / akunnya sudah dinonaktifkan.
+ *
+ * Token yang sah BUKAN akhir pemeriksaan. Isi token dibekukan saat login dan
+ * berlaku 12 jam, sehingga tanpa menengok database, akun pemeriksa yang
+ * dinonaktifkan tetap bisa membuka data setengah hari penuh, dan peran yang
+ * diturunkan baru berlaku esok hari. Karena itu peran, nama, dan status aktif
+ * dibaca ULANG dari `users` di tiap permintaan; token hanya dipakai untuk
+ * mengetahui SIAPA yang mengklaim, bukan APA haknya.
+ *
+ * Dibungkus `cache()` dari React — pola Data Access Layer yang dianjurkan
+ * dokumentasi Next.js versi ini. Memoisasinya berlaku satu permintaan saja,
+ * jadi halaman yang memanggil `wajibSesi()` lalu `wajibBisaTulis()` tetap
+ * hanya sekali menyentuh database, sementara permintaan berikutnya tetap
+ * melihat perubahan yang baru saja disimpan admin.
+ */
+export const bacaSesi = cache(async (): Promise<Sesi | null> => {
   const jar = await cookies();
   const token = jar.get(NAMA_COOKIE)?.value;
   if (!token) return null;
 
+  let userId: number;
   try {
     const { payload } = await jwtVerify(token, kunci());
-    return {
-      userId: payload.userId as number,
-      username: payload.username as string,
-      nama: payload.nama as string,
-      peran: payload.peran as Peran,
-      instansi: (payload.instansi as string | null) ?? null,
-    };
+    userId = payload.userId as number;
   } catch {
     return null;
   }
-}
+  if (!Number.isInteger(userId)) return null;
+
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  // Akun hilang atau dinonaktifkan -> sesi tidak berlaku lagi, seketika.
+  if (!user || !user.aktif) return null;
+
+  return {
+    userId: user.id,
+    username: user.username,
+    nama: user.nama,
+    peran: user.peran,
+    instansi: user.instansi ?? null,
+  };
+});
 
 export const NAMA_COOKIE_SESI = NAMA_COOKIE;

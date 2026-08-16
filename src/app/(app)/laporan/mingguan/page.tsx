@@ -4,10 +4,10 @@ import {
   bacaSnapshot,
   daftarSnapshot,
   nomorLaporanMingguan,
-  pekanBerjalan,
+  periodeLaporan,
   susunDataLaporan,
 } from "@/lib/laporan-mingguan";
-import { hariIni, tambahHari, tanggalPanjang } from "@/lib/utils";
+import { tambahHari, tanggalPanjang } from "@/lib/utils";
 import {
   Kartu,
   Lencana,
@@ -27,16 +27,15 @@ export const metadata = { title: "Laporan mingguan — SIMBIBIT" };
 export default async function LaporanMingguan({
   searchParams,
 }: {
-  searchParams: Promise<{ mulai?: string; selesai?: string }>;
+  searchParams: Promise<{ selesai?: string }>;
 }) {
   const sesi = await wajibSesi();
   const sp = await searchParams;
 
-  const def = pekanBerjalan(hariIni());
-  const iso = /^\d{4}-\d{2}-\d{2}$/;
-  const mulai = sp.mulai && iso.test(sp.mulai) ? sp.mulai : def.mulai;
-  const selesai = sp.selesai && iso.test(sp.selesai) ? sp.selesai : def.selesai;
-  const kueri = `mulai=${mulai}&selesai=${selesai}`;
+  // Periode selalu pekan utuh: satu pekan = satu snapshot (lihat periodeLaporan).
+  const def = periodeLaporan();
+  const { mulai, selesai } = periodeLaporan(sp.selesai);
+  const kueri = `selesai=${selesai}`;
 
   const nomor = nomorLaporanMingguan(selesai);
   const beku = await bacaSnapshot(selesai);
@@ -44,9 +43,13 @@ export default async function LaporanMingguan({
   const data = beku ?? (await susunDataLaporan(mulai, selesai));
   const snapshots = await daftarSnapshot();
 
-  // Preset pekan lalu (relatif ke periode dipilih).
-  const laluMulai = tambahHari(mulai, -7);
-  const laluSelesai = tambahHari(selesai, -7);
+  // Periode yang DITAMPILKAN mengikuti isi snapshot bila sudah terkunci —
+  // angka beku membawa periodenya sendiri, dan menempelkan label periode dari
+  // URL di atas angka milik periode lain persis kekeliruan yang dihindari.
+  const labelMulai = beku?.periodeMulai ?? mulai;
+  const labelSelesai = beku?.periodeSelesai ?? selesai;
+
+  const laluSelesai = tambahHari(selesai, -7); // preset pekan sebelumnya
   const bolehTulis = bisaTulis(sesi);
 
   return (
@@ -72,23 +75,24 @@ export default async function LaporanMingguan({
       {/* Pemilih periode */}
       <Kartu judul="Periode">
         <form className="flex flex-wrap items-end gap-3" method="get">
-          <Bidang label="Mulai" className="w-40">
-            <Isian type="date" name="mulai" defaultValue={mulai} />
-          </Bidang>
-          <Bidang label="Selesai (cutoff)" className="w-40">
+          <Bidang
+            label="Cutoff"
+            className="w-40"
+            hint="Tanggal mana pun; periode mengikuti pekan yang memuatnya."
+          >
             <Isian type="date" name="selesai" defaultValue={selesai} />
           </Bidang>
           <Tombol varian="biasa" type="submit">Tampilkan</Tombol>
           <div className="flex gap-2">
             <TautanTombol
-              href={`/laporan/mingguan?mulai=${def.mulai}&selesai=${def.selesai}`}
+              href={`/laporan/mingguan?selesai=${def.selesai}`}
               varian="halus"
               className="text-xs"
             >
               Pekan ini
             </TautanTombol>
             <TautanTombol
-              href={`/laporan/mingguan?mulai=${laluMulai}&selesai=${laluSelesai}`}
+              href={`/laporan/mingguan?selesai=${laluSelesai}`}
               varian="halus"
               className="text-xs"
             >
@@ -99,7 +103,7 @@ export default async function LaporanMingguan({
 
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-garis pt-3">
           <span className="text-xs text-redup">
-            {tanggalPanjang(mulai)} – {tanggalPanjang(selesai)}
+            {tanggalPanjang(labelMulai)} – {tanggalPanjang(labelSelesai)}
           </span>
           <div className="ml-auto flex flex-wrap gap-2">
             <TautanTombol
@@ -124,7 +128,9 @@ export default async function LaporanMingguan({
         </div>
         {!terkunci && bolehTulis && (
           <p className="mt-2 text-xs text-ingat">
-            Periode ini belum pernah dicetak. Mencetak PDF/Excel akan mengunci angkanya.
+            Periode ini belum pernah dicetak. Mencetak PDF/Excel akan mengunci
+            angkanya. <b>Pratinjau cetak tidak mengunci</b> — pakai itu bila hanya
+            ingin melihat tata letaknya.
           </p>
         )}
       </Kartu>
@@ -155,19 +161,19 @@ export default async function LaporanMingguan({
                   </Td>
                   <Td className="text-redup">{tanggalPanjang(s.cutoff)}</Td>
                   <Td className="text-redup">
-                    {tanggalPanjang(s.dicetakPada.toISOString().slice(0, 10))}
+                    {tanggalPanjang(s.dicetakPada)}
                   </Td>
                   <Td>
                     <div className="flex gap-1">
                       <TautanTombol
-                        href={`/laporan/mingguan?mulai=${s.periodeMulai}&selesai=${s.periodeSelesai}`}
+                        href={`/laporan/mingguan?selesai=${s.periodeSelesai}`}
                         varian="halus"
                         className="text-xs"
                       >
                         Buka
                       </TautanTombol>
                       <TautanTombol
-                        href={`/laporan/mingguan/cetak?mulai=${s.periodeMulai}&selesai=${s.periodeSelesai}`}
+                        href={`/laporan/mingguan/cetak?selesai=${s.periodeSelesai}`}
                         target="_blank"
                         varian="halus"
                         className="text-xs"

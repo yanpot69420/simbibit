@@ -29,7 +29,12 @@ import { LABEL_STATUS } from "../../../bedeng/tabel";
 import { ubahAktifBlok } from "../actions";
 import { FormUbahBlok } from "./ubah-form";
 import { ZonaHapusBlok } from "./hapus-blok";
-import { FormTambahBedeng, AksiBedeng } from "./bedeng-ui";
+import {
+  FormTambahBedeng,
+  FormHapusBedengMassal,
+  AksiBedeng,
+} from "./bedeng-ui";
+import { rincianPakaiBedeng, totalPakai } from "@/lib/bedeng-terpakai";
 
 export const metadata = { title: "Detail blok — SIMBIBIT" };
 
@@ -40,7 +45,6 @@ type BarisBedeng = {
   status: string;
   aktif: boolean;
   klon: string | null;
-  terpakai: number;
 };
 
 export default async function DetailBlok({
@@ -56,27 +60,32 @@ export default async function DetailBlok({
   const [bl] = await db.select().from(blok).where(eq(blok.id, blokId)).limit(1);
   if (!bl) notFound();
 
-  /*
-   * `terpakai` dihitung di sini, bukan saat tombol ditekan, supaya tombol
-   * Hapus hanya muncul untuk bedeng yang memang boleh dihapus.
-   */
   const baris = (await db.execute(sql`
     select
       b.id, b.nomor, b.nomor_kartu, b.status, b.aktif,
-      v.nama as klon,
-      ( (select count(*) from batch             where bedeng_awal_id = b.id)
-      + (select count(*) from catatan_tahap     where bedeng_id      = b.id)
-      + (select count(*) from kematian_bibit    where bedeng_id      = b.id)
-      + (select count(*) from perpindahan_bibit
-           where bedeng_asal_id = b.id or bedeng_tujuan_id = b.id)
-      + (select count(*) from trip_muatan       where bedeng_id      = b.id)
-      + (select count(*) from alokasi_bast      where bedeng_id      = b.id)
-      )::int as terpakai
+      v.nama as klon
     from bedeng b
     left join master_varietas v on v.id = b.klon_entres_id
     where b.blok_id = ${blokId}
     order by b.nomor
   `)) as unknown as BarisBedeng[];
+
+  /*
+   * Rujukan dihitung di sini, bukan saat tombol ditekan, supaya tombol Hapus
+   * hanya muncul untuk bedeng yang memang boleh dihapus.
+   *
+   * Memakai `rincianPakaiBedeng` — sumber yang SAMA dengan yang dipakai server
+   * saat menolak penghapusan. Sebelumnya layar ini punya salinan kueri sendiri;
+   * dua definisi "terpakai" yang bisa berbeda berarti tombol bisa muncul untuk
+   * bedeng yang pasti ditolak, atau sebaliknya disembunyikan tanpa alasan.
+   */
+  const pakai = await rincianPakaiBedeng(baris.map((b) => b.id));
+  const terpakaiBedeng = (id: number) => totalPakai(pakai.get(id) ?? {
+    batch: 0, tahap: 0, kematian: 0, mutasi: 0, muatan: 0, alokasi: 0,
+  });
+  const nomorBolehHapus = baris
+    .filter((b) => terpakaiBedeng(b.id) === 0)
+    .map((b) => b.nomor);
 
   // Yang menahan penghapusan BLOK — dirinci agar alasannya bisa dibaca.
   const [pakaiBlok] = await db.execute(sql`
@@ -182,7 +191,7 @@ export default async function DetailBlok({
                       id={b.id}
                       label={`${bl.kode}-${b.nomor}`}
                       aktif={b.aktif}
-                      terpakai={Number(b.terpakai)}
+                      terpakai={terpakaiBedeng(b.id)}
                     />
                   </Td>
                 </Tr>
@@ -191,6 +200,19 @@ export default async function DetailBlok({
           </Tabel>
         )}
       </Kartu>
+
+      {jumlahBedeng > 0 && (
+        <Kartu
+          judul="Hapus bedeng massal"
+          ket="Untuk membersihkan bedeng yang tidak ada papannya di lapangan — sisa pembagian sementara sebelum data baseline masuk."
+        >
+          <FormHapusBedengMassal
+            blokId={bl.id}
+            kodeBlok={bl.kode}
+            nomorBolehHapus={nomorBolehHapus}
+          />
+        </Kartu>
+      )}
 
       <ZonaHapusBlok id={bl.id} kode={bl.kode} penahan={penahan} />
     </div>
