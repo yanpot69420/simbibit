@@ -201,13 +201,18 @@ export function FormHapusBedengMassal({
 }
 
 /**
- * Aksi per bedeng.
+ * Aksi per bedeng, disembunyikan di balik menu.
  *
- * Tombol Hapus hanya MUNCUL bila bedeng itu memang boleh dihapus — jumlah
- * rujukannya sudah dihitung server saat merender halaman. Menawarkan tombol
- * yang pasti ditolak lalu menampilkan paragraf panjang di dalam sel tabel
- * adalah kesalahan versi sebelumnya. Server tetap memeriksa ulang: data bisa
- * saja masuk di antara render dan klik.
+ * Sebelumnya tiap baris memajang tombol teks penuh, sehingga kolom Aksi
+ * melebar jadi 369 px — 38% lebar tabel — untuk satu tombol yang berulang 38
+ * kali, dan halaman memuat 38 tombol "Nonaktifkan" yang identik. Isi tabel
+ * jadi terdesak oleh kontrol yang jarang dipakai. Menu meringkasnya jadi satu
+ * ikon, tanpa mengubah penjagaan apa pun.
+ *
+ * Tombol Hapus tetap hanya MUNCUL bila bedeng itu memang boleh dihapus —
+ * jumlah rujukannya sudah dihitung server saat merender halaman. Menawarkan
+ * tombol yang pasti ditolak adalah kesalahan versi sebelumnya. Server tetap
+ * memeriksa ulang: data bisa saja masuk di antara render dan klik.
  */
 export function AksiBedeng({
   id,
@@ -221,46 +226,73 @@ export function AksiBedeng({
   terpakai: number;
 }) {
   const [hasil, aksi, kirim] = useActionState(hapusBedeng, awalHapus);
+  const [buka, setBuka] = useState(false);
 
   return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <form action={ubahAktifBedeng}>
-          <input type="hidden" name="id" value={id} />
-          <input type="hidden" name="aktif" value={String(!aktif)} />
-          <Tombol varian="halus" type="submit" className="text-xs">
-            {aktif ? "Nonaktifkan" : "Aktifkan"}
-          </Tombol>
-        </form>
+    <div className="relative space-y-1.5">
+      <Tombol
+        varian="halus"
+        type="button"
+        className="px-2 text-xs"
+        aria-label={`Aksi untuk bedeng ${label}`}
+        aria-expanded={buka}
+        onClick={() => setBuka((v) => !v)}
+      >
+        ⋯
+      </Tombol>
 
-        {terpakai === 0 ? (
-          <form
-            action={aksi}
-            onSubmit={(e) => {
-              if (!confirm(`Hapus bedeng ${label}? Tindakan ini tidak bisa dibatalkan.`)) {
-                e.preventDefault();
-              }
-            }}
-          >
-            <input type="hidden" name="id" value={id} />
-            <Tombol
-              varian="halus"
-              type="submit"
-              className="text-xs text-bahaya"
-              disabled={kirim}
-            >
-              {kirim ? "…" : "Hapus"}
-            </Tombol>
-          </form>
-        ) : (
-          <span
-            className="text-xs text-samar"
-            title={`Sudah punya ${terpakai} data produksi — hanya bisa dinonaktifkan.`}
-          >
-            terpakai
-          </span>
-        )}
-      </div>
+      {buka && (
+        <>
+          {/* Latar penutup: satu klik di mana pun menutup menu, tanpa perlu
+              pendengar global yang harus dibersihkan sendiri. */}
+          <button
+            type="button"
+            aria-hidden
+            tabIndex={-1}
+            className="fixed inset-0 z-10 cursor-default"
+            onClick={() => setBuka(false)}
+          />
+          <div className="absolute right-0 z-20 mt-1 flex min-w-[9rem] flex-col items-stretch gap-1 rounded-md border border-garis bg-kertas p-1 shadow-lg">
+            <form action={ubahAktifBedeng} onSubmit={() => setBuka(false)}>
+              <input type="hidden" name="id" value={id} />
+              <input type="hidden" name="aktif" value={String(!aktif)} />
+              <Tombol varian="halus" type="submit" className="w-full justify-start text-xs">
+                {aktif ? "Nonaktifkan" : "Aktifkan"}
+              </Tombol>
+            </form>
+
+            {terpakai === 0 ? (
+              <form
+                action={aksi}
+                onSubmit={(e) => {
+                  if (!confirm(`Hapus bedeng ${label}? Tindakan ini tidak bisa dibatalkan.`)) {
+                    e.preventDefault();
+                    return;
+                  }
+                  setBuka(false);
+                }}
+              >
+                <input type="hidden" name="id" value={id} />
+                <Tombol
+                  varian="halus"
+                  type="submit"
+                  className="w-full justify-start text-xs text-bahaya"
+                  disabled={kirim}
+                >
+                  {kirim ? "Menghapus…" : "Hapus"}
+                </Tombol>
+              </form>
+            ) : (
+              <span
+                className="px-2 py-1 text-xs text-samar"
+                title={`Sudah punya ${terpakai} data produksi — hanya bisa dinonaktifkan.`}
+              >
+                Tidak bisa dihapus — sudah terpakai
+              </span>
+            )}
+          </div>
+        </>
+      )}
 
       {hasil.galat && <Pesan nada="ingat" className="text-xs">{hasil.galat}</Pesan>}
     </div>

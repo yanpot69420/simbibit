@@ -59,67 +59,80 @@ export default async function HalamanBlok() {
           </div>
         ) : (
           <Tabel responsif>
+            {/*
+              Kolom dipangkas dari enam ke empat.
+               - "Urutan" dibuang: nilainya 0 di kedelapan blok, jadi 136 px
+                 yang tidak membawa informasi apa pun. Ia tetap bisa diubah di
+                 form ubah blok, tempat ia memang berguna.
+               - "Nama" digabung ke bawah Kode: isinya "Blok A".."Blok H",
+                 harfiah kata "Blok" ditambah kode di sebelahnya. Ditampilkan
+                 hanya bila operator sungguh menamainya lain.
+               - Tombol Nonaktifkan pindah dari kolom Status ke kolom Aksi;
+                 mencampur tampilan dengan tindakan dalam satu sel adalah pola
+                 yang sudah ditinggalkan di layar lain.
+            */}
             <thead>
               <tr>
-                <Th>Kode</Th>
-                <Th>Nama</Th>
-                <Th>Urutan</Th>
-                <Th>Bedeng</Th>
+                <Th>Blok</Th>
+                <Th className="text-right">Bedeng</Th>
                 <Th>Status</Th>
-                <Th>Aksi</Th>
+                {/* w-px + nowrap: kolom aksi selebar isinya, bukan menyerap
+                    seluruh sisa lebar tabel. */}
+                <Th className="w-px whitespace-nowrap text-right">Aksi</Th>
               </tr>
             </thead>
             <tbody>
-              {daftar.map((b) => (
-                <Tr key={b.id} className={b.aktif ? "" : "text-samar"}>
-                  <Td label="Kode" className="font-medium">
-                    <Link
-                      href={`/master/blok/${b.id}`}
-                      className="hover:text-utama hover:underline"
-                    >
-                      {b.kode}
-                    </Link>
-                  </Td>
-                  <Td label="Nama" className="text-redup">
-                    {b.nama ?? "—"}
-                  </Td>
-                  <Td label="Urutan" className="tabular text-redup">
-                    {b.urutan}
-                  </Td>
-                  <Td label="Bedeng" className="tabular">
-                    {b.jumlahBedeng > 0 ? (
-                      <span title="Kode blok terkunci selama masih ada bedeng">
-                        {angka(b.jumlahBedeng)}
-                      </span>
-                    ) : (
-                      <span className="text-samar">0</span>
-                    )}
-                  </Td>
-                  <Td label="Status">
-                    <div className="flex items-center gap-2">
+              {daftar.map((b) => {
+                const namaKhusus =
+                  b.nama && b.nama.trim() !== `Blok ${b.kode}` ? b.nama : null;
+                return (
+                  <Tr key={b.id} className={b.aktif ? "" : "text-samar"}>
+                    <Td label="Blok" className="font-medium">
+                      <Link
+                        href={`/master/blok/${b.id}`}
+                        className="hover:text-utama hover:underline"
+                      >
+                        {b.kode}
+                      </Link>
+                      {namaKhusus && (
+                        <div className="text-xs text-redup">{namaKhusus}</div>
+                      )}
+                    </Td>
+                    <Td label="Bedeng" className="tabular text-right">
+                      {b.jumlahBedeng > 0 ? (
+                        <span title="Kode blok terkunci selama masih ada bedeng">
+                          {angka(b.jumlahBedeng)}
+                        </span>
+                      ) : (
+                        <span className="text-samar">0</span>
+                      )}
+                    </Td>
+                    <Td label="Status">
                       <Lencana nada={b.aktif ? "baik" : "netral"}>
                         {b.aktif ? "aktif" : "nonaktif"}
                       </Lencana>
-                      <form action={ubahAktifBlok}>
-                        <input type="hidden" name="id" value={b.id} />
-                        <input type="hidden" name="aktif" value={String(!b.aktif)} />
-                        <Tombol varian="halus" type="submit" className="text-xs">
-                          {b.aktif ? "Nonaktifkan" : "Aktifkan"}
-                        </Tombol>
-                      </form>
-                    </div>
-                  </Td>
-                  <Td label="Aksi">
-                    <TautanTombol
-                      href={`/master/blok/${b.id}`}
-                      varian="biasa"
-                      className="text-xs"
-                    >
-                      Kelola
-                    </TautanTombol>
-                  </Td>
-                </Tr>
-              ))}
+                    </Td>
+                    <Td label="Aksi" className="w-px whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <TautanTombol
+                          href={`/master/blok/${b.id}`}
+                          varian="biasa"
+                          className="text-xs"
+                        >
+                          Kelola
+                        </TautanTombol>
+                        <form action={ubahAktifBlok}>
+                          <input type="hidden" name="id" value={b.id} />
+                          <input type="hidden" name="aktif" value={String(!b.aktif)} />
+                          <Tombol varian="halus" type="submit" className="text-xs">
+                            {b.aktif ? "Nonaktifkan" : "Aktifkan"}
+                          </Tombol>
+                        </form>
+                      </div>
+                    </Td>
+                  </Tr>
+                );
+              })}
             </tbody>
           </Tabel>
         )}

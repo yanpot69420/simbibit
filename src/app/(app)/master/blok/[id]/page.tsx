@@ -30,6 +30,7 @@ import { ringkasSemuaBedeng } from "@/lib/ringkas-bedeng";
 import { ubahAktifBlok } from "../actions";
 import { FormUbahBlok } from "./ubah-form";
 import { ZonaHapusBlok } from "./hapus-blok";
+import { Panel } from "./panel";
 import {
   FormTambahBedeng,
   FormHapusBedengMassal,
@@ -133,22 +134,19 @@ export default async function DetailBlok({
         }
       />
 
-      <Kartu
-        judul="Identitas blok"
-        ket="Nama bebas diubah kapan saja. Kode terkunci begitu blok punya bedeng, karena ia ikut tercetak di nomor kartu F-A di lapangan."
+      {/*
+        Urutan halaman dibalik: tabel bedeng NAIK ke atas, form turun jadi
+        panel tertutup. Sebelumnya 450 px form berdiri lebih dulu, padahal yang
+        dikerjakan hampir setiap kali halaman ini dibuka adalah melihat bedeng —
+        bukan mengganti nama blok.
+      */}
+      <Panel
+        judul="Tambah bedeng"
+        ket="Satuan atau per rentang nomor."
+        labelBuka="+ Tambah"
       >
-        <FormUbahBlok
-          id={bl.id}
-          kode={bl.kode}
-          nama={bl.nama}
-          urutan={bl.urutan}
-          jumlahBedeng={jumlahBedeng}
-        />
-      </Kartu>
-
-      <Kartu judul="Tambah bedeng">
         <FormTambahBedeng blokId={bl.id} kodeBlok={bl.kode} />
-      </Kartu>
+      </Panel>
 
       <Kartu judul={`Bedeng di blok ini (${angka(jumlahBedeng)})`} padat>
         {jumlahBedeng === 0 ? (
@@ -167,7 +165,7 @@ export default async function DetailBlok({
                 <Th className="sticky top-0 z-10 bg-kertas">Klon entres</Th>
                 <Th className="sticky top-0 z-10 bg-kertas">Status</Th>
                 <Th className="sticky top-0 z-10 bg-kertas text-right">Populasi</Th>
-                <Th className="sticky top-0 z-10 bg-kertas">Aksi</Th>
+                <Th className="sticky top-0 z-10 w-px bg-kertas text-right">Aksi</Th>
               </tr>
             </thead>
             <tbody>
@@ -186,7 +184,7 @@ export default async function DetailBlok({
                       </Lencana>
                     )}
                     {b.nomor_kartu && (
-                      <div className="text-[11px] text-samar">{b.nomor_kartu}</div>
+                      <div className="text-xs text-samar">{b.nomor_kartu}</div>
                     )}
                   </Td>
                   <Td label="Klon entres">{b.klon ?? "—"}</Td>
@@ -215,7 +213,9 @@ export default async function DetailBlok({
                       angka(ringkas.get(b.id)!.populasi!)
                     )}
                   </Td>
-                  <Td label="Aksi" className="min-w-[220px]">
+                  {/* Tanpa min-width: menunya sudah seukuran ikon, dan lebar
+                      paksa 220 px hanya menyisakan ruang sempit untuk data. */}
+                  <Td label="Aksi" className="w-px whitespace-nowrap text-right">
                     <AksiBedeng
                       id={b.id}
                       label={`${bl.kode}-${b.nomor}`}
@@ -230,20 +230,51 @@ export default async function DetailBlok({
         )}
       </Kartu>
 
-      {jumlahBedeng > 0 && (
-        <Kartu
-          judul="Hapus bedeng massal"
-          ket="Untuk membersihkan bedeng yang tidak ada papannya di lapangan — sisa pembagian sementara sebelum data baseline masuk."
-        >
-          <FormHapusBedengMassal
-            blokId={bl.id}
-            kodeBlok={bl.kode}
-            nomorBolehHapus={nomorBolehHapus}
-          />
-        </Kartu>
-      )}
+      <Panel
+        judul="Identitas blok"
+        ket="Nama bebas diubah kapan saja. Kode terkunci begitu blok punya bedeng, karena ia ikut tercetak di nomor kartu F-A di lapangan."
+        labelBuka="Ubah"
+      >
+        <FormUbahBlok
+          id={bl.id}
+          kode={bl.kode}
+          nama={bl.nama}
+          urutan={bl.urutan}
+          jumlahBedeng={jumlahBedeng}
+        />
+      </Panel>
 
-      <ZonaHapusBlok id={bl.id} kode={bl.kode} penahan={penahan} />
+      {/*
+        Dua tindakan merusak DISATUKAN dalam satu zona bertanda merah di dasar
+        halaman, bukan tersebar sebagai dua kartu biasa yang tampak sama
+        pentingnya dengan yang lain. Keduanya juga tertutup: sebelumnya "Hapus
+        bedeng massal" dan "Hapus blok" duduk di 2.468 px dan 2.604 px — cukup
+        jauh untuk tidak sengaja ditemukan saat menggulir mencari hal lain.
+      */}
+      <Panel
+        judul="Zona hapus"
+        ket="Tindakan di sini permanen. Yang sudah punya riwayat produksi tidak bisa dihapus — gunakan Nonaktifkan."
+        labelBuka="Buka zona hapus"
+        nada="bahaya"
+      >
+        <div className="space-y-4">
+          {jumlahBedeng > 0 && (
+            <div>
+              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-redup">
+                Hapus bedeng massal
+              </h3>
+              <FormHapusBedengMassal
+                blokId={bl.id}
+                kodeBlok={bl.kode}
+                nomorBolehHapus={nomorBolehHapus}
+              />
+            </div>
+          )}
+          <div className={jumlahBedeng > 0 ? "border-t border-bahaya/20 pt-4" : ""}>
+            <ZonaHapusBlok id={bl.id} kode={bl.kode} penahan={penahan} />
+          </div>
+        </div>
+      </Panel>
     </div>
   );
 }
