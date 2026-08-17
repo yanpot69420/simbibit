@@ -25,7 +25,8 @@ import {
   JudulHalaman,
 } from "@/components/ui";
 import { angka, labelBlok } from "@/lib/utils";
-import { LABEL_STATUS } from "../../../bedeng/tabel";
+import { LABEL_STATUS, NADA_STATUS } from "@/lib/status-bedeng";
+import { ringkasSemuaBedeng } from "@/lib/ringkas-bedeng";
 import { ubahAktifBlok } from "../actions";
 import { FormUbahBlok } from "./ubah-form";
 import { ZonaHapusBlok } from "./hapus-blok";
@@ -79,6 +80,10 @@ export default async function DetailBlok({
    * dua definisi "terpakai" yang bisa berbeda berarti tombol bisa muncul untuk
    * bedeng yang pasti ditolak, atau sebaliknya disembunyikan tanpa alasan.
    */
+  // Keadaan tiap bedeng: populasi terkini + penanda tindakan, sumber yang
+  // sama dengan daftar di layar Produksi supaya angkanya tidak pernah beda.
+  const ringkas = await ringkasSemuaBedeng();
+
   const pakai = await rincianPakaiBedeng(baris.map((b) => b.id));
   const terpakaiBedeng = (id: number) => totalPakai(pakai.get(id) ?? {
     batch: 0, tahap: 0, kematian: 0, mutasi: 0, muatan: 0, alokasi: 0,
@@ -154,11 +159,15 @@ export default async function DetailBlok({
           <Tabel responsif>
             <thead>
               <tr>
-                <Th>Bedeng</Th>
-                <Th>Kartu</Th>
-                <Th>Klon entres</Th>
-                <Th>Status</Th>
-                <Th>Aksi</Th>
+                {/* Header lengket & warna status disamakan dengan tabel di
+                    layar Produksi. Sebelumnya layar ini menampilkan data yang
+                    sama tanpa keduanya — salinan yang lebih buruk dari tabel
+                    yang sudah ada, dan itu yang membuatnya terasa polos. */}
+                <Th className="sticky top-0 z-10 bg-kertas">Bedeng</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Klon entres</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Status</Th>
+                <Th className="sticky top-0 z-10 bg-kertas text-right">Populasi</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Aksi</Th>
               </tr>
             </thead>
             <tbody>
@@ -176,15 +185,35 @@ export default async function DetailBlok({
                         nonaktif
                       </Lencana>
                     )}
-                  </Td>
-                  <Td label="Kartu" className="text-redup">
-                    {b.nomor_kartu ?? "—"}
+                    {b.nomor_kartu && (
+                      <div className="text-[11px] text-samar">{b.nomor_kartu}</div>
+                    )}
                   </Td>
                   <Td label="Klon entres">{b.klon ?? "—"}</Td>
                   <Td label="Status">
-                    <Lencana nada="netral">
+                    <Lencana nada={NADA_STATUS[b.status] ?? "netral"}>
                       {LABEL_STATUS[b.status] ?? b.status}
                     </Lencana>
+                    {(ringkas.get(b.id)?.adaSelisih ||
+                      ringkas.get(b.id)?.jatuhTempoMonitoring) && (
+                      <div className="mt-0.5 flex flex-wrap gap-1">
+                        {ringkas.get(b.id)?.jatuhTempoMonitoring && (
+                          <Lencana nada={ringkas.get(b.id)?.lewatJendela ? "bahaya" : "ingat"}>
+                            {ringkas.get(b.id)?.lewatJendela ? "lewat H+21" : "monitoring"}
+                          </Lencana>
+                        )}
+                        {ringkas.get(b.id)?.adaSelisih && (
+                          <Lencana nada="ingat">selisih</Lencana>
+                        )}
+                      </div>
+                    )}
+                  </Td>
+                  <Td label="Populasi" className="tabular text-right">
+                    {ringkas.get(b.id)?.populasi == null ? (
+                      <span className="text-samar">—</span>
+                    ) : (
+                      angka(ringkas.get(b.id)!.populasi!)
+                    )}
                   </Td>
                   <Td label="Aksi" className="min-w-[220px]">
                     <AksiBedeng

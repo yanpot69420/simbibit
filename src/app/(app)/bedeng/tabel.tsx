@@ -4,7 +4,31 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Kartu, Lencana, Tabel, Td, Th, Tr, Kosong } from "@/components/ui";
-import { cn, labelBlok, tanggalPanjang } from "@/lib/utils";
+import { LABEL_STATUS, NADA_STATUS, TITIK_NADA } from "@/lib/status-bedeng";
+import {
+  angka,
+  angkaRingkas,
+  cn,
+  hariIni,
+  labelBlok,
+  selisihHari,
+  tanggalPanjang,
+} from "@/lib/utils";
+
+/**
+ * "3 hari lalu" / "hari ini" — jarak yang langsung terbaca tanpa berhitung.
+ *
+ * Memakai `hariIni()` (tanggal setempat), BUKAN `toISOString()` yang selalu
+ * UTC: di WITA hasilnya meleset sehari sepanjang 00:00–08:00, dan "kemarin"
+ * yang salah pada layar harian lebih menyesatkan daripada tidak ada sama
+ * sekali.
+ */
+function jarakHari(iso: string): string {
+  const n = selisihHari(iso, hariIni());
+  if (n <= 0) return "hari ini";
+  if (n === 1) return "kemarin";
+  return `${n} hari lalu`;
+}
 
 export type BarisBedeng = {
   id: number;
@@ -15,6 +39,15 @@ export type BarisBedeng = {
   kodeBlok: string;
   tanggalSambung: string | null;
   aktif: boolean;
+
+  /* --- keadaan, bukan identitas (lihat lib/ringkas-bedeng.ts) --- */
+  /** Bibit hidup terkini; null = belum ada milestone berangka. */
+  populasi: number | null;
+  /** Tanggal milestone terakhir — penanda bedeng yang lama tak disentuh. */
+  tanggalTerakhir: string | null;
+  adaSelisih: boolean;
+  jatuhTempoMonitoring: boolean;
+  lewatJendela: boolean;
 };
 
 export type InfoBlok = {
@@ -22,35 +55,6 @@ export type InfoBlok = {
   kode: string;
   nama: string | null;
   aktif: boolean;
-};
-
-export const LABEL_STATUS: Record<string, string> = {
-  kosong: "Kosong",
-  semai: "Semai",
-  pemeliharaan_awal: "Pemeliharaan awal",
-  siap_sambung: "Siap sambung",
-  tersambung: "Tersambung",
-  pemeliharaan_pasca: "Pemeliharaan pasca",
-  seleksi: "Seleksi",
-  siap_salur: "Siap salur",
-  tersalur: "Tersalur",
-};
-
-/**
- * Nada status mengikuti MAKNA, bukan sekadar variasi warna. Hanya dua status
- * yang diberi warna: `tersambung` (kuning — menunggu monitoring, muncul di
- * daftar tunggakan) dan `siap_salur`/`tersalur` (hijau — tujuan akhir).
- * Sisanya netral, supaya yang berwarna benar-benar berarti.
- */
-const NADA_STATUS: Record<string, "netral" | "baik" | "ingat"> = {
-  tersambung: "ingat",
-  siap_salur: "baik",
-  tersalur: "baik",
-};
-
-const TITIK_NADA: Record<string, string> = {
-  ingat: "bg-ingat",
-  baik: "bg-baik",
 };
 
 /** Longgar terhadap kapital, spasi, dan tanda hubung: "a07" menemukan "A-07". */
@@ -119,18 +123,50 @@ export function TabelBedeng({
     return m;
   }, [baris, status, denganNonaktif]);
 
-  /** Ringkasan tiap blok untuk kartu: total + rincian status yang ada isinya. */
+  /**
+   * Ringkasan tiap blok untuk kartu.
+   *
+   * Selain jumlah bedeng dan rincian status, kartu kini membawa POPULASI —
+   * berapa bibit yang benar-benar ada di blok itu — beserta jumlah bedeng yang
+   * menunggu tindakan. Tanpa keduanya, delapan kartu hanya berbeda pada huruf
+   * kodenya: blok berisi 190 ribu bibit tampak sama pentingnya dengan blok
+   * berisi 392 ribu, dan blok yang menyimpan selisih belum dijelaskan tidak
+   * bisa dibedakan dari yang tuntas.
+   */
   const ringkasBlok = useMemo(() => {
-    const m = new Map<string, { total: number; status: Map<string, number> }>();
+    type Ringkas = {
+      total: number;
+      status: Map<string, number>;
+      populasi: number;
+      /** Bedeng yang populasinya belum diketahui — penyebut populasi tak utuh. */
+      tanpaAngka: number;
+      klon: Map<string, number>;
+      perluTindakan: number;
+      mendesak: number;
+    };
+    const m = new Map<string, Ringkas>();
     for (const b of baris) {
       if (!b.aktif && !denganNonaktif) continue;
       let e = m.get(b.kodeBlok);
       if (!e) {
-        e = { total: 0, status: new Map() };
+        e = {
+          total: 0,
+          status: new Map(),
+          populasi: 0,
+          tanpaAngka: 0,
+          klon: new Map(),
+          perluTindakan: 0,
+          mendesak: 0,
+        };
         m.set(b.kodeBlok, e);
       }
       e.total += 1;
       e.status.set(b.status, (e.status.get(b.status) ?? 0) + 1);
+      if (b.populasi === null) e.tanpaAngka += 1;
+      else e.populasi += b.populasi;
+      if (b.klon) e.klon.set(b.klon, (e.klon.get(b.klon) ?? 0) + 1);
+      if (b.adaSelisih || b.jatuhTempoMonitoring) e.perluTindakan += 1;
+      if (b.lewatJendela) e.mendesak += 1;
     }
     return m;
   }, [baris, denganNonaktif]);
@@ -236,16 +272,54 @@ export function TabelBedeng({
                     <span className="text-lg font-semibold tracking-tight">
                       {b.kode}
                     </span>
-                    <span className="tabular text-xs text-redup">
+                    {/* Penanda tindakan di kanan atas — tempat mata mendarat
+                        setelah kode. Hanya muncul bila memang ada. */}
+                    {r.perluTindakan > 0 && (
+                      <Lencana nada={r.mendesak > 0 ? "bahaya" : "ingat"}>
+                        {r.perluTindakan} perlu tindakan
+                      </Lencana>
+                    )}
+                  </div>
+
+                  {/*
+                    Angka pokok blok ini: berapa bibit yang benar-benar ada.
+                    Jumlah bedeng DUDUK TETAP di kanan baris ini, tidak pindah
+                    tempat mengikuti ada-tidaknya penanda di atas — delapan
+                    kartu berjajar hanya bisa dipindai kalau angka yang sama
+                    selalu berada di titik yang sama.
+                  */}
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="tabular text-xl font-semibold tracking-tight">
+                      {r.populasi > 0 ? angkaRingkas(r.populasi) : "—"}
+                    </span>
+                    <span className="text-xs text-redup">bibit</span>
+                    <span className="tabular ml-auto text-xs text-redup">
                       {r.total} bedeng
                     </span>
                   </div>
+                  {r.tanpaAngka > 0 && (
+                    <div className="text-[11px] text-samar">
+                      {r.tanpaAngka} bedeng belum berangka
+                    </div>
+                  )}
 
-                  <div className="mt-0.5 flex items-center gap-1.5">
+                  <div className="mt-1.5 flex items-center gap-1.5">
                     <span className="truncate text-xs text-redup">
                       {labelBlok(b.kode, b.nama)}
                     </span>
                     {!b.aktif && <Lencana nada="netral">nonaktif</Lencana>}
+                  </div>
+
+                  {/* Klon entres blok ini. "Belum disambung" bukan kekosongan
+                      data melainkan keadaan yang berarti — blok D..H memang
+                      belum menyentuh entres sama sekali. */}
+                  <div className="mt-0.5 truncate text-[11px] text-samar">
+                    {r.klon.size === 0
+                      ? "Belum disambung"
+                      : [...r.klon.entries()]
+                          .sort((a, c) => c[1] - a[1])
+                          .map(([nama, n]) => `${nama} ${n}`)
+                          .join(" · ")}
                   </div>
 
                   <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 border-t border-garis/60 pt-2">
@@ -364,10 +438,11 @@ export function TabelBedeng({
                 {/* Header lengket: dengan puluhan baris, judul kolom hilang
                     begitu operator menggulir. */}
                 <Th className="sticky top-0 z-10 bg-kertas">Bedeng</Th>
-                <Th className="sticky top-0 z-10 bg-kertas">Kartu</Th>
                 <Th className="sticky top-0 z-10 bg-kertas">Klon entres</Th>
                 <Th className="sticky top-0 z-10 bg-kertas">Status</Th>
-                <Th className="sticky top-0 z-10 bg-kertas">Tgl sambung</Th>
+                <Th className="sticky top-0 z-10 bg-kertas text-right">Populasi</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Dicatat terakhir</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Perlu tindakan</Th>
               </tr>
             </thead>
             <tbody>
@@ -399,18 +474,52 @@ export function TabelBedeng({
                           nonaktif
                         </Lencana>
                       )}
-                    </Td>
-                    <Td label="Kartu" className="text-redup">
-                      {b.nomorKartu ?? "—"}
+                      {/* Nomor kartu turun jadi baris kedua, bukan kolom
+                          sendiri: ia hanya dibutuhkan saat mencocokkan kartu
+                          fisik, dan isinya selalu bisa ditebak dari label. */}
+                      {b.nomorKartu && (
+                        <div className="text-[11px] text-samar">{b.nomorKartu}</div>
+                      )}
                     </Td>
                     <Td label="Klon entres">{b.klon ?? "—"}</Td>
                     <Td label="Status">
                       <Lencana nada={NADA_STATUS[b.status] ?? "netral"}>
                         {LABEL_STATUS[b.status]}
                       </Lencana>
+                      {b.tanggalSambung && (
+                        <div className="whitespace-nowrap text-[11px] text-samar">
+                          sambung {tanggalPanjang(b.tanggalSambung)}
+                        </div>
+                      )}
                     </Td>
-                    <Td label="Tgl sambung" className="whitespace-nowrap text-redup">
-                      {b.tanggalSambung ? tanggalPanjang(b.tanggalSambung) : "—"}
+                    <Td label="Populasi" className="tabular text-right">
+                      {b.populasi === null ? (
+                        <span className="text-samar">—</span>
+                      ) : (
+                        angka(b.populasi)
+                      )}
+                    </Td>
+                    <Td label="Dicatat terakhir" className="whitespace-nowrap text-redup">
+                      {b.tanggalTerakhir ? (
+                        <>
+                          {tanggalPanjang(b.tanggalTerakhir)}
+                          <div className="text-[11px] text-samar">
+                            {jarakHari(b.tanggalTerakhir)}
+                          </div>
+                        </>
+                      ) : (
+                        <span className="text-samar">belum ada</span>
+                      )}
+                    </Td>
+                    <Td label="Perlu tindakan">
+                      <div className="flex flex-wrap gap-1">
+                        {b.jatuhTempoMonitoring && (
+                          <Lencana nada={b.lewatJendela ? "bahaya" : "ingat"}>
+                            {b.lewatJendela ? "lewat H+21" : "monitoring"}
+                          </Lencana>
+                        )}
+                        {b.adaSelisih && <Lencana nada="ingat">selisih</Lencana>}
+                      </div>
                     </Td>
                   </Tr>
                 );
