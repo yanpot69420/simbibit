@@ -164,6 +164,47 @@ sebelum me-redeploy versi lama.
 
 ---
 
+### 3.5 Reset data produksi bibit
+
+Mengosongkan jejak pergerakan bibit sambil MEMPERTAHANKAN BAST & trip. Dipakai
+saat data lama perlu dimasukkan ulang dari awal.
+
+```bash
+# dari terminal Coolify pada container aplikasi
+node scripts/reset-produksi.mjs
+```
+
+Tiga langkah, berurutan, dan dua yang pertama TIDAK mengubah apa pun:
+
+| Perintah | Yang terjadi |
+|---|---|
+| `node scripts/reset-produksi.mjs` | Laporan: berapa baris akan hilang per tabel |
+| `SIMULASI=ya node scripts/reset-produksi.mjs` | Penghapusan dijalankan sungguhan lalu **dibatalkan** — membuktikan urutan foreign key sah |
+| `IZINKAN_RESET=<nama-db> ALASAN="..." node scripts/reset-produksi.mjs` | Menghapus |
+
+Nama database harus diketik ulang persis; itulah yang membedakan produksi dari
+staging saat dua terminal terlihat sama. `ALASAN` minimal 10 karakter dan masuk
+audit log di dalam transaksi yang sama.
+
+**Dihapus:** catatan tahap, kematian, log pemeliharaan, mutasi, koreksi, dan
+batch yang tidak dirujuk BAST/trip. Bedeng kembali ke status `kosong`.
+
+**Dipertahankan:** BAST & trip (nomor BAST tidak terulang — PRD §7), batch yang
+masih dirujuk keduanya (ketertelusuran serah terima), snapshot laporan (bukti
+angka yang sudah dikirim ke PPK), audit log, dan seluruh master data.
+
+> ⚠️ **Backup dan uji restore lebih dulu** (§4.2, §5.1). Penghapusan ini
+> permanen dan tidak ada tombol batal di aplikasi.
+
+> Setelah reset, blokir stok BAST tidak aktif sementara: `stokSiapSalur`
+> menghitung dari catatan Seleksi, dan tanpa satu pun catatan ia mengembalikan
+> "belum diketahui". Pulih sendiri begitu data seleksi masuk lagi.
+
+Setelah reset, masukkan ulang lewat **Blok → Import baseline**, lalu riwayatnya
+lewat **Blok → Import riwayat milestone**.
+
+---
+
 ## 4. Backup
 
 ### 4.1 Prasyarat (sekali pasang di VPS)
