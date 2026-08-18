@@ -79,6 +79,14 @@ laptop pengembang dan **tidak boleh** berisi nilai produksi.
 | `S3_SECRET_ACCESS_KEY` | Rahasia S3 | Sama seperti di atas |
 | `SEED_PASSWORD` | Sandi awal akun seed. **Hanya dipakai sekali** saat seed | Ganti sandi akun lewat aplikasi |
 | `PUPPETEER_EXECUTABLE_PATH` | `/usr/bin/chromium-browser` (sudah diset di Dockerfile) | — |
+| `TZ` | `Asia/Makassar` (sudah diset di Dockerfile) — **jangan diubah** | — |
+
+> **Kenapa `TZ` penting.** Seluruh tanggal di aplikasi ini adalah tanggal
+> lapangan WITA (UTC+8). Container Alpine bawaannya UTC; bila `TZ` hilang,
+> sepanjang pukul 00:00–08:00 WITA server masih menganggap hari kemarin —
+> tanggal hari ini ditolak sebagai "di masa depan" saat input, dan periode
+> laporan mingguan meleset satu hari. Bila menambah variabel lingkungan di
+> Coolify, pastikan `TZ` tidak tertimpa.
 
 Membuat `AUTH_SECRET` baru:
 
@@ -312,6 +320,11 @@ Kemungkinan besar **bukan** salah hitung:
 Akun pemeriksa berperan `viewer`. Bila ia melihat "Tidak berwenang" saat membuka
 Master data atau Pemeliharaan, **itu benar** — viewer baca-saja. Arahkan ke
 menu **Pemeriksa** dan **Laporan**.
+
+Bila ia justru **terlempar ke halaman masuk** padahal sandinya benar, periksa
+**Master data → Akun**: akunnya kemungkinan nonaktif. Status aktif dibaca ulang
+di setiap permintaan, jadi akun yang dinonaktifkan langsung kehilangan akses —
+termasuk sesi yang sedang berjalan.
 
 ---
 

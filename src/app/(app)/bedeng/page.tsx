@@ -21,6 +21,7 @@ import { db } from "@/db";
 import { bedeng, blok, masterVarietas } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { TautanTombol, JudulHalaman } from "@/components/ui";
+import { ringkasSemuaBedeng, ringkasKosong } from "@/lib/ringkas-bedeng";
 import { TabelBedeng, type BarisBedeng, type InfoBlok } from "./tabel";
 
 export const metadata = { title: "Blok — SIMBIBIT" };
@@ -52,28 +53,40 @@ export default async function DaftarBlokProduksi({
     // Seluruh blok, termasuk yang nonaktif: bedeng di bawahnya tetap ada dan
     // datanya tetap sah, jadi ia harus tetap bisa dibuka dari layar produksi.
     db
-      .select({ kode: blok.kode, nama: blok.nama, aktif: blok.aktif })
+      .select({ id: blok.id, kode: blok.kode, nama: blok.nama, aktif: blok.aktif })
       .from(blok)
       .orderBy(asc(blok.urutan), asc(blok.kode)),
   ]);
 
-  const baris: BarisBedeng[] = daftar.map((b) => ({
-    id: b.id,
-    label: `${b.kodeBlok}-${b.nomor}`,
-    nomorKartu: b.nomorKartu,
-    klon: b.klon,
-    status: b.status,
-    kodeBlok: b.kodeBlok,
-    tanggalSambung: b.tanggalSambung,
-    aktif: b.aktif,
-  }));
+  // Keadaan tiap bedeng — populasi terkini dan penanda tindakan — diambil
+  // sekali untuk seluruh bedeng, bukan per baris (lihat lib/ringkas-bedeng).
+  const ringkas = await ringkasSemuaBedeng();
+
+  const baris: BarisBedeng[] = daftar.map((b) => {
+    const r = ringkas.get(b.id) ?? ringkasKosong();
+    return {
+      id: b.id,
+      label: `${b.kodeBlok}-${b.nomor}`,
+      nomorKartu: b.nomorKartu,
+      klon: b.klon,
+      status: b.status,
+      kodeBlok: b.kodeBlok,
+      tanggalSambung: b.tanggalSambung,
+      aktif: b.aktif,
+      populasi: r.populasi,
+      tanggalTerakhir: r.tanggalTerakhir,
+      adaSelisih: r.adaSelisih,
+      jatuhTempoMonitoring: r.jatuhTempoMonitoring,
+      lewatJendela: r.lewatJendela,
+    };
+  });
 
   // Hanya blok yang benar-benar punya bedeng yang muncul sebagai kartu; blok
   // kosong tidak berguna di layar produksi, tempatnya di Master data.
   const adaBedeng = new Set(baris.map((b) => b.kodeBlok));
   const infoBlok: InfoBlok[] = blokList
     .filter((b) => adaBedeng.has(b.kode))
-    .map((b) => ({ kode: b.kode, nama: b.nama, aktif: b.aktif }));
+    .map((b) => ({ id: b.id, kode: b.kode, nama: b.nama, aktif: b.aktif }));
 
   // Tautan lama `?blok=A` tetap berfungsi sebagai pilihan awal.
   const blokAwal =
@@ -93,7 +106,12 @@ export default async function DaftarBlokProduksi({
         }
       />
 
-      <TabelBedeng baris={baris} infoBlok={infoBlok} blokAwal={blokAwal} />
+      <TabelBedeng
+        baris={baris}
+        infoBlok={infoBlok}
+        blokAwal={blokAwal}
+        bolehTulis={bisaTulis(sesi)}
+      />
     </div>
   );
 }

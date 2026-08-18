@@ -14,10 +14,25 @@
   --color-garis: #e3e8e5;
   --color-garis-kuat: #c9d2cc;
 
-  /* --- teks: tiga tingkat, cukup untuk hierarki tanpa jadi kabur --- */
+  /*
+   * --- teks: tiga tingkat, cukup untuk hierarki tanpa jadi kabur ---
+   *
+   * Ketiganya WAJIB lolos WCAG AA untuk teks kecil (kontras >= 4,5:1) di atas
+   * `kertas` MAUPUN `latar`, karena teks tingkat ketiga justru yang paling
+   * sering dicetak 11 px. `samar` sebelumnya #8a9691 — hanya 3,06:1, di bawah
+   * ambang — sehingga bagian terkecil layar sekaligus yang paling sulit
+   * dibaca, dan tiga tingkat abu-abu berdempet jadi satu bubur.
+   *
+   *   tinta  #111815  18,02:1 (putih) · 16,58:1 (latar)
+   *   redup  #56655d   6,15:1          ·  5,66:1
+   *   samar  #66746c   4,91:1          ·  4,52:1
+   *
+   * Bila salah satunya diubah, hitung ulang. Nilai yang "kelihatan cukup"
+   * di layar pengembang belum tentu terbaca di layar saung.
+   */
   --color-tinta: #111815;
   --color-redup: #56655d;
-  --color-samar: #8a9691;
+  --color-samar: #66746c;
 
   /* --- warna merek --- */
   --color-utama: #15653a;

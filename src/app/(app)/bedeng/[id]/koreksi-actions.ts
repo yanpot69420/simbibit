@@ -9,7 +9,7 @@ import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
 import { hitungUlangSelisih, KOLOM_KOREKSI, type KolomKoreksi } from "@/lib/koreksi";
 import { MAKS_JUMLAH, PESAN_MAKS } from "@/lib/validasi";
-import { selisihHari } from "@/lib/utils";
+import { hariIni, selisihHari, tanggalLokal } from "@/lib/utils";
 
 /**
  * Koreksi angka sebuah milestone dengan alasan wajib (PRD A1).
@@ -56,7 +56,9 @@ export async function koreksiAngka(
   // Aturan 3 hari untuk data ber-form (baseline dikecualikan).
   let catatanTerlambat = "";
   if (rec.sumberData === "form") {
-    const umur = selisihHari(rec.createdAt.toISOString().slice(0, 10), new Date().toISOString().slice(0, 10));
+    // Tanggal setempat di kedua sisi: batas 3 hari harus dihitung menurut
+    // kalender operator, bukan kalender UTC yang tertinggal 8 jam darinya.
+    const umur = selisihHari(tanggalLokal(rec.createdAt), hariIni());
     if (umur > 3) catatanTerlambat = ` [koreksi terlambat: ${umur} hari sejak input]`;
   }
 

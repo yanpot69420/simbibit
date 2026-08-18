@@ -8,44 +8,61 @@ import { laporanKeHtml } from "@/lib/dokumen/laporan-mingguan";
 import {
   ambilAtauKunciSnapshot,
   bacaSnapshot,
-  pekanBerjalan,
+  periodeLaporan,
   susunDataLaporan,
+  POLA_ISO,
+  type DataLaporan,
 } from "@/lib/laporan-mingguan";
-import { hariIni } from "@/lib/utils";
 
 /**
  * Cetak laporan mingguan sebagai PDF.
- *   ?mulai=YYYY-MM-DD&selesai=YYYY-MM-DD  — periode (default pekan berjalan)
- *   ?html=1                               — pratinjau HTML (setel tata letak)
+ *   ?selesai=YYYY-MM-DD  — cutoff; dijepit ke pekan utuh yang memuatnya
+ *   ?html=1              — pratinjau HTML (setel tata letak)
  *
- * Operator/admin: pencetakan MENGUNCI snapshot (angka dibekukan).
- * Viewer: baca-saja — memakai snapshot bila ada, atau angka live tanpa mengunci.
+ * Operator/admin mencetak PDF/Excel: MENGUNCI snapshot (angka dibekukan).
+ * Pratinjau HTML dan peran viewer: baca-saja, tidak mengunci apa pun.
+ *
+ * `mulai` tidak lagi diterima sebagai parameter: periode selalu diturunkan dari
+ * cutoff supaya satu pekan hanya punya satu periode (lihat `periodeLaporan`).
  */
 export async function GET(request: Request) {
   const sesi = await wajibSesi();
   const url = new URL(request.url);
-  const def = pekanBerjalan(hariIni());
-  const mulai = url.searchParams.get("mulai") || def.mulai;
-  const selesai = url.searchParams.get("selesai") || def.selesai;
 
-  const iso = /^\d{4}-\d{2}-\d{2}$/;
-  if (!iso.test(mulai) || !iso.test(selesai) || mulai > selesai) {
+  const cutoffDiminta = url.searchParams.get("selesai");
+  if (cutoffDiminta && !POLA_ISO.test(cutoffDiminta)) {
     return new NextResponse("Periode tidak sah", { status: 400 });
   }
+  const { mulai, selesai } = periodeLaporan(cutoffDiminta);
 
-  let data;
-  let terkunci = false;
-  if (bisaTulis(sesi)) {
-    const hasil = await ambilAtauKunciSnapshot(mulai, selesai, sesi.userId);
-    data = hasil.data;
+  /*
+   * Pratinjau TIDAK BOLEH mengunci.
+   *
+   * Sebelumnya penguncian dijalankan sebelum cabang `html=1` diperiksa,
+   * sehingga operator yang sekadar mengintip tata letak di tengah pekan
+   * membekukan angka pekan itu — dan laporan Jumat yang benar-benar
+   * diserahkan ke PPK memakai angka hari Rabu, tanpa cara membukanya lagi
+   * dari aplikasi. Tombol "Pratinjau cetak" memang dibuat terpisah dari
+   * "Cetak PDF & kunci"; pemisahan itu sekarang benar-benar berlaku.
+   */
+  const pratinjau = url.searchParams.get("html") === "1";
+  const mengunci = bisaTulis(sesi) && !pratinjau;
+
+  let data: DataLaporan;
+  let terkunci: boolean;
+  if (mengunci) {
+    data = (await ambilAtauKunciSnapshot(mulai, selesai, sesi.userId)).data;
     terkunci = true;
   } else {
-    data = (await bacaSnapshot(selesai)) ?? (await susunDataLaporan(mulai, selesai));
-    terkunci = (await bacaSnapshot(selesai)) !== null;
+    const beku = await bacaSnapshot(selesai);
+    data = beku ?? (await susunDataLaporan(mulai, selesai));
+    terkunci = beku !== null;
   }
 
   const html = laporanKeHtml(data);
-  if (url.searchParams.get("html") === "1") {
+  if (pratinjau) {
+    // Pratinjau berhenti di sini: tanpa snapshot, tanpa render PDF, tanpa
+    // baris audit — supaya melihat-lihat tidak meninggalkan jejak apa pun.
     return new NextResponse(html, {
       headers: { "content-type": "text/html; charset=utf-8" },
     });
@@ -59,7 +76,9 @@ export async function GET(request: Request) {
   await db.insert(auditLog).values({
     aksi: "cetak",
     tabel: "laporan_snapshot",
-    ringkasan: `Cetak laporan mingguan ${data.nomor}${terkunci ? " (snapshot terkunci)" : " (pratinjau)"}`,
+    ringkasan:
+      `Cetak laporan mingguan ${data.nomor}` +
+      (terkunci ? " (snapshot terkunci)" : " (angka live, baca-saja)"),
     userId: sesi.userId,
   });
 

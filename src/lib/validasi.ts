@@ -10,9 +10,15 @@ import { z } from "zod";
 import { hariIni } from "./utils";
 
 /**
- * Batas atas wajar satu isian jumlah bibit. Bedeng terbesar berisi ±9.000
- * bibit dan target seluruh kontrak ±600 ribu; enam digit pada satu isian
- * hampir pasti salah ketik, bukan kenyataan lapangan.
+ * Batas atas wajar satu isian jumlah bibit.
+ *
+ * Bedeng terbesar di lapangan (Blok C, panjang 100 m) berisi 10.000 bibit,
+ * sedangkan seluruh populasi ±1,83 juta tersebar di 302 bedeng. Enam digit
+ * pada SATU isian karena itu hampir pasti salah ketik, bukan kenyataan.
+ *
+ * Batasnya dibiarkan longgar sepuluh kali lipat bedeng terbesar: tujuannya
+ * menangkap salah ketik yang kebablasan, bukan menghakimi angka lapangan yang
+ * tidak terduga. Angka mencurigakan-tapi-mungkin ditangani peringatan lunak.
  */
 export const MAKS_JUMLAH = 100_000;
 

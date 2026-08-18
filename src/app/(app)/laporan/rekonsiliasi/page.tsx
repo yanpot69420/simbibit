@@ -115,7 +115,10 @@ export default async function LaporanRekonsiliasi() {
             <tbody>
               {daftarKoreksi.map((k) => (
                 <tr key={k.id}>
-                  <Td className="text-redup">{tanggalPanjang(k.waktu.toISOString().slice(0, 10))}</Td>
+                  {/* Date diserahkan apa adanya: tanggalPanjang membacanya
+                      dengan getDate/getMonth setempat. Melewatkannya lewat
+                      toISOString() lebih dulu justru memaksa tanggal UTC. */}
+                  <Td className="text-redup">{tanggalPanjang(k.waktu)}</Td>
                   <Td>{k.kolom}</Td>
                   <Td className="tabular">
                     {k.nilaiLama === k.nilaiBaru

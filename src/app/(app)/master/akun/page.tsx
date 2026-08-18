@@ -47,10 +47,16 @@ export default async function HalamanAkun() {
       />
 
       <Pesan nada="ingat">
-        <b>Menonaktifkan akun tidak langsung memutus sesinya.</b> Sesi berupa token
-        bertanda tangan yang berlaku maksimal 12 jam, dan aplikasi tidak menengok
-        status akun di tiap permintaan. Bila akses harus putus <b>seketika</b>, ganti{" "}
-        <code>AUTH_SECRET</code> lalu deploy ulang — seluruh sesi langsung batal.
+        <b>Menonaktifkan akun langsung memutus aksesnya.</b> Peran dan status
+        aktif dibaca ulang dari database di setiap permintaan, jadi akun yang
+        dinonaktifkan terlempar ke halaman masuk pada klik berikutnya — tidak
+        perlu menunggu sesinya kedaluwarsa.
+        <br />
+        <b>Reset sandi berbeda:</b> ia tidak memutus sesi yang sudah berjalan,
+        karena sesi tidak menyimpan sandi. Bila sandi diganti justru karena
+        diduga bocor, nonaktifkan dulu akunnya, reset sandinya, lalu aktifkan
+        kembali — itu memutus sesi lama. Untuk memutus <b>seluruh</b> sesi
+        sekaligus, ganti <code>AUTH_SECRET</code> lalu deploy ulang.
         <br />
         Akun tidak bisa dihapus: audit log merujuknya, dan jejak siapa mencetak
         laporan harus tetap terbaca.
@@ -90,7 +96,7 @@ export default async function HalamanAkun() {
                     </Lencana>
                   </Td>
                   <Td label="Dibuat" className="whitespace-nowrap text-redup">
-                    {tanggalPanjang(u.createdAt.toISOString().slice(0, 10))}
+                    {tanggalPanjang(u.createdAt)}
                   </Td>
                   <Td label="Status">
                     <div className="flex items-center gap-2">

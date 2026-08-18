@@ -5,6 +5,7 @@ import { alokasiBast, bast, kelompokTani, masterVarietas } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { Kartu, Lencana, Pesan, Tabel, Td, Th, TautanTombol } from "@/components/ui";
 import { angka, tanggalPanjang } from "@/lib/utils";
+import { stokSiapSalur } from "@/lib/stok";
 import { AksiDraft, AksiTerbit } from "./aksi";
 
 const NADA: Record<string, "netral" | "utama" | "bahaya" | "ingat"> = {
@@ -45,6 +46,17 @@ export default async function DetailBast({
 
   const bolehTulis = bisaTulis(sesi);
   const bst = b.bast;
+
+  /*
+   * Stok dihitung di sini supaya angkanya TERBACA SEBELUM tombol Terbitkan
+   * ditekan. Sebelumnya blokir keras stok hanya muncul setelah penerbitan
+   * ditolak, dan operator tidak punya cara tahu berapa yang tersedia.
+   *
+   * `stokSiapSalur(bastId)` mengecualikan alokasi BAST ini sendiri — alokasinya
+   * sudah tercatat sejak berstatus draft, jadi tanpa pengecualian jumlahnya
+   * terhitung dua kali. Sama persis dengan yang dipakai `terbitkanBast`.
+   */
+  const stok = bst.status === "draft" ? await stokSiapSalur(bastId) : null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -116,8 +128,25 @@ export default async function DetailBast({
         </div>
       </Kartu>
 
-      {bolehTulis && bst.status === "draft" && (
-        <Kartu judul="Tindakan"><AksiDraft id={bastId} /></Kartu>
+      {bolehTulis && bst.status === "draft" && stok && (
+        <Kartu
+          judul="Tindakan"
+          ket={
+            stok.tersedia === null
+              ? "Stok siap salur belum bisa dihitung — belum ada catatan Seleksi."
+              : `Stok siap salur di luar BAST ini: ${angka(stok.tersedia)} bibit.`
+          }
+        >
+          <AksiDraft
+            id={bastId}
+            info={{
+              nomor: bst.nomor,
+              kelompok: b.kelompok.nama,
+              total: bst.totalJumlah,
+              tersedia: stok.tersedia,
+            }}
+          />
+        </Kartu>
       )}
       {bolehTulis && bst.status === "terbit" && (
         <Kartu judul="Tindakan"><AksiTerbit id={bastId} /></Kartu>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import Link from "next/link";
+import { TautanTerjaga as Link } from "@/components/penjaga-navigasi";
 import { usePathname } from "next/navigation";
 import {
   ChevronsLeft,

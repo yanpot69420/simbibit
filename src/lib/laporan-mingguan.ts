@@ -14,6 +14,7 @@ import "server-only";
 import { db } from "@/db";
 import { laporanSnapshot, masterPersonel } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { hariIni } from "./utils";
 import {
   ambilSetelan,
   corong,
@@ -30,6 +31,8 @@ import {
 
 const ROMAWI = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 const num = (v: unknown) => Number(v ?? 0);
+
+export const POLA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Nomor pekan ISO — dipakai memberi nomor laporan yang unik & terurut. */
 export function pekanIso(iso: string): { tahun: number; pekan: number } {
@@ -50,8 +53,37 @@ export function nomorLaporanMingguan(periodeSelesai: string): string {
   return `LM-${tahun}-W${String(pekan).padStart(2, "0")}`;
 }
 
-/** Senin..Minggu yang memuat `iso` — default periode laporan mingguan. */
-export function pekanBerjalan(iso: string): { mulai: string; selesai: string } {
+/**
+ * Periode laporan yang sah untuk sebuah cutoff: SELALU pekan utuh Senin–Minggu
+ * yang memuat tanggal itu. Cutoff kosong berarti pekan berjalan.
+ *
+ * Penjepitan ini bukan kenyamanan, melainkan syarat kebenaran snapshot. Kunci
+ * snapshot adalah nomor pekan (`LM-2026-W33`, lihat `nomorLaporanMingguan`),
+ * sehingga dua periode berbeda yang cutoff-nya jatuh di pekan ISO yang sama —
+ * mis. 10–12 Agustus dan 10–16 Agustus — menabrak kunci yang sama. Yang kedua
+ * diam-diam menerima angka beku milik yang pertama sementara judulnya tetap
+ * menyebut periode yang diminta. Dengan satu periode per pekan, kuncinya
+ * kembali cocok dengan isinya.
+ *
+ * Konsekuensi yang disengaja: laporan mingguan tidak bisa dicetak untuk rentang
+ * sembarang. Itu memang sifatnya — nomornya nomor pekan, dan ritme kerjanya
+ * cutoff hari Jumat (Rencana §11).
+ */
+export function periodeLaporan(cutoff?: string | null): {
+  mulai: string;
+  selesai: string;
+} {
+  const acuan = cutoff && POLA_ISO.test(cutoff) ? cutoff : hariIni();
+  return pekanBerjalan(acuan);
+}
+
+/**
+ * Senin..Minggu yang memuat `iso`.
+ *
+ * Sengaja TIDAK diekspor: pemanggil dari luar harus lewat `periodeLaporan`,
+ * supaya tidak ada lagi jalur yang menghasilkan periode di luar pekan utuh.
+ */
+function pekanBerjalan(iso: string): { mulai: string; selesai: string } {
   const d = new Date(iso + "T00:00:00");
   const dow = (d.getDay() + 6) % 7; // Senin=0
   const senin = new Date(d);
@@ -164,7 +196,7 @@ export async function susunDataLaporan(
     cutoff,
     kontraktor: setelan.nama_kontraktor ?? "CV Bangun Nusa Sejahtera",
     manager: mgr?.nama ?? null,
-    dibuatPada: new Date().toISOString().slice(0, 10),
+    dibuatPada: hariIni(),
     corong: cor,
     successRate: sr,
     survival: sv,
@@ -258,6 +290,36 @@ export async function daftarSnapshot() {
     })
     .from(laporanSnapshot)
     .orderBy(sql`${laporanSnapshot.periodeSelesai} desc`);
+}
+
+/**
+ * Buka kunci sebuah snapshot supaya periodenya bisa dikunci ulang dari angka
+ * terkini. Mengembalikan data lama untuk dicatat pemanggil, atau null bila
+ * snapshot-nya memang tidak ada.
+ *
+ * Ini melonggarkan jaminan "angka tidak berubah diam-diam" (PRD §9.2), jadi
+ * kontrolnya sama dengan mekanisme koreksi (PRD A1): bukan larangan, melainkan
+ * VISIBILITAS. Pemanggil wajib meminta alasan dan mencatatnya ke audit log.
+ * Tanpa jalan ini, satu penguncian keliru hanya bisa dibetulkan lewat psql —
+ * tembok bagi PIC non-developer setelah serah terima.
+ */
+export async function bukaKunciSnapshot(
+  periodeSelesai: string,
+): Promise<{ nomor: string; periodeMulai: string; periodeSelesai: string } | null> {
+  const nomor = nomorLaporanMingguan(periodeSelesai);
+  const [row] = await db
+    .select()
+    .from(laporanSnapshot)
+    .where(eq(laporanSnapshot.nomorLaporan, nomor))
+    .limit(1);
+  if (!row) return null;
+
+  await db.delete(laporanSnapshot).where(eq(laporanSnapshot.nomorLaporan, nomor));
+  return {
+    nomor: row.nomorLaporan,
+    periodeMulai: row.periodeMulai,
+    periodeSelesai: row.periodeSelesai,
+  };
 }
 
 export function sudahAdaSnapshot(periodeSelesai: string) {

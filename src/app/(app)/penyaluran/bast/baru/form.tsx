@@ -15,10 +15,13 @@ export function FormBast({
   kelompokList,
   entresList,
   namaKontraktor,
+  stokTersedia,
 }: {
   kelompokList: Kelompok[];
   entresList: Varietas[];
   namaKontraktor: string;
+  /** Stok siap salur saat ini; null berarti belum ada catatan Seleksi. */
+  stokTersedia: number | null;
 }) {
   const [hasil, aksi, kirim] = useActionState(buatBast, awal);
   const [ketua, setKetua] = useState("");
@@ -157,6 +160,33 @@ export function FormBast({
         </div>
         {total > 0 && (
           <p className="text-right text-xs text-redup">Terbilang: {terbilang(total)}</p>
+        )}
+
+        {/*
+          Stok ditampilkan SAMBIL mengetik, bukan setelah penerbitan ditolak.
+          Draft yang melebihi stok tetap boleh disimpan — blokir kerasnya ada
+          di penerbitan (PRD §7.2), dan menahan draft akan menghalangi operator
+          menyiapkan dokumen sebelum data seleksi hari itu selesai diinput.
+          Yang tidak boleh adalah membiarkannya mengetik tanpa acuan sama
+          sekali lalu menabrak penolakan di layar berikutnya.
+        */}
+        <div className="mt-2 flex items-baseline justify-end gap-2 text-xs">
+          <span className="text-redup">Stok siap salur:</span>
+          <span className="tabular">
+            {stokTersedia === null ? (
+              <span className="text-samar italic">belum diketahui</span>
+            ) : (
+              `${angka(stokTersedia)} batang`
+            )}
+          </span>
+        </div>
+        {stokTersedia !== null && total > stokTersedia && (
+          <Pesan nada="ingat" className="mt-2">
+            Total melebihi stok siap salur sebanyak{" "}
+            <b>{angka(total - stokTersedia)} batang</b>. Draft tetap boleh
+            disimpan, tetapi <b>penerbitannya akan ditolak</b> selama stoknya
+            belum mencukupi.
+          </Pesan>
         )}
       </div>
 

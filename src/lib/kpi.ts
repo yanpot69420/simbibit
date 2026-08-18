@@ -218,39 +218,80 @@ export type Survival = {
 };
 
 export async function survivalRate(cutoff?: string): Promise<Survival> {
-  // Hidup terkini = jumlah semai − Σ kematian tercatat pada bedeng.
-  // Hanya batch dengan jumlah_awal diketahui (semai pasca go-live) yang dihitung.
+  /*
+   * Hidup terkini = jumlah semai − Σ kematian tercatat pada bedeng.
+   *
+   * Cutoff mengikat KEDUA sisi rasio. Versi sebelumnya hanya memasangnya pada
+   * kematian sementara himpunan batch diambil seluruhnya, sehingga laporan
+   * mingguan bisa memuat batch yang baru disemai SETELAH cutoff pada
+   * penyebutnya sedangkan kematiannya belum ikut — angkanya campur periode dan
+   * melanggar aturan "cutoff memakai tanggal aktivitas" (PRD §9.2).
+   *
+   * Klasifikasi dikerjakan di TypeScript, bukan tiga kueri berkondisi: jumlah
+   * batch di sini ratusan, dan aturan "tersedia / tidak tersedia / belum ada"
+   * lebih mudah diaudit sebagai satu blok yang terbaca berurutan.
+   */
+  /*
+   * `::text` bukan hiasan. `db.execute` mengembalikan baris MENTAH dari
+   * postgres.js tanpa pemetaan tipe Drizzle, dan driver itu menerjemahkan
+   * kolom `date` menjadi objek Date. Tanpa cast, `tgl > cutoff` membandingkan
+   * Date dengan string — hasilnya selalu false, dan penyaringan cutoff yang
+   * baru saja diperbaiki mati diam-diam tanpa satu pun galat.
+   */
   const rows = await db.execute(sql`
     select
-      bt.jumlah_awal awal,
+      bt.jumlah_awal          awal,
+      bt.tanggal_semai::text  tgl,
       coalesce((
         select sum(k.jumlah) from kematian_bibit k
         where k.bedeng_id = bt.bedeng_awal_id
           ${cutoff ? sql`and k.tanggal_aktivitas <= ${cutoff}` : sql``}
       ),0) mati
     from batch bt
-    where bt.jumlah_awal is not null
-  `);
-  const takRows = await db.execute(sql`
-    select count(*)::int n from batch where jumlah_awal is null
   `);
 
   let disemai = 0,
     hidup = 0,
-    batchTerhitung = 0;
-  for (const r of rows as unknown as { awal: number; mati: number }[]) {
-    const awal = num(r.awal);
-    if (awal <= 0) continue;
+    batchTerhitung = 0,
+    takTersedia = 0;
+
+  for (const r of rows as unknown as {
+    awal: number | null;
+    tgl: string | null;
+    mati: number;
+  }[]) {
+    // Belum ada pada tanggal cutoff — bukan "tidak tersedia", memang belum
+    // terjadi. Tidak boleh muncul di sisi mana pun.
+    if (cutoff && r.tgl && r.tgl > cutoff) continue;
+
+    const awal = r.awal === null ? null : num(r.awal);
+
+    // Jumlah semai tak diketahui (batch baseline) atau nol — survival tidak
+    // terdefinisi. Ditandai, bukan diisi angka karangan (PRD §9).
+    if (awal === null || awal <= 0) {
+      takTersedia++;
+      continue;
+    }
+
+    // Jumlah semai diketahui tetapi tanggalnya tidak: dalam laporan bercutoff,
+    // batch itu tidak bisa ditempatkan pada rentang waktu mana pun, jadi ia
+    // ikut ditandai daripada dimasukkan ke rasio yang salah periode.
+    if (cutoff && !r.tgl) {
+      takTersedia++;
+      continue;
+    }
+
     disemai += awal;
     hidup += Math.max(0, awal - num(r.mati));
     batchTerhitung++;
   }
+
   return {
     batchTerhitung,
     disemai,
     hidup,
     persen: persenNum(hidup, disemai),
-    takTersedia: num(takRows[0]?.n),
+    takTersedia,
   };
 }
 

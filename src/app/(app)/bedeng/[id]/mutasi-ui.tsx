@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { simpanMutasi, type HasilMutasi } from "./mutasi-actions";
 import { AreaTeks, Bidang, Isian, Kartu, Pesan, Tombol } from "@/components/ui";
-import { angka } from "@/lib/utils";
+import { angka, hariIni as tanggalHariIni } from "@/lib/utils";
 
 const awal: HasilMutasi = {};
 
@@ -43,7 +43,10 @@ export function MutasiForm({
   // menambah kegagalan yang tidak perlu.
   const normal = (s: string) => s.toLowerCase().replace(/[\s-]/g, "");
   const cocok = tujuanList.find((t) => normal(t.label) === normal(kueri));
-  const hariIni = new Date().toISOString().slice(0, 10);
+  // Tanggal setempat, bukan UTC. Selain benar menurut kalender operator, ini
+  // membuat nilai hasil render server (TZ=WITA) dan render klien (juga WITA)
+  // sama, sehingga atribut `max` tidak berubah saat hidrasi.
+  const hariIni = tanggalHariIni();
 
   return (
     <Kartu

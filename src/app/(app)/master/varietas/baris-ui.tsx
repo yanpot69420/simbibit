@@ -13,9 +13,11 @@ const awal: HasilUbah = {};
 /**
  * Kontrol ubah & hapus untuk satu varietas.
  *
- * Hapus sengaja tidak diberi konfirmasi berlapis di sini: server sudah menolak
- * penghapusan varietas yang pernah dipakai, sehingga yang bisa terhapus hanyalah
- * entri yang belum menyentuh data apa pun.
+ * Hapus berkonfirmasi, sama seperti hapus di layar master data lain. Alasan
+ * lama — "server sudah menolak varietas yang pernah dipakai, jadi yang bisa
+ * terhapus pasti belum menyentuh data" — benar tetapi tidak cukup: yang belum
+ * terpakai pun hilang permanen sekali klik, dan aksi sejenis yang dijaga
+ * berbeda-beda membuat operator tidak bisa membentuk kebiasaan yang aman.
  */
 export function BarisVarietasKontrol({
   id,
@@ -48,7 +50,14 @@ export function BarisVarietasKontrol({
         >
           {mode === "ubah" ? "Batal" : "Ubah"}
         </Tombol>
-        <form action={aksiHapus}>
+        <form
+          action={aksiHapus}
+          onSubmit={(e) => {
+            if (!confirm(`Hapus varietas "${nama}"? Tindakan ini tidak bisa dibatalkan.`)) {
+              e.preventDefault();
+            }
+          }}
+        >
           <input type="hidden" name="id" value={id} />
           <Tombol varian="halus" type="submit" className="text-xs text-bahaya" disabled={kirimHapus}>
             {kirimHapus ? "…" : "Hapus"}

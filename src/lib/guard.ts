@@ -11,9 +11,18 @@ import { redirect } from "next/navigation";
 import { bacaSesi, type Sesi } from "./auth";
 import type { Peran } from "@/db/schema";
 
+/**
+ * `?sesi=habis` memberi tahu proxy bahwa cookie yang mungkin masih menempel
+ * di browser sudah TIDAK berlaku — tanda tangan tak sah setelah rotasi
+ * AUTH_SECRET, token kedaluwarsa, atau akunnya dinonaktifkan. Tanpa penanda
+ * ini proxy memantulkan /login kembali ke / dan terjadi gelung. Lihat
+ * `src/proxy.ts`.
+ */
+const TUJUAN_MASUK = "/login?sesi=habis";
+
 export async function wajibSesi(): Promise<Sesi> {
   const sesi = await bacaSesi();
-  if (!sesi) redirect("/login");
+  if (!sesi) redirect(TUJUAN_MASUK);
   return sesi;
 }
 

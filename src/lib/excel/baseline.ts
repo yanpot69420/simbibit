@@ -71,6 +71,9 @@ export type HasilParse = {
 
 function normalTanggal(v: unknown): string | null {
   if (v === null || v === undefined || v === "") return null;
+  // Di SINI toISOString memang yang benar, berbeda dari tempat lain di kode
+  // ini: ExcelJS mengembalikan sel bertipe tanggal sebagai tengah malam UTC,
+  // jadi membacanya sebagai waktu setempat justru menggeser tanggalnya.
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   const s = String(v).trim();
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;

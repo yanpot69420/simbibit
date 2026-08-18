@@ -6,23 +6,25 @@ import { laporanKeExcel } from "@/lib/excel/laporan";
 import {
   ambilAtauKunciSnapshot,
   bacaSnapshot,
-  pekanBerjalan,
+  periodeLaporan,
   susunDataLaporan,
+  POLA_ISO,
 } from "@/lib/laporan-mingguan";
-import { hariIni } from "@/lib/utils";
 
-/** Export laporan mingguan ke Excel. Perilaku snapshot sama dengan route cetak. */
+/**
+ * Export laporan mingguan ke Excel. Perilaku snapshot sama dengan route cetak:
+ * operator/admin mengunci, viewer baca-saja. Tidak ada mode pratinjau di sini —
+ * berkas yang terunduh adalah keluaran resmi, bukan intipan.
+ */
 export async function GET(request: Request) {
   const sesi = await wajibSesi();
   const url = new URL(request.url);
-  const def = pekanBerjalan(hariIni());
-  const mulai = url.searchParams.get("mulai") || def.mulai;
-  const selesai = url.searchParams.get("selesai") || def.selesai;
 
-  const iso = /^\d{4}-\d{2}-\d{2}$/;
-  if (!iso.test(mulai) || !iso.test(selesai) || mulai > selesai) {
+  const cutoffDiminta = url.searchParams.get("selesai");
+  if (cutoffDiminta && !POLA_ISO.test(cutoffDiminta)) {
     return new NextResponse("Periode tidak sah", { status: 400 });
   }
+  const { mulai, selesai } = periodeLaporan(cutoffDiminta);
 
   const data = bisaTulis(sesi)
     ? (await ambilAtauKunciSnapshot(mulai, selesai, sesi.userId)).data

@@ -4,9 +4,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { bedeng, blok } from "@/db/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
+import {
+  rincianPakaiBedeng,
+  teksPakai,
+  totalPakai,
+} from "@/lib/bedeng-terpakai";
 
 /**
  * Halaman yang menampilkan bedeng. Detail blok ikut disegarkan karena sejak
@@ -202,34 +207,12 @@ export async function hapusBedeng(
 
   const label = `${bd.kodeBlok}-${bd.nomor}`;
 
-  // Dirinci per jenis, bukan satu angka gabungan: operator perlu tahu APA
-  // yang menahannya supaya bisa memutuskan langkah berikutnya.
-  const [pakai] = await db.execute(sql`
-    select
-      (select count(*) from batch             where bedeng_awal_id = ${id})::int  batch,
-      (select count(*) from catatan_tahap     where bedeng_id      = ${id})::int  tahap,
-      (select count(*) from kematian_bibit    where bedeng_id      = ${id})::int  kematian,
-      (select count(*) from perpindahan_bibit
-         where bedeng_asal_id = ${id} or bedeng_tujuan_id = ${id})::int           mutasi,
-      (select count(*) from trip_muatan       where bedeng_id      = ${id})::int  muatan,
-      (select count(*) from alokasi_bast      where bedeng_id      = ${id})::int  alokasi
-  `);
-  const p = (pakai ?? {}) as Record<string, number>;
-  const rincian = [
-    [Number(p.batch ?? 0), "batch"],
-    [Number(p.tahap ?? 0), "catatan tahap"],
-    [Number(p.kematian ?? 0), "catatan kematian"],
-    [Number(p.mutasi ?? 0), "mutasi bibit"],
-    [Number(p.muatan ?? 0), "baris muatan trip"],
-    [Number(p.alokasi ?? 0), "alokasi BAST"],
-  ] as const;
-  const menahan = rincian.filter(([n]) => n > 0);
-
-  if (menahan.length > 0) {
+  const pakai = (await rincianPakaiBedeng([id])).get(id)!;
+  if (totalPakai(pakai) > 0) {
     return {
       galat:
         `Bedeng ${label} tidak bisa dihapus karena sudah punya ` +
-        `${menahan.map(([n, nama]) => `${n} ${nama}`).join(", ")}. ` +
+        `${teksPakai(pakai)}. ` +
         `Menghapusnya akan memutus riwayat produksi yang jadi dasar laporan. ` +
         `Gunakan Nonaktifkan — bedeng hilang dari pilihan input, tetapi angkanya tetap terhitung.`,
     };
@@ -239,4 +222,134 @@ export async function hapusBedeng(
   await catatAudit(sesi, "hapus", "bedeng", id, `Hapus bedeng ${label} (belum terpakai)`);
   segarkanBedeng();
   return { sukses: `Bedeng ${label} dihapus.` };
+}
+
+/* ------------------------------------------------------------------ */
+/* Hapus bedeng massal (per rentang nomor)                             */
+/* ------------------------------------------------------------------ */
+
+export type HasilHapusMassal = {
+  galat?: string;
+  sukses?: string;
+  peringatan?: string;
+};
+
+const skemaMassal = z
+  .object({
+    blokId: z.coerce.number().int().positive("Blok wajib dipilih"),
+    dari: z.coerce.number().int().min(1, "Nomor awal minimal 1").max(999),
+    sampai: z.coerce.number().int().min(1).max(999),
+  })
+  .refine((d) => d.sampai >= d.dari, {
+    message: "Nomor akhir tidak boleh lebih kecil dari nomor awal",
+    path: ["sampai"],
+  })
+  .refine((d) => d.sampai - d.dari + 1 <= 100, {
+    message: "Maksimal 100 bedeng sekali hapus",
+    path: ["sampai"],
+  });
+
+/**
+ * Hapus sekumpulan bedeng dalam satu rentang nomor.
+ *
+ * Yang dilayani: membersihkan bedeng yang tidak pernah ada papannya di
+ * lapangan. Seed memakai pembagian SEMENTARA 6x38 + 2x37 (PRD §18.3), dan
+ * setelah import baseline menyesuaikan jumlah sungguhan, puluhan bedeng
+ * placeholder tertinggal di beberapa blok sekaligus. Menghapusnya satu per
+ * satu berarti puluhan kali klik untuk satu pekerjaan yang sama.
+ *
+ * Aturannya IDENTIK dengan hapus satuan — bedeng yang sudah menyentuh data
+ * tidak ikut terhapus, memakai definisi yang sama di `lib/bedeng-terpakai`.
+ * Yang tertahan tidak menggagalkan seluruh rentang, melainkan dilaporkan
+ * satu per satu: perilakunya sengaja sejajar dengan `tambahBedeng`, yang juga
+ * melewati nomor bermasalah alih-alih membatalkan semuanya.
+ */
+export async function hapusBedengMassal(
+  _prev: HasilHapusMassal,
+  formData: FormData,
+): Promise<HasilHapusMassal> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
+  const parsed = skemaMassal.safeParse({
+    blokId: formData.get("blokId"),
+    dari: formData.get("dari"),
+    sampai: formData.get("sampai"),
+  });
+  if (!parsed.success) {
+    return { galat: parsed.error.issues[0]?.message ?? "Isian tidak sah" };
+  }
+  const { blokId, dari, sampai } = parsed.data;
+
+  const [bl] = await db.select().from(blok).where(eq(blok.id, blokId)).limit(1);
+  if (!bl) return { galat: "Blok tidak ditemukan." };
+
+  const nomorDiminta = Array.from({ length: sampai - dari + 1 }, (_, i) =>
+    padNomor(dari + i),
+  );
+
+  const kandidat = await db
+    .select({ id: bedeng.id, nomor: bedeng.nomor })
+    .from(bedeng)
+    .where(and(eq(bedeng.blokId, blokId), inArray(bedeng.nomor, nomorDiminta)));
+
+  if (kandidat.length === 0) {
+    return {
+      galat: `Tidak ada bedeng bernomor ${dari}–${sampai} di blok ${bl.kode}.`,
+    };
+  }
+
+  const pakai = await rincianPakaiBedeng(kandidat.map((b) => b.id));
+  const bolehHapus: typeof kandidat = [];
+  const tertahan: { nomor: string; sebab: string }[] = [];
+
+  // Diurutkan menurut nomor. Urutan bawaan dari database sewenang-wenang, dan
+  // baris audit "Hapus 5 bedeng: 34, 35, 33, 36, 37" lebih sulit dicocokkan
+  // dengan papan lapangan daripada "33, 34, 35, 36, 37".
+  for (const b of [...kandidat].sort((a, c) => a.nomor.localeCompare(c.nomor))) {
+    const r = pakai.get(b.id)!;
+    if (totalPakai(r) === 0) bolehHapus.push(b);
+    else tertahan.push({ nomor: b.nomor, sebab: teksPakai(r) });
+  }
+
+  if (bolehHapus.length === 0) {
+    return {
+      galat:
+        `Tidak ada yang dihapus. Seluruh ${kandidat.length} bedeng pada rentang ` +
+        `${dari}–${sampai} sudah punya data: ` +
+        `${tertahan.map((t) => `${bl.kode}-${t.nomor} (${t.sebab})`).join("; ")}. ` +
+        `Gunakan Nonaktifkan bila bedeng itu tidak dipakai lagi.`,
+    };
+  }
+
+  await db.delete(bedeng).where(
+    inArray(
+      bedeng.id,
+      bolehHapus.map((b) => b.id),
+    ),
+  );
+
+  const daftarNomor = bolehHapus.map((b) => b.nomor).join(", ");
+  await catatAudit(
+    sesi,
+    "hapus",
+    "bedeng",
+    null,
+    `Hapus ${bolehHapus.length} bedeng di blok ${bl.kode}: ${daftarNomor}` +
+      (tertahan.length > 0 ? ` (${tertahan.length} ditahan karena sudah terpakai)` : ""),
+  );
+  segarkanBedeng();
+
+  return {
+    sukses: `${bolehHapus.length} bedeng dihapus dari blok ${bl.kode}: ${daftarNomor}.`,
+    peringatan:
+      tertahan.length > 0
+        ? `${tertahan.length} bedeng TIDAK dihapus karena sudah punya data: ` +
+          `${tertahan.map((t) => `${bl.kode}-${t.nomor} (${t.sebab})`).join("; ")}.`
+        : undefined,
+  };
 }

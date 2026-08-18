@@ -11,11 +11,22 @@ import { catatAudit } from "@/lib/audit";
 import { galatIndeksUnik } from "@/lib/galat-db";
 import { nomorBastBerikutnya } from "@/lib/dokumen/nomor";
 import { stokSiapSalur } from "@/lib/stok";
-import { terbilang } from "@/lib/utils";
+import { angka as angkaId, terbilang } from "@/lib/utils";
+import { MAKS_JUMLAH, PESAN_MAKS } from "@/lib/validasi";
 
 const alokasiSkema = z.object({
   klonEntresId: z.coerce.number().int().optional(),
-  jumlah: z.coerce.number().int().positive("Jumlah harus lebih dari 0"),
+  /**
+   * Dibatasi seperti isian jumlah di milestone. Sebelumnya hanya `positive()`,
+   * sehingga salah ketik 9.000.000 masuk ke draft tanpa keluhan dan baru
+   * ketahuan saat penerbitan ditolak stok — jauh dari tempat kesalahannya
+   * dibuat, dan setelah nomor BAST terlanjur dipakai.
+   */
+  jumlah: z.coerce
+    .number()
+    .int()
+    .positive("Jumlah harus lebih dari 0")
+    .max(MAKS_JUMLAH, PESAN_MAKS),
   keterangan: z.string().trim().optional(),
 });
 
@@ -116,13 +127,40 @@ export async function buatBast(
   redirect(`/penyaluran/bast/${idBaru}`);
 }
 
-export async function terbitkanBast(formData: FormData) {
-  const sesi = await sesiUntukAksi();
+/**
+ * Hasil aksi BAST.
+ *
+ * Ketiga aksi di bawah dulu memakai `throw` untuk menolak. Server action yang
+ * melempar tidak punya jalur kembali ke layar: yang dilihat operator adalah
+ * halaman rusak berbunyi "A server error occurred" beserta nomor galat acak —
+ * berbahasa Inggris, di aplikasi yang seluruhnya berbahasa Indonesia, dan
+ * seluruh halaman ikut hilang. Penolakan yang PALING PENTING di sistem ini,
+ * blokir keras stok BAST (PRD §7.2), justru yang paling buruk cara
+ * menyampaikannya. Sekarang penolakan dikembalikan sebagai nilai.
+ */
+export type HasilAksiBast = { galat?: string; sukses?: string };
+
+export async function terbitkanBast(
+  _prev: HasilAksiBast,
+  formData: FormData,
+): Promise<HasilAksiBast> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
   const id = Number(formData.get("id"));
-  if (!Number.isInteger(id)) return;
+  if (!Number.isInteger(id)) return { galat: "BAST tidak sah." };
 
   const [b] = await db.select().from(bast).where(eq(bast.id, id)).limit(1);
-  if (!b || b.status !== "draft") return;
+  if (!b) return { galat: "BAST tidak ditemukan." };
+  if (b.status !== "draft") {
+    return {
+      galat: `BAST ${b.nomor} berstatus "${b.status}", bukan draft — hanya draft yang bisa diterbitkan.`,
+    };
+  }
 
   // Blokir keras: BAST tidak boleh melebihi stok siap salur (PRD §7.2).
   // Ditegakkan hanya bila stok sudah diketahui (data seleksi ada).
@@ -132,46 +170,76 @@ export async function terbitkanBast(formData: FormData) {
   // dikurangkan dua kali dan penerbitan yang sah ikut tertolak.
   const stok = await stokSiapSalur(id);
   if (stok.tersedia !== null && b.totalJumlah > stok.tersedia) {
-    throw new Error(
-      `Tidak bisa diterbitkan: jumlah ${b.totalJumlah} melebihi stok siap salur ${stok.tersedia}.`,
-    );
+    const kurang = b.totalJumlah - stok.tersedia;
+    return {
+      galat:
+        `Tidak bisa diterbitkan: BAST ini ${angkaId(b.totalJumlah)} bibit, ` +
+        `sedangkan stok siap salur yang tersedia ${angkaId(stok.tersedia)} — ` +
+        `kurang ${angkaId(kurang)}. Bibit yang tidak ada tidak boleh ` +
+        `diserahterimakan. Kurangi rincian BAST, atau catat dulu milestone ` +
+        `Seleksi pada bedeng yang sudah layak salur agar stoknya bertambah.`,
+    };
   }
 
   await db.update(bast).set({ status: "terbit" }).where(eq(bast.id, id));
   await catatAudit(sesi, "ubah", "bast", id, `Terbitkan BAST ${b.nomor}`);
   revalidatePath(`/penyaluran/bast/${id}`);
   revalidatePath("/penyaluran/bast");
+  return { sukses: `BAST ${b.nomor} diterbitkan.` };
 }
 
-export async function batalkanBast(formData: FormData) {
-  const sesi = await sesiUntukAksi();
+export async function batalkanBast(
+  _prev: HasilAksiBast,
+  formData: FormData,
+): Promise<HasilAksiBast> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
   const id = Number(formData.get("id"));
   const alasan = String(formData.get("alasan") ?? "").trim();
-  if (!Number.isInteger(id)) return;
-  if (!alasan) throw new Error("Alasan pembatalan wajib diisi.");
+  if (!Number.isInteger(id)) return { galat: "BAST tidak sah." };
+  if (!alasan) return { galat: "Alasan pembatalan wajib diisi." };
 
   const [b] = await db.select().from(bast).where(eq(bast.id, id)).limit(1);
-  if (!b || b.status === "batal") return;
+  if (!b) return { galat: "BAST tidak ditemukan." };
+  if (b.status === "batal") return { galat: `BAST ${b.nomor} sudah dibatalkan.` };
 
   // Status batal, BUKAN penghapusan — nomor tidak didaur ulang (PRD B8).
   await db.update(bast).set({ status: "batal", alasanBatal: alasan }).where(eq(bast.id, id));
   await catatAudit(sesi, "ubah", "bast", id, `Batalkan BAST ${b.nomor}: ${alasan}`);
   revalidatePath(`/penyaluran/bast/${id}`);
   revalidatePath("/penyaluran/bast");
+  return { sukses: `BAST ${b.nomor} dibatalkan. Nomornya tidak dipakai ulang.` };
 }
 
 /** Hanya draft yang belum pernah terbit boleh dihapus (koreksi salah input). */
-export async function hapusDraftBast(formData: FormData) {
-  const sesi = await sesiUntukAksi();
+export async function hapusDraftBast(
+  _prev: HasilAksiBast,
+  formData: FormData,
+): Promise<HasilAksiBast> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
   const id = Number(formData.get("id"));
-  if (!Number.isInteger(id)) return;
+  if (!Number.isInteger(id)) return { galat: "BAST tidak sah." };
 
   const [b] = await db.select().from(bast).where(eq(bast.id, id)).limit(1);
-  if (!b || b.status !== "draft") {
-    throw new Error("Hanya draft yang bisa dihapus. BAST terbit/batal tetap diarsipkan.");
+  if (!b) return { galat: "BAST tidak ditemukan." };
+  if (b.status !== "draft") {
+    return { galat: "Hanya draft yang bisa dihapus. BAST terbit/batal tetap diarsipkan." };
   }
+
   await db.delete(bast).where(eq(bast.id, id));
   await catatAudit(sesi, "hapus", "bast", id, `Hapus draft BAST ${b.nomor}`);
   revalidatePath("/penyaluran/bast");
+  // Dialihkan dari server: halamannya sudah tidak punya BAST untuk ditampilkan.
   redirect("/penyaluran/bast");
 }

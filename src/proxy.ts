@@ -22,6 +22,25 @@ export function proxy(request: NextRequest) {
   if (pathname === "/sehat") return NextResponse.next();
 
   if (pathname === "/login") {
+    /*
+     * Cookie yang ADA belum tentu cookie yang BERLAKU: tanda tangannya bisa
+     * tidak sah setelah AUTH_SECRET dirotasi (prosedur darurat di Runbook §2),
+     * tokennya bisa kedaluwarsa, atau akunnya dinonaktifkan admin. Dalam semua
+     * keadaan itu `guard.ts` menolak sesi lalu mengalihkan ke sini sambil
+     * menyalakan penanda `?sesi=habis`.
+     *
+     * Tanpa pengecualian di bawah, cookie basi membuat /login memantul ke /
+     * dan / memantul balik ke /login — gelung tak berujung yang justru terpicu
+     * oleh prosedur pemulihan yang dianjurkan Runbook. Cookie-nya sekalian
+     * dibuang di sini supaya keadaan itu tidak bertahan ke permintaan
+     * berikutnya; proxy tidak bisa memeriksa keabsahannya, tetapi guard sudah
+     * memastikannya tidak berlaku sebelum mengalihkan ke sini.
+     */
+    if (request.nextUrl.searchParams.has("sesi")) {
+      const jawab = NextResponse.next();
+      if (punyaCookie) jawab.cookies.delete(NAMA_COOKIE);
+      return jawab;
+    }
     if (punyaCookie) {
       return NextResponse.redirect(new URL("/", request.url));
     }
