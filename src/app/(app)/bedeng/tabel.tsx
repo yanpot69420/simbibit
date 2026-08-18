@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Kartu, Lencana, Tabel, Td, Th, Tr, Kosong } from "@/components/ui";
-import { LABEL_STATUS, NADA_STATUS, TITIK_NADA } from "@/lib/status-bedeng";
+import { LABEL_STATUS, NADA_STATUS } from "@/lib/status-bedeng";
+import { KEADAAN, LABEL_KEADAAN, type Keadaan } from "@/lib/keadaan-bedeng";
+import { BarKomposisi } from "@/components/komposisi";
 import {
   angka,
   angkaRingkas,
@@ -29,6 +31,23 @@ function jarakHari(iso: string): string {
   return `${n} hari lalu`;
 }
 
+/**
+ * "Siap sambung 9.900 · Tersambung 100" — dua keadaan terbesar, cukup untuk
+ * menerangkan bar tanpa mengubah tinggi baris.
+ */
+function ringkasKeadaan(keadaan: Record<Keadaan, number> | null): string {
+  if (!keadaan) return "belum ada catatan";
+  const terisi = KEADAAN.filter((k) => keadaan[k] > 0).sort(
+    (a, b) => keadaan[b] - keadaan[a],
+  );
+  if (terisi.length === 0) return "tidak ada bibit tercatat";
+  const utama = terisi
+    .slice(0, 2)
+    .map((k) => `${LABEL_KEADAAN[k]} ${angka(keadaan[k])}`)
+    .join(" · ");
+  return terisi.length > 2 ? `${utama} · +${terisi.length - 2}` : utama;
+}
+
 export type BarisBedeng = {
   id: number;
   label: string; // A-07
@@ -42,6 +61,13 @@ export type BarisBedeng = {
   /* --- keadaan, bukan identitas (lihat lib/ringkas-bedeng.ts) --- */
   /** Bibit hidup terkini; null = belum ada milestone berangka. */
   populasi: number | null;
+  /**
+   * Rincian populasi per keadaan. `status` di atas hanya menyebut tahap
+   * TERJAUH yang pernah dicapai; isi sesungguhnya bisa campur — bedeng yang
+   * baru sebagian disambung berstatus "tersambung" padahal mayoritas isinya
+   * masih menunggu. Ini yang membedakan keduanya di layar.
+   */
+  keadaan: Record<Keadaan, number> | null;
   /** Tanggal milestone terakhir — penanda bedeng yang lama tak disentuh. */
   tanggalTerakhir: string | null;
   adaSelisih: boolean;
@@ -139,10 +165,15 @@ export function TabelBedeng({
       populasi: number;
       /** Bedeng yang populasinya belum diketahui — penyebut populasi tak utuh. */
       tanpaAngka: number;
+      /** Jumlah BIBIT per keadaan se-blok — bahan bar proporsi kartu. */
+      keadaan: Record<Keadaan, number>;
       klon: Map<string, number>;
       perluTindakan: number;
       mendesak: number;
     };
+    const nolKeadaan = () =>
+      Object.fromEntries(KEADAAN.map((k) => [k, 0])) as Record<Keadaan, number>;
+
     const m = new Map<string, Ringkas>();
     for (const b of baris) {
       if (!b.aktif && !denganNonaktif) continue;
@@ -153,6 +184,7 @@ export function TabelBedeng({
           status: new Map(),
           populasi: 0,
           tanpaAngka: 0,
+          keadaan: nolKeadaan(),
           klon: new Map(),
           perluTindakan: 0,
           mendesak: 0,
@@ -163,6 +195,7 @@ export function TabelBedeng({
       e.status.set(b.status, (e.status.get(b.status) ?? 0) + 1);
       if (b.populasi === null) e.tanpaAngka += 1;
       else e.populasi += b.populasi;
+      if (b.keadaan) for (const k of KEADAAN) e.keadaan[k] += b.keadaan[k];
       if (b.klon) e.klon.set(b.klon, (e.klon.get(b.klon) ?? 0) + 1);
       if (b.adaSelisih || b.jatuhTempoMonitoring) e.perluTindakan += 1;
       if (b.lewatJendela) e.mendesak += 1;
@@ -249,9 +282,9 @@ export function TabelBedeng({
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {urut.map((b) => {
               const r = ringkasBlok.get(b.kode)!;
-              const rincian = Object.keys(LABEL_STATUS)
-                .filter((s) => (r.status.get(s) ?? 0) > 0)
-                .map((s) => [s, r.status.get(s)!] as const);
+              const keadaanTeratas = KEADAAN.filter((k) => r.keadaan[k] > 0)
+                .map((k) => [k, r.keadaan[k]] as const)
+                .sort((a, c) => c[1] - a[1]);
               return (
                 /*
                  * Kartu dibungkus div, bukan satu <button> utuh, supaya
@@ -321,38 +354,25 @@ export function TabelBedeng({
                   </div>
 
                   {/*
-                    Komposisi tahap sebagai BAR PROPORSI, bukan sepuluh simpul
-                    teks 11 px. Bentuknya langsung menjawab "blok ini sudah
-                    sampai mana" dalam sekali lihat, dan tingginya tetap berapa
-                    pun jumlah statusnya — sebelumnya blok dengan 20 rincian dan
-                    blok dengan 3 rincian membuat baris kartu tidak sejajar.
-                    Rinciannya tetap terbaca lewat tooltip dan tersedia utuh di
-                    tabel begitu bloknya dibuka.
+                    Bar proporsi menghitung BIBIT per keadaan, bukan bedeng per
+                    status. Keduanya terlihat mirip tetapi menjawab pertanyaan
+                    berbeda: "berapa bedeng yang labelnya tersambung" tidak sama
+                    dengan "berapa bibit yang sudah tersambung", dan sejak
+                    penyambungan berjalan sebagian, satu bedeng berlabel
+                    tersambung bisa berisi 99% batang bawah yang masih menunggu.
+                    Yang dikejar operator adalah angka bibitnya.
                   */}
-                  <div
-                    className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-netral-terang"
-                    title={rincian
-                      .map(([s, n]) => `${LABEL_STATUS[s]}: ${n}`)
-                      .join("\n")}
-                  >
-                    {rincian.map(([s, n]) => (
-                      <div
-                        key={s}
-                        className={cn("h-full", TITIK_NADA[NADA_STATUS[s]] ?? "bg-garis-kuat")}
-                        style={{ width: `${(n / r.total) * 100}%` }}
-                      />
-                    ))}
+                  <div className="mt-2">
+                    <BarKomposisi keadaan={r.keadaan} tinggi="h-1.5" />
                   </div>
                   <div className="mt-1.5 truncate text-xs text-redup">
-                    {rincian.length === 0
+                    {keadaanTeratas.length === 0
                       ? "Belum ada data tahap"
-                      : rincian
-                          .slice()
-                          .sort((a, c) => c[1] - a[1])
+                      : keadaanTeratas
                           .slice(0, 2)
-                          .map(([s, n]) => `${LABEL_STATUS[s]} ${n}`)
+                          .map(([k, n]) => `${LABEL_KEADAAN[k]} ${angkaRingkas(n)}`)
                           .join(" · ")}
-                    {rincian.length > 2 && ` · +${rincian.length - 2} lain`}
+                    {keadaanTeratas.length > 2 && ` · +${keadaanTeratas.length - 2} lain`}
                   </div>
                 </button>
 
@@ -459,7 +479,15 @@ export function TabelBedeng({
                 */}
                 <Th className="sticky top-0 z-10 bg-kertas">Bedeng</Th>
                 <Th className="sticky top-0 z-10 bg-kertas">Klon entres</Th>
-                <Th className="sticky top-0 z-10 bg-kertas">Status</Th>
+                {/*
+                  "Status" diganti "Tahap terjauh". Kolom ini memang hanya
+                  menyebut tahap TERJAUH yang pernah dicapai bedeng, dan
+                  menamainya "Status" membuatnya terbaca sebagai keadaan seluruh
+                  isi bedeng — padahal kolom Komposisi di sebelahnya kerap
+                  menunjukkan sebaliknya.
+                */}
+                <Th className="sticky top-0 z-10 bg-kertas">Tahap terjauh</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Komposisi</Th>
                 <Th className="sticky top-0 z-10 bg-kertas text-right">Populasi</Th>
                 <Th className="sticky top-0 z-10 bg-kertas">Dicatat</Th>
               </tr>
@@ -516,7 +544,7 @@ export function TabelBedeng({
                       )}
                     </Td>
                     <Td label="Klon entres">{b.klon ?? "—"}</Td>
-                    <Td label="Status">
+                    <Td label="Tahap terjauh">
                       <Lencana nada={NADA_STATUS[b.status] ?? "netral"}>
                         {LABEL_STATUS[b.status]}
                       </Lencana>
@@ -525,6 +553,12 @@ export function TabelBedeng({
                           sambung {tanggalPanjang(b.tanggalSambung)}
                         </div>
                       )}
+                    </Td>
+                    <Td label="Komposisi" className="min-w-[160px]">
+                      <BarKomposisi keadaan={b.keadaan} />
+                      <div className="mt-1 truncate text-[11px] leading-tight text-samar">
+                        {ringkasKeadaan(b.keadaan)}
+                      </div>
                     </Td>
                     <Td label="Populasi" className="tabular text-right">
                       {b.populasi === null ? (

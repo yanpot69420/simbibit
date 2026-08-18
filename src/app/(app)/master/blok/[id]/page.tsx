@@ -27,6 +27,7 @@ import {
 import { angka, labelBlok } from "@/lib/utils";
 import { LABEL_STATUS, NADA_STATUS } from "@/lib/status-bedeng";
 import { ringkasSemuaBedeng } from "@/lib/ringkas-bedeng";
+import { BarKomposisi } from "@/components/komposisi";
 import { ubahAktifBlok } from "../actions";
 import { FormUbahBlok } from "./ubah-form";
 import { ZonaHapusBlok } from "./hapus-blok";
@@ -163,7 +164,8 @@ export default async function DetailBlok({
                     yang sudah ada, dan itu yang membuatnya terasa polos. */}
                 <Th className="sticky top-0 z-10 bg-kertas">Bedeng</Th>
                 <Th className="sticky top-0 z-10 bg-kertas">Klon entres</Th>
-                <Th className="sticky top-0 z-10 bg-kertas">Status</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Tahap terjauh</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Komposisi</Th>
                 <Th className="sticky top-0 z-10 bg-kertas text-right">Populasi</Th>
                 <Th className="sticky top-0 z-10 w-px bg-kertas text-right">Aksi</Th>
               </tr>
@@ -188,7 +190,7 @@ export default async function DetailBlok({
                     )}
                   </Td>
                   <Td label="Klon entres">{b.klon ?? "—"}</Td>
-                  <Td label="Status">
+                  <Td label="Tahap terjauh">
                     <Lencana nada={NADA_STATUS[b.status] ?? "netral"}>
                       {LABEL_STATUS[b.status] ?? b.status}
                     </Lencana>
@@ -205,6 +207,12 @@ export default async function DetailBlok({
                         )}
                       </div>
                     )}
+                  </Td>
+                  {/* Bar yang sama dengan layar Produksi: satu bedeng bisa
+                      berisi beberapa keadaan sekaligus, dan lencana tahap di
+                      sebelah kiri hanya menyebut yang terjauh. */}
+                  <Td label="Komposisi" className="min-w-[160px]">
+                    <BarKomposisi keadaan={ringkas.get(b.id)?.keadaan ?? null} />
                   </Td>
                   <Td label="Populasi" className="tabular text-right">
                     {ringkas.get(b.id)?.populasi == null ? (

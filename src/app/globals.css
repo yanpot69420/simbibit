@@ -57,6 +57,24 @@
   --color-bahaya: #a3231d;
   --color-bahaya-terang: #fbeceb;
   --color-netral-terang: #eef1f0;
+
+  /*
+   * --- tangga tahap, untuk bar komposisi bedeng ---
+   * Satu bedeng berisi bibit di beberapa keadaan sekaligus, jadi proporsinya
+   * digambar sebagai bar bertumpuk. Warnanya menanjak dari muda (hulu) ke
+   * pekat (hilir) supaya kemajuan terbaca tanpa membaca legenda.
+   *
+   * `perlu-perawatan` sengaja KELUAR dari tangga dan memakai kuning: ia bukan
+   * "lebih maju", melainkan tertahan dan menuntut tindakan. Menaruhnya di
+   * gradasi hijau akan membuatnya terbaca seperti kemajuan.
+   */
+  --color-tahap-1: #d7e3db;
+  --color-tahap-2: #bcd0c2;
+  --color-tahap-3: #94b8a1;
+  --color-tahap-4: #5f9d7d;
+  --color-tahap-5: #2f7d54;
+  --color-tahap-6: #c08a2e;
+  --color-tahap-7: #15653a;
 }
 
 html {
@@ -75,6 +93,16 @@ body {
 /* Angka sejajar di kolom tabel — hampir semua data di sini berupa jumlah bibit. */
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Bar komposisi harus ikut tercetak. Peramban membuang warna latar saat
+ * mencetak, dan bar tanpa warna berubah jadi kotak putih tanpa arti —
+ * padahal halaman bedeng ikut dilampirkan ke berkas pemeriksaan.
+ */
+.bar-tahap {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 
 /*

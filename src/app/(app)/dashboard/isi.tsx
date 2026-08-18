@@ -9,18 +9,28 @@
  */
 
 import { corong, successRate, survivalRate, realisasi, proyeksi } from "@/lib/kpi";
+import { komposisiPersemaian, rekapKlonPersemaian } from "@/lib/komposisi-bedeng";
+import { KEADAAN, LABEL_KEADAAN, KET_KEADAAN } from "@/lib/keadaan-bedeng";
+import { BarKomposisi, TitikKeadaan } from "@/components/komposisi";
 import { Kartu, Tabel, Td, Th, Tr, Lencana } from "@/components/ui";
 import { Statistik, CorongProduksi, fpersen, nadaCapaian } from "@/components/kpi-ui";
-import { angka, angkaRingkas } from "@/lib/utils";
+import { angka, angkaRingkas, tanggalPanjang } from "@/lib/utils";
 
 export async function IsiDashboard({ ringkas = false }: { ringkas?: boolean }) {
-  const [c, sr, sv, real] = await Promise.all([
+  const [c, sr, sv, real, komp, klon] = await Promise.all([
     corong(),
     successRate(),
     survivalRate(),
     realisasi(),
+    komposisiPersemaian(),
+    rekapKlonPersemaian(),
   ]);
   const proy = await proyeksi(c.siapSalur + c.tersalur);
+
+  const totalKomposisi = KEADAAN.reduce((s, k) => s + komp.keadaan[k], 0);
+  const keadaanTerisi = KEADAAN.filter((k) => komp.keadaan[k] > 0);
+  const klonBerisi = klon.filter((k) => k.klon !== null);
+  const totalDisambung = klon.reduce((s, k) => s + k.disambung, 0);
 
   const selisihMetode =
     sr.agregatTertimbang !== null && sr.rataRataPersen !== null
@@ -81,8 +91,221 @@ export async function IsiDashboard({ ringkas = false }: { ringkas?: boolean }) {
         />
       </Kartu>
 
+      {/*
+        Corong di atas KUMULATIF — berapa yang pernah melewati tiap tahap.
+        Kartu ini menjawab pertanyaan yang berbeda dan tidak terjawab di mana
+        pun sebelumnya: di mana bibitnya BERADA SEKARANG. Keduanya perlu, dan
+        keduanya mudah tertukar, jadi bedanya ditulis di keterangan kartu.
+      */}
+      <div className={ringkas ? undefined : "grid items-start gap-4 xl:grid-cols-2"}>
+        <Kartu
+          judul="Komposisi persemaian saat ini"
+          ket="Di mana bibitnya berada hari ini — berbeda dari corong di atas, yang menghitung berapa yang pernah melewati tiap tahap."
+          aksi={
+            komp.bedengCampur > 0 ? (
+              <Lencana nada="netral">{komp.bedengCampur} bedeng campur</Lencana>
+            ) : undefined
+          }
+        >
+          {totalKomposisi === 0 ? (
+            <p className="text-sm text-samar italic">
+              Belum ada catatan tahap, jadi komposisinya belum diketahui.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <BarKomposisi keadaan={komp.keadaan} tinggi="h-3" />
+              {/*
+                Di beranda operator kartu ini hanya boleh setinggi beberapa
+                baris: daftar tunggakan adalah satu-satunya jaring pengaman
+                (PRD §10.2) dan tidak boleh terdorong ke bawah layar oleh
+                angka yang sifatnya meninjau. Rinciannya ada di dashboard.
+              */}
+              <ul
+                className={
+                  ringkas
+                    ? "flex flex-wrap gap-x-4 gap-y-1"
+                    : "divide-y divide-garis"
+                }
+              >
+                {ringkas
+                  ? keadaanTerisi.map((k) => (
+                      <li key={k} className="flex items-center gap-1.5 text-xs">
+                        <TitikKeadaan keadaan={k} />
+                        <span className="text-redup">{LABEL_KEADAAN[k]}</span>
+                        <span className="tabular font-medium">
+                          {angkaRingkas(komp.keadaan[k])}
+                        </span>
+                      </li>
+                    ))
+                  : keadaanTerisi.map((k) => (
+                      <li key={k} className="flex items-baseline gap-2 py-1.5">
+                        <span className="mt-1.5 self-start">
+                          <TitikKeadaan keadaan={k} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="text-sm">{LABEL_KEADAAN[k]}</span>
+                          <span className="block text-[11px] leading-tight text-samar">
+                            {KET_KEADAAN[k]}
+                          </span>
+                        </span>
+                        <span className="tabular shrink-0 text-sm font-medium">
+                          {angka(komp.keadaan[k])}
+                        </span>
+                        <span className="tabular w-11 shrink-0 text-right text-xs text-redup">
+                          {Math.round((komp.keadaan[k] / totalKomposisi) * 100)}%
+                        </span>
+                      </li>
+                    ))}
+              </ul>
+              <p className="text-xs text-samar">
+                {angka(komp.bedengBercatatan)} bedeng bercatatan
+                {komp.bedengTanpaCatatan > 0 && (
+                  <>
+                    {" · "}
+                    {angka(komp.bedengTanpaCatatan)} belum punya catatan sehingga tidak
+                    ikut terhitung — belum diketahui, bukan nol (PRD §9)
+                  </>
+                )}
+                {komp.bedengJanggal > 0 && (
+                  <>
+                    {" · "}
+                    <b className="text-bahaya">
+                      {komp.bedengJanggal} bedeng berangka janggal
+                    </b>
+                  </>
+                )}
+                .
+              </p>
+            </div>
+          )}
+        </Kartu>
+
+        {/*
+          Rekap ini memakai SELURUH catatan sambung, termasuk bedeng yang belum
+          dimonitor. Tabel success rate di bawah menjoin sambung dengan
+          monitoring, jadi selama penyambungan masih berjalan sebagian besar
+          bedeng belum muncul di sana sama sekali.
+        */}
+        {ringkas ? null : (
+        <Kartu
+          judul="Penyambungan per klon entres"
+          ket="Seluruh catatan tahap sambung, termasuk bedeng yang belum dimonitor."
+          aksi={
+            klonBerisi.length > 0 ? (
+              <Lencana nada="netral">{angkaRingkas(totalDisambung)} disambung</Lencana>
+            ) : undefined
+          }
+          padat
+        >
+          {klon.length === 0 ? (
+            <div className="p-[var(--kartu-p)]">
+              <p className="text-sm text-samar italic">Belum ada catatan sambung.</p>
+            </div>
+          ) : (
+            <Tabel responsif>
+              <thead>
+                <tr>
+                  <Th>Klon entres</Th>
+                  <Th className="text-right">Bedeng</Th>
+                  <Th className="text-right">Disambung</Th>
+                  <Th className="text-right">Porsi</Th>
+                  <Th>Rentang tanggal</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {klon.map((k) => (
+                  <Tr key={k.klon ?? "(tanpa klon)"}>
+                    <Td label="Klon entres" className="font-medium">
+                      {k.klon ?? (
+                        <span className="text-samar italic">belum dicatat</span>
+                      )}
+                    </Td>
+                    <Td label="Bedeng" className="tabular text-right">
+                      {angka(k.bedeng)}
+                    </Td>
+                    <Td label="Disambung" className="tabular text-right">
+                      {angka(k.disambung)}
+                    </Td>
+                    <Td label="Porsi" className="tabular text-right">
+                      {fpersen(
+                        totalDisambung ? (k.disambung / totalDisambung) * 100 : null,
+                      )}
+                    </Td>
+                    <Td label="Rentang tanggal" className="whitespace-nowrap text-redup">
+                      {k.tanggalAwal === null
+                        ? "—"
+                        : k.tanggalAwal === k.tanggalAkhir
+                          ? tanggalPanjang(k.tanggalAwal)
+                          : `${tanggalPanjang(k.tanggalAwal)} – ${tanggalPanjang(k.tanggalAkhir!)}`}
+                    </Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Tabel>
+          )}
+        </Kartu>
+        )}
+      </div>
+
       {ringkas ? null : (
         <>
+          {/* Komposisi dipecah per blok: agregat se-persemaian menyembunyikan
+              blok yang tertinggal jauh di belakang blok lain. */}
+          <Kartu
+            judul="Komposisi per blok"
+            ket="Pecahan kartu di atas. Bar memakai skala yang sama, jadi bentuknya bisa dibandingkan antar blok."
+            padat
+          >
+            <Tabel responsif>
+              <thead>
+                <tr>
+                  <Th>Blok</Th>
+                  <Th className="text-right">Bedeng</Th>
+                  <Th className="text-right">Bibit hidup</Th>
+                  <Th>Komposisi</Th>
+                  <Th>Terbanyak</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {komp.perBlok.map((b) => {
+                  const jml = KEADAAN.reduce((s, k) => s + b.keadaan[k], 0);
+                  const teratas = KEADAAN.filter((k) => b.keadaan[k] > 0)
+                    .map((k) => [k, b.keadaan[k]] as const)
+                    .sort((x, y) => y[1] - x[1]);
+                  return (
+                    <Tr key={b.kode}>
+                      <Td label="Blok" className="font-medium">
+                        {b.kode}
+                        {b.tanpaCatatan > 0 && (
+                          <span className="block text-[11px] text-samar">
+                            {b.tanpaCatatan} bedeng tanpa catatan
+                          </span>
+                        )}
+                      </Td>
+                      <Td label="Bedeng" className="tabular text-right">
+                        {angka(b.bedeng)}
+                      </Td>
+                      <Td label="Bibit hidup" className="tabular text-right font-medium">
+                        {jml === 0 ? <span className="text-samar">—</span> : angka(b.hidup)}
+                      </Td>
+                      <Td label="Komposisi" className="min-w-[160px]">
+                        <BarKomposisi keadaan={jml === 0 ? null : b.keadaan} />
+                      </Td>
+                      <Td label="Terbanyak" className="text-redup">
+                        {teratas.length === 0
+                          ? "—"
+                          : teratas
+                              .slice(0, 2)
+                              .map(([k, n]) => `${LABEL_KEADAAN[k]} ${angkaRingkas(n)}`)
+                              .join(" · ")}
+                      </Td>
+                    </Tr>
+                  );
+                })}
+              </tbody>
+            </Tabel>
+          </Kartu>
+
           <div className="grid gap-4 xl:grid-cols-2">
             <Kartu
               judul="Success rate per klon entres"

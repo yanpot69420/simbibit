@@ -74,6 +74,7 @@ export default async function DaftarBlokProduksi({
       tanggalSambung: b.tanggalSambung,
       aktif: b.aktif,
       populasi: r.populasi,
+      keadaan: r.keadaan,
       tanggalTerakhir: r.tanggalTerakhir,
       adaSelisih: r.adaSelisih,
       jatuhTempoMonitoring: r.jatuhTempoMonitoring,

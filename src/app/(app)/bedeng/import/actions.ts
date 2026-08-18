@@ -401,6 +401,16 @@ export async function commitImport(
         // tanpa tanggal sambung tidak boleh distempel tanggal kemarin.
         tanggalAktivitas: r.tanggal ?? hariIni(),
         jumlahMasuk: r.jumlah,
+        /*
+         * Kolom jumlah per tahap harus ikut diisi, bukan hanya `jumlahMasuk`.
+         * Populasi dan komposisi membaca kolom yang BERBEDA untuk tiap tahap
+         * (lihat `hitungKeluar` dan `komposisi-bedeng.ts`): sambung dibaca dari
+         * `jumlahDisambung`, seleksi dari `jumlahLayak`. Dulu hanya seleksi yang
+         * diisi, sehingga bedeng baseline berstatus `tersambung` masuk dengan
+         * `jumlahDisambung` kosong dan populasinya terbaca "belum diketahui"
+         * padahal jumlahnya jelas tertulis di berkas import.
+         */
+        ...(tahap === "sambung" ? { jumlahDisambung: r.jumlah } : {}),
         ...(tahap === "seleksi" ? { jumlahLayak: r.jumlah } : {}),
         klonEntresId: r.klonId ?? null,
         sumberData: "baseline",

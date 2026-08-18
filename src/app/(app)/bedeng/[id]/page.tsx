@@ -42,7 +42,9 @@ import {
 } from "@/components/ui";
 import { ubahAktifBedeng } from "../actions";
 import { angka, tanggalPanjang } from "@/lib/utils";
-import { populasiTerkini } from "@/lib/milestone";
+import { komposisiBedeng, rekapKlonSambung } from "@/lib/komposisi-bedeng";
+import { KEADAAN, LABEL_KEADAAN, KET_KEADAAN } from "@/lib/keadaan-bedeng";
+import { BarKomposisi, TitikKeadaan } from "@/components/komposisi";
 import { fotoAktif } from "@/lib/foto";
 import { MilestoneForm } from "./milestone-form";
 import { KoreksiKontrol } from "./koreksi-ui";
@@ -130,7 +132,18 @@ export default async function DetailBedeng({
     .orderBy(desc(kematianBibit.tanggalAktivitas));
   const totalKematian = kematian.reduce((s, k) => s + k.jumlah, 0);
 
-  const populasi = await populasiTerkini(bedengId);
+  // Satu panggilan dipakai bersama: angka populasi di kartu identitas, rincian
+  // komposisi, dan batas jumlah pada form mutasi — supaya ketiganya tidak bisa
+  // berselisih.
+  const [komposisi, rekapKlon] = await Promise.all([
+    komposisiBedeng(bedengId),
+    rekapKlonSambung(bedengId),
+  ]);
+  const populasi = komposisi.hidup;
+  const jumlahEmber = komposisi.keadaan
+    ? KEADAAN.reduce((s, k) => s + komposisi.keadaan![k], 0)
+    : 0;
+  const klonBerisi = rekapKlon.filter((r) => r.klon !== null);
 
   /* --- mutasi masuk/keluar --- */
   const bAsal = alias(bedeng, "b_asal");
@@ -248,6 +261,183 @@ export default async function DetailBedeng({
             </li>
           ))}
         </ul>
+      )}
+    </Kartu>
+  );
+
+  /*
+   * Komposisi: satu bedeng bisa berisi beberapa keadaan sekaligus. Kartu ini
+   * ada karena `bedeng.status` hanya sanggup menyebut SATU keadaan, sehingga
+   * bedeng yang baru sebagian disambung tetap dilabeli "Tersambung" seolah
+   * seluruh isinya sudah jadi.
+   */
+  const emberTerisi = komposisi.keadaan
+    ? KEADAAN.filter((k) => komposisi.keadaan![k] > 0)
+    : [];
+
+  const kartuKomposisi = (
+    <Kartu
+      judul="Komposisi bedeng"
+      ket="Berapa bibit yang SEKARANG berada di tiap keadaan. Dihitung dari riwayat tahap, bukan dari label status."
+    >
+      {komposisi.keadaan === null ? (
+        <Kosong>
+          Belum ada catatan tahap untuk bedeng ini, jadi komposisinya belum diketahui.
+        </Kosong>
+      ) : (
+        <div className="space-y-3">
+          <BarKomposisi keadaan={komposisi.keadaan} tinggi="h-3" />
+
+          {emberTerisi.length === 0 ? (
+            <p className="text-sm text-samar italic">
+              Seluruh keadaan bernilai nol — tidak ada bibit yang tercatat tersisa.
+            </p>
+          ) : (
+            <ul className="divide-y divide-garis">
+              {emberTerisi.map((k) => (
+                <li key={k} className="flex items-baseline gap-2 py-1.5">
+                  <span className="mt-1.5 self-start">
+                    <TitikKeadaan keadaan={k} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="text-sm">{LABEL_KEADAAN[k]}</span>
+                    <span className="block text-[11px] leading-tight text-samar">
+                      {KET_KEADAAN[k]}
+                    </span>
+                  </span>
+                  <span className="tabular shrink-0 text-sm font-medium">
+                    {angka(komposisi.keadaan![k])}
+                  </span>
+                  <span className="tabular w-11 shrink-0 text-right text-xs text-redup">
+                    {jumlahEmber > 0
+                      ? `${Math.round((komposisi.keadaan![k] / jumlahEmber) * 100)}%`
+                      : "—"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {/* Neraca: dari jumlah keadaan menuju populasi terkini. */}
+          <dl className="space-y-1 border-t border-garis pt-2 text-sm">
+            <NeracaBaris k="Jumlah seluruh keadaan" v={jumlahEmber} />
+            {komposisi.susut.kematian > 0 && (
+              <NeracaBaris
+                k="Kematian setelah catatan terakhir"
+                v={-komposisi.susut.kematian}
+              />
+            )}
+            {komposisi.susut.mutasiBersih !== 0 && (
+              <NeracaBaris
+                k={
+                  komposisi.susut.mutasiBersih > 0
+                    ? "Mutasi keluar bersih"
+                    : "Mutasi masuk bersih"
+                }
+                v={-komposisi.susut.mutasiBersih}
+              />
+            )}
+            <div className="flex items-baseline justify-between border-t border-garis pt-1">
+              <dt className="font-medium">Populasi terkini</dt>
+              <dd className="tabular font-semibold">{angka(populasi)}</dd>
+            </div>
+          </dl>
+
+          {(komposisi.susut.gagalSambung > 0 ||
+            komposisi.susut.reject > 0 ||
+            komposisi.tersalur > 0) && (
+            <dl className="space-y-1 border-t border-garis pt-2 text-xs text-redup">
+              <p className="text-[11px] text-samar">
+                Sudah keluar dari populasi hidup — ditampilkan agar jumlah awalnya
+                tetap bisa ditelusuri.
+              </p>
+              {komposisi.susut.gagalSambung > 0 && (
+                <NeracaBaris k="Gagal sambung (monitoring)" v={komposisi.susut.gagalSambung} />
+              )}
+              {komposisi.susut.reject > 0 && (
+                <NeracaBaris k="Reject (seleksi)" v={komposisi.susut.reject} />
+              )}
+              {komposisi.tersalur > 0 && (
+                <NeracaBaris k="Sudah tersalur lewat BAST" v={komposisi.tersalur} />
+              )}
+            </dl>
+          )}
+
+          {komposisi.janggal.length > 0 && (
+            <Pesan nada="bahaya">
+              <b>Angka tidak konsisten.</b> Bagian yang minus dijepit ke nol supaya
+              proporsinya tetap terbaca, tetapi selisihnya tidak dibuang:
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {komposisi.janggal.map((j) => (
+                  <li key={j}>{j}</li>
+                ))}
+              </ul>
+            </Pesan>
+          )}
+        </div>
+      )}
+    </Kartu>
+  );
+
+  const kartuKlon = (
+    <Kartu
+      judul="Rekap klon entres"
+      ket="Dikelompokkan dari catatan tahap sambung — bukan dari satu kolom klon di bedeng."
+      aksi={
+        klonBerisi.length > 1 ? (
+          <Lencana nada="bahaya">{klonBerisi.length} klon</Lencana>
+        ) : undefined
+      }
+      padat
+    >
+      {rekapKlon.length === 0 ? (
+        <div className="p-[var(--kartu-p)]">
+          <Kosong>Belum ada catatan sambung untuk bedeng ini.</Kosong>
+        </div>
+      ) : (
+        <>
+          <Tabel responsif>
+            <thead>
+              <tr>
+                <Th>Klon entres</Th>
+                <Th className="text-right">Jumlah disambung</Th>
+                <Th>Rentang tanggal</Th>
+                <Th className="text-right">Catatan</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {rekapKlon.map((r) => (
+                <Tr key={r.klon ?? "(kosong)"}>
+                  <Td label="Klon entres">
+                    {r.klon ?? (
+                      <span className="text-samar italic">belum dicatat</span>
+                    )}
+                  </Td>
+                  <Td label="Jumlah disambung" className="tabular text-right font-medium">
+                    {angka(r.jumlah)}
+                  </Td>
+                  <Td label="Rentang tanggal" className="whitespace-nowrap text-redup">
+                    {r.tanggalAwal === r.tanggalAkhir
+                      ? tanggalPanjang(r.tanggalAwal)
+                      : `${tanggalPanjang(r.tanggalAwal)} – ${tanggalPanjang(r.tanggalAkhir)}`}
+                  </Td>
+                  <Td label="Catatan" className="tabular text-right text-redup">
+                    {r.catatan}
+                  </Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Tabel>
+          {klonBerisi.length > 1 && (
+            <div className="p-[var(--kartu-p)] pt-0">
+              <Pesan nada="bahaya">
+                Bedeng ini tercatat disambung dengan <b>{klonBerisi.length} klon entres
+                berbeda</b>. PRD menetapkan satu bedeng hanya boleh memakai satu klon
+                agar ketertelusuran BAST tidak kabur. Periksa catatan sambungnya.
+              </Pesan>
+            </div>
+          )}
+        </>
       )}
     </Kartu>
   );
@@ -497,6 +687,13 @@ export default async function DetailBedeng({
         )}
       </Kartu>
 
+      {/* Isi bedeng lebih dulu, baru form: pertanyaan pertama operator saat
+          membuka halaman ini adalah "isinya apa", bukan "apa yang mau saya isi". */}
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        {kartuKomposisi}
+        {kartuKlon}
+      </div>
+
       {bolehTulis ? (
         // Layar lebar: kiri mengisi, kanan riwayat — operator bisa menyalin dari
         // kartu fisik sambil melihat riwayatnya tanpa menggulir bolak-balik.
@@ -532,6 +729,21 @@ export default async function DetailBedeng({
           {kartuKematian}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Satu baris neraca "label ...... angka". Nilai negatif ditulis dengan tanda
+ * minus eksplisit supaya arah perubahannya terbaca tanpa membaca labelnya.
+ */
+function NeracaBaris({ k, v }: { k: string; v: number }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-redup">{k}</dt>
+      <dd className="tabular whitespace-nowrap">
+        {v < 0 ? `−${angka(Math.abs(v))}` : angka(v)}
+      </dd>
     </div>
   );
 }

@@ -1,0 +1,478 @@
+/**
+ * Komposisi satu bedeng: berapa bibit yang SEKARANG berada di tiap keadaan.
+ *
+ * Kenapa ada. `bedeng.status` hanya satu enum, dan `populasiTerkini()` hanya
+ * membaca milestone TERAKHIR. Keduanya berangkat dari anggapan bahwa satu
+ * bedeng bergerak utuh dari tahap ke tahap. Di lapangan penyambungan berjalan
+ * sebagian — satu bedeng bisa berisi 9.900 batang bawah yang masih menunggu
+ * dan 100 yang sudah tersambung — dan anggapan itu menyembunyikan keduanya:
+ * layar menulis "Tersambung" untuk bedeng yang baru 1% dikerjakan, dan
+ * populasinya dilaporkan 100 dari 10.000.
+ *
+ * Angkanya sudah tersimpan; yang belum ada hanya penjumlahannya. Tiap
+ * milestone mencatat sepasang kolom — yang maju dan yang tertinggal
+ * (`jumlahSiap`/`jumlahBelumSiap`, `jumlahDisambung`, `jumlahBerhasil`/
+ * `jumlahGagal`, `jumlahLayak`/`jumlahReject`). Berkas ini memakai keduanya,
+ * bukan hanya kolom kiri.
+ *
+ * TIDAK ada kolom baru dan tidak ada angka yang dikarang: bila hulunya belum
+ * pernah dicatat, embernya nol dan selisihnya dilaporkan apa adanya lewat
+ * `janggal` (PRD §7.2 — rekonsiliasi itu peringatan lunak, bukan blokir).
+ */
+
+import "server-only";
+import { db } from "@/db";
+import { sql } from "drizzle-orm";
+import { KEADAAN, type Keadaan } from "./keadaan-bedeng";
+
+export type Susut = {
+  /** Gagal pada monitoring — sambungan tidak jadi. */
+  gagalSambung: number;
+  /** Ditolak pada seleksi. */
+  reject: number;
+  /** Kematian tercatat SETELAH milestone terakhir; sebelum itu sudah terhitung. */
+  kematian: number;
+  /** Mutasi keluar dikurangi masuk setelah milestone terakhir. Negatif = bertambah. */
+  mutasiBersih: number;
+};
+
+export type KomposisiBedeng = {
+  /** `null` bila bedeng belum punya satu pun catatan — bukan nol. */
+  keadaan: Record<Keadaan, number> | null;
+  /** Jumlah seluruh keadaan, dikurangi kematian & mutasi setelah catatan terakhir. */
+  hidup: number | null;
+  /** Sudah keluar lewat BAST; tidak lagi menghuni bedeng. */
+  tersalur: number;
+  susut: Susut;
+  tanggalTerakhir: string | null;
+  /** Ada catatan yang jumlahnya tidak balance dan belum dijelaskan. */
+  adaSelisih: boolean;
+  /**
+   * Angka yang tidak masuk akal, mis. disambung melebihi yang siap. Ditampilkan
+   * apa adanya alih-alih dirapikan diam-diam — operator yang harus memutuskan.
+   */
+  janggal: string[];
+};
+
+export const komposisiKosong = (): KomposisiBedeng => ({
+  keadaan: null,
+  hidup: null,
+  tersalur: 0,
+  susut: { gagalSambung: 0, reject: 0, kematian: 0, mutasiBersih: 0 },
+  tanggalTerakhir: null,
+  adaSelisih: false,
+  janggal: [],
+});
+
+export type BarisMentah = {
+  bedeng_id: number;
+  semai_masuk: number | null;
+  jumlah_siap: number | null;
+  jumlah_belum_siap: number | null;
+  disambung: number | null;
+  jumlah_berhasil: number | null;
+  jumlah_gagal: number | null;
+  jumlah_layak: number | null;
+  jumlah_perlu_perawatan: number | null;
+  jumlah_reject: number | null;
+  tersalur: number | null;
+  tgl_terakhir: string | null;
+  mati: number;
+  pindah_keluar: number;
+  pindah_masuk: number;
+  ada_selisih: boolean;
+  ada_catatan: boolean;
+};
+
+const n = (v: number | null | undefined) => (v === null || v === undefined ? 0 : Number(v));
+const ang = (v: number) => v.toLocaleString("id-ID");
+
+/**
+ * Menyusun satu baris mentah menjadi komposisi.
+ *
+ * Tiap ember adalah SISA tahapnya: yang sudah sampai di tahap itu tetapi belum
+ * diproses tahap berikutnya. Dijepit di nol supaya bar tidak pernah digambar
+ * terbalik; nilai negatifnya tetap dilaporkan lewat `janggal` agar tidak
+ * hilang tanpa jejak.
+ */
+export function susunKomposisi(r: BarisMentah): KomposisiBedeng {
+  if (!r.ada_catatan) return komposisiKosong();
+
+  const semaiMasuk = n(r.semai_masuk);
+  const siap = n(r.jumlah_siap);
+  const belumSiap = n(r.jumlah_belum_siap);
+  const disambung = n(r.disambung);
+  const berhasil = n(r.jumlah_berhasil);
+  const gagal = n(r.jumlah_gagal);
+  const layak = n(r.jumlah_layak);
+  const perluRawat = n(r.jumlah_perlu_perawatan);
+  const reject = n(r.jumlah_reject);
+  const tersalur = n(r.tersalur);
+
+  const janggal: string[] = [];
+  const jepit = (nilai: number, pesan: string) => {
+    if (nilai < 0) {
+      janggal.push(pesan);
+      return 0;
+    }
+    return nilai;
+  };
+
+  /*
+   * Sebuah ember hanya berisi bila tahap HULUNYA pernah dicatat.
+   *
+   * Tanpa syarat ini, tahap yang memang tidak pernah diisi ikut dihitung
+   * sebagai nol lalu dikurangi tahap sesudahnya, sehingga hasilnya minus dan
+   * ditandai janggal. Itu bukan data yang salah, melainkan data yang belum
+   * ada — dan pada basis data produksi keadaannya justru lazim: import
+   * baseline lewat berkas riwayat langsung mulai di `kesiapan_batang_bawah`
+   * tanpa satu pun catatan `semai`. Uji paritas menandai 102 dari 260 bedeng
+   * sebelum syarat ini dipasang, seluruhnya salah tuduh.
+   */
+  const adaSemai = r.semai_masuk !== null;
+  const adaKesiapan = r.jumlah_siap !== null;
+  const adaSambung = r.disambung !== null;
+  const adaMonitoring = r.jumlah_berhasil !== null;
+  const adaSeleksi = r.jumlah_layak !== null;
+
+  const keadaan: Record<Keadaan, number> = {
+    semai: adaSemai
+      ? jepit(
+          semaiMasuk - siap - belumSiap,
+          `Kesiapan dinilai untuk ${ang(siap + belumSiap)} bibit, lebih banyak dari ` +
+            `${ang(semaiMasuk)} yang tercatat disemai.`,
+        )
+      : 0,
+    belum_siap: belumSiap,
+    siap_sambung: adaKesiapan
+      ? jepit(
+          siap - disambung,
+          `Disambung ${ang(disambung)}, melebihi ${ang(siap)} yang tercatat siap sambung.`,
+        )
+      : 0,
+    tersambung: adaSambung
+      ? jepit(
+          disambung - berhasil - gagal,
+          `Monitoring mencakup ${ang(berhasil + gagal)} bibit, melebihi ` +
+            `${ang(disambung)} yang tercatat disambung.`,
+        )
+      : 0,
+    lolos_monitoring: adaMonitoring
+      ? jepit(
+          berhasil - layak - perluRawat - reject,
+          `Seleksi mencakup ${ang(layak + perluRawat + reject)} bibit, melebihi ` +
+            `${ang(berhasil)} yang lolos monitoring.`,
+        )
+      : 0,
+    perlu_perawatan: perluRawat,
+    siap_salur: adaSeleksi
+      ? jepit(
+          layak - tersalur,
+          `Tersalur ${ang(tersalur)}, melebihi ${ang(layak)} yang tercatat layak salur.`,
+        )
+      : 0,
+  };
+
+  const kematian = n(r.mati);
+  const mutasiBersih = n(r.pindah_keluar) - n(r.pindah_masuk);
+  const jumlahEmber = KEADAAN.reduce((s, k) => s + keadaan[k], 0);
+
+  return {
+    keadaan,
+    hidup: Math.max(0, jumlahEmber - kematian - mutasiBersih),
+    tersalur,
+    susut: { gagalSambung: gagal, reject, kematian, mutasiBersih },
+    tanggalTerakhir: r.tgl_terakhir,
+    adaSelisih: Boolean(r.ada_selisih),
+    janggal,
+  };
+}
+
+/*
+ * Satu kueri himpunan untuk SELURUH bedeng.
+ *
+ * Tahap peristiwa (semai, sambung, distribusi) DIJUMLAH: penyambungan sebagian
+ * memang menghasilkan banyak catatan dan semuanya harus ikut terhitung.
+ * Tahap penilaian (kesiapan, monitoring, seleksi) diambil catatan TERBARU saja
+ * — ia potret keadaan, bukan tambahan, sehingga menjumlahkan penilaian ulang
+ * akan menggandakan populasi.
+ */
+const KUERI = sql`
+  with
+  sem as (
+    select bedeng_id, sum(jumlah_masuk)::int m
+    from catatan_tahap where tahap = 'semai' group by bedeng_id
+  ),
+  kes as (
+    select distinct on (bedeng_id) bedeng_id, jumlah_siap, jumlah_belum_siap
+    from catatan_tahap where tahap = 'kesiapan_batang_bawah'
+    order by bedeng_id, tanggal_aktivitas desc, id desc
+  ),
+  sam as (
+    select bedeng_id, sum(jumlah_disambung)::int d
+    from catatan_tahap where tahap = 'sambung' group by bedeng_id
+  ),
+  mon as (
+    select distinct on (bedeng_id) bedeng_id, jumlah_berhasil, jumlah_gagal
+    from catatan_tahap where tahap = 'monitoring'
+    order by bedeng_id, tanggal_aktivitas desc, id desc
+  ),
+  sel as (
+    select distinct on (bedeng_id) bedeng_id, jumlah_layak, jumlah_perlu_perawatan, jumlah_reject
+    from catatan_tahap where tahap = 'seleksi'
+    order by bedeng_id, tanggal_aktivitas desc, id desc
+  ),
+  dis as (
+    select bedeng_id, sum(jumlah_masuk)::int m
+    from catatan_tahap where tahap = 'distribusi' group by bedeng_id
+  ),
+  akhir as (
+    select bedeng_id, max(tanggal_aktivitas) tgl, count(*)::int jml
+    from catatan_tahap group by bedeng_id
+  )
+  select
+    b.id                        bedeng_id,
+    sem.m                       semai_masuk,
+    kes.jumlah_siap             jumlah_siap,
+    kes.jumlah_belum_siap       jumlah_belum_siap,
+    sam.d                       disambung,
+    mon.jumlah_berhasil         jumlah_berhasil,
+    mon.jumlah_gagal            jumlah_gagal,
+    sel.jumlah_layak            jumlah_layak,
+    sel.jumlah_perlu_perawatan  jumlah_perlu_perawatan,
+    sel.jumlah_reject           jumlah_reject,
+    dis.m                       tersalur,
+    akhir.tgl::text             tgl_terakhir,
+    (akhir.jml is not null)     ada_catatan,
+    coalesce((select sum(k.jumlah) from kematian_bibit k
+              where k.bedeng_id = b.id
+                and k.tanggal_aktivitas > akhir.tgl), 0)::int  mati,
+    coalesce((select sum(p.jumlah) from perpindahan_bibit p
+              where p.bedeng_asal_id = b.id
+                and p.tanggal > akhir.tgl), 0)::int            pindah_keluar,
+    coalesce((select sum(p.jumlah) from perpindahan_bibit p
+              where p.bedeng_tujuan_id = b.id
+                and p.tanggal > akhir.tgl), 0)::int            pindah_masuk,
+    exists(select 1 from catatan_tahap s
+           where s.bedeng_id = b.id and s.selisih_belum_dijelaskan)  ada_selisih
+  from bedeng b
+  left join sem   on sem.bedeng_id   = b.id
+  left join kes   on kes.bedeng_id   = b.id
+  left join sam   on sam.bedeng_id   = b.id
+  left join mon   on mon.bedeng_id   = b.id
+  left join sel   on sel.bedeng_id   = b.id
+  left join dis   on dis.bedeng_id   = b.id
+  left join akhir on akhir.bedeng_id = b.id
+`;
+
+/** Komposisi seluruh bedeng, dikunci id bedeng. */
+export async function komposisiSemuaBedeng(): Promise<Map<number, KomposisiBedeng>> {
+  const rows = (await db.execute(KUERI)) as unknown as BarisMentah[];
+  const peta = new Map<number, KomposisiBedeng>();
+  for (const r of rows) peta.set(Number(r.bedeng_id), susunKomposisi(r));
+  return peta;
+}
+
+/** Komposisi satu bedeng. Memakai kueri yang sama agar angkanya tidak bercabang. */
+export async function komposisiBedeng(bedengId: number): Promise<KomposisiBedeng> {
+  const rows = (await db.execute(
+    sql`select * from (${KUERI}) k where k.bedeng_id = ${bedengId}`,
+  )) as unknown as BarisMentah[];
+  const r = rows[0];
+  return r ? susunKomposisi(r) : komposisiKosong();
+}
+
+export type KomposisiBlok = {
+  kode: string;
+  nama: string | null;
+  bedeng: number;
+  /** Bedeng yang belum punya catatan — penyebutnya karenanya belum utuh. */
+  tanpaCatatan: number;
+  hidup: number;
+  keadaan: Record<Keadaan, number>;
+};
+
+export type KomposisiPersemaian = {
+  keadaan: Record<Keadaan, number>;
+  hidup: number;
+  bedengBercatatan: number;
+  bedengTanpaCatatan: number;
+  /** Bedeng yang isinya lebih dari satu keadaan — pokok soalnya ada di sini. */
+  bedengCampur: number;
+  bedengJanggal: number;
+  perBlok: KomposisiBlok[];
+};
+
+const nolKeadaan = () =>
+  Object.fromEntries(KEADAAN.map((k) => [k, 0])) as Record<Keadaan, number>;
+
+/**
+ * Komposisi seluruh persemaian, beserta pecahannya per blok.
+ *
+ * Berbeda dari `corong()` di `kpi.ts`, yang KUMULATIF — berapa yang pernah
+ * melewati tiap tahap sejak awal. Fungsi ini menjawab pertanyaan lain: di mana
+ * bibitnya BERADA SEKARANG. Corong yang menyebut 1,2 juta pernah disambung
+ * tidak memberi tahu berapa yang masih menunggu disambung hari ini, dan justru
+ * angka itulah yang menentukan pekerjaan pekan depan.
+ *
+ * Sengaja TANPA parameter cutoff, tidak seperti fungsi di `kpi.ts`. Snapshot
+ * laporan mingguan membekukan angka kumulatif; "keadaan sekarang" tidak punya
+ * arti bila dibekukan ke tanggal lampau, dan menyediakan jalur bercutoff yang
+ * tak terpakai berarti menyimpan kode yang tak pernah diuji.
+ */
+export async function komposisiPersemaian(): Promise<KomposisiPersemaian> {
+  const [peta, blokRows] = await Promise.all([
+    komposisiSemuaBedeng(),
+    db.execute(sql`
+      select b.id, bl.kode, bl.nama
+      from bedeng b join blok bl on bl.id = b.blok_id
+      order by bl.urutan, bl.kode, b.nomor
+    `) as unknown as Promise<{ id: number; kode: string; nama: string | null }[]>,
+  ]);
+
+  const total = nolKeadaan();
+  let hidup = 0;
+  let bedengBercatatan = 0;
+  let bedengTanpaCatatan = 0;
+  let bedengCampur = 0;
+  let bedengJanggal = 0;
+
+  const perBlokMap = new Map<string, KomposisiBlok>();
+
+  for (const b of blokRows) {
+    let blok = perBlokMap.get(b.kode);
+    if (!blok) {
+      blok = {
+        kode: b.kode,
+        nama: b.nama,
+        bedeng: 0,
+        tanpaCatatan: 0,
+        hidup: 0,
+        keadaan: nolKeadaan(),
+      };
+      perBlokMap.set(b.kode, blok);
+    }
+    blok.bedeng++;
+
+    const k = peta.get(Number(b.id));
+    if (!k || k.keadaan === null) {
+      bedengTanpaCatatan++;
+      blok.tanpaCatatan++;
+      continue;
+    }
+
+    bedengBercatatan++;
+    if (k.janggal.length > 0) bedengJanggal++;
+    if (KEADAAN.filter((x) => k.keadaan![x] > 0).length > 1) bedengCampur++;
+
+    for (const x of KEADAAN) {
+      total[x] += k.keadaan[x];
+      blok.keadaan[x] += k.keadaan[x];
+    }
+    hidup += k.hidup ?? 0;
+    blok.hidup += k.hidup ?? 0;
+  }
+
+  return {
+    keadaan: total,
+    hidup,
+    bedengBercatatan,
+    bedengTanpaCatatan,
+    bedengCampur,
+    bedengJanggal,
+    perBlok: [...perBlokMap.values()],
+  };
+}
+
+export type RekapKlonPersemaian = {
+  klon: string | null;
+  bedeng: number;
+  disambung: number;
+  tanggalAwal: string | null;
+  tanggalAkhir: string | null;
+};
+
+/**
+ * Rekap klon entres se-persemaian pada tahap sambung.
+ *
+ * Beda dari `successRate().perKlon`, yang menjoin sambung dengan monitoring
+ * sehingga hanya memuat bedeng yang SUDAH dimonitor. Selama penyambungan masih
+ * berjalan, sebagian besar bedeng belum punya catatan monitoring dan karenanya
+ * hilang sama sekali dari rekap klon di dashboard — padahal justru itu yang
+ * sedang dikerjakan.
+ */
+export async function rekapKlonPersemaian(): Promise<RekapKlonPersemaian[]> {
+  const rows = (await db.execute(sql`
+    select
+      mv.nama                                     klon,
+      count(distinct ct.bedeng_id)::int           bedeng,
+      coalesce(sum(ct.jumlah_disambung), 0)::int  disambung,
+      min(ct.tanggal_aktivitas)::text             tanggal_awal,
+      max(ct.tanggal_aktivitas)::text             tanggal_akhir
+    from catatan_tahap ct
+    left join master_varietas mv on mv.id = ct.klon_entres_id
+    where ct.tahap = 'sambung'
+    group by mv.nama
+    order by disambung desc, klon nulls last
+  `)) as unknown as {
+    klon: string | null;
+    bedeng: number;
+    disambung: number;
+    tanggal_awal: string | null;
+    tanggal_akhir: string | null;
+  }[];
+
+  return rows.map((r) => ({
+    klon: r.klon,
+    bedeng: Number(r.bedeng),
+    disambung: Number(r.disambung),
+    tanggalAwal: r.tanggal_awal,
+    tanggalAkhir: r.tanggal_akhir,
+  }));
+}
+
+export type RekapKlon = {
+  klon: string | null;
+  jumlah: number;
+  tanggalAwal: string;
+  tanggalAkhir: string;
+  catatan: number;
+};
+
+/**
+ * Rekap klon entres pada tahap sambung untuk satu bedeng.
+ *
+ * `catatanTahap.klonEntresId` disimpan per catatan, jadi bedeng yang disambung
+ * bertahap bisa punya lebih dari satu klon. PRD menetapkan 1 bedeng = 1 klon
+ * entres; bila fungsi ini mengembalikan lebih dari satu baris berklon, aturan
+ * itu dilanggar dan halaman detail menampilkannya sebagai peringatan.
+ */
+export async function rekapKlonSambung(bedengId: number): Promise<RekapKlon[]> {
+  const rows = (await db.execute(sql`
+    select
+      mv.nama                                     klon,
+      coalesce(sum(ct.jumlah_disambung), 0)::int  jumlah,
+      min(ct.tanggal_aktivitas)::text             tanggal_awal,
+      max(ct.tanggal_aktivitas)::text             tanggal_akhir,
+      count(*)::int                               catatan
+    from catatan_tahap ct
+    left join master_varietas mv on mv.id = ct.klon_entres_id
+    where ct.bedeng_id = ${bedengId} and ct.tahap = 'sambung'
+    group by mv.nama
+    order by jumlah desc, klon nulls last
+  `)) as unknown as {
+    klon: string | null;
+    jumlah: number;
+    tanggal_awal: string;
+    tanggal_akhir: string;
+    catatan: number;
+  }[];
+
+  return rows.map((r) => ({
+    klon: r.klon,
+    jumlah: Number(r.jumlah),
+    tanggalAwal: r.tanggal_awal,
+    tanggalAkhir: r.tanggal_akhir,
+    catatan: Number(r.catatan),
+  }));
+}
