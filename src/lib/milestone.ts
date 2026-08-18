@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { catatanTahap, kematianBibit, perpindahanBibit } from "@/db/schema";
 import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
 import type { Tahap } from "@/db/schema";
+import { komposisiBedeng } from "./komposisi-bedeng";
 
 /**
  * Urutan tahap milestone yang tunduk rekonsiliasi jumlah.
@@ -203,35 +204,21 @@ export async function hitungRekonsiliasi(
 }
 
 /**
- * Populasi bibit terkini sebuah bedeng: keluar milestone terakhir, dikurangi
- * kematian dan pindah bersih sesudahnya. `null` bila bedeng belum punya
- * milestone berangka — populasi tidak diketahui, bukan nol.
+ * Populasi bibit terkini sebuah bedeng. `null` bila bedeng belum punya catatan
+ * — populasi tidak diketahui, bukan nol.
+ *
+ * Dulu dihitung dari milestone TERAKHIR saja: keluar tahap tertinggi dikurangi
+ * kematian dan mutasi sesudahnya. Cara itu benar hanya bila satu bedeng
+ * bergerak utuh dari tahap ke tahap. Begitu penyambungan berjalan sebagian,
+ * ia salah besar: bedeng berisi 10.000 batang bawah yang baru 100 tersambung
+ * punya milestone tertinggi `sambung` dengan `jumlahDisambung = 100`, sehingga
+ * populasinya dilaporkan 100 — 9.900 sisanya lenyap dari seluruh layar dan
+ * dari penjaga mutasi maupun penjaga kematian yang memakai angka ini.
+ *
+ * Sekarang ia menjumlahkan SELURUH keadaan yang dihitung `komposisi-bedeng.ts`,
+ * jadi bedeng yang tahapnya campur ikut terhitung utuh.
  */
 export async function populasiTerkini(bedengId: number): Promise<number | null> {
-  const rows = await db
-    .select()
-    .from(catatanTahap)
-    .where(eq(catatanTahap.bedengId, bedengId));
-  if (rows.length === 0) return null;
-
-  const terakhir = [...rows].sort((a, b) => {
-    const d = TAHAP_URUT.indexOf(a.tahap) - TAHAP_URUT.indexOf(b.tahap);
-    return d !== 0 ? d : a.tanggalAktivitas.localeCompare(b.tanggalAktivitas);
-  }).at(-1)!;
-
-  const keluar = hitungKeluar(terakhir.tahap, terakhir);
-  if (keluar === null) return null;
-
-  const [mati] = await db
-    .select({ total: sql<number>`coalesce(sum(${kematianBibit.jumlah}), 0)::int` })
-    .from(kematianBibit)
-    .where(
-      and(
-        eq(kematianBibit.bedengId, bedengId),
-        gt(kematianBibit.tanggalAktivitas, terakhir.tanggalAktivitas),
-      ),
-    );
-
-  const pindah = await pindahBersih(bedengId, terakhir.tanggalAktivitas, "9999-12-31");
-  return Math.max(0, keluar - (mati?.total ?? 0) - pindah);
+  const { hidup } = await komposisiBedeng(bedengId);
+  return hidup;
 }

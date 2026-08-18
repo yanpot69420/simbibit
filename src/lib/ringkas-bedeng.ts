@@ -6,50 +6,47 @@
  * persemaian fakta paling pokok adalah berapa bibit yang hidup, dan untuk
  * mengetahuinya operator harus membuka bedeng satu per satu.
  *
- * Berkas ini menghitung yang sama dengan `populasiTerkini()` di `milestone.ts`,
- * tetapi SEKALI untuk seluruh bedeng alih-alih satu kueri per bedeng — 302
- * bedeng lewat jalur lama berarti ratusan perjalanan ke database hanya untuk
- * menggambar satu halaman.
+ * Populasi dan komposisinya diambil dari `komposisi-bedeng.ts` — SATU kueri
+ * himpunan untuk seluruh bedeng, bukan satu kueri per bedeng; 302 bedeng lewat
+ * jalur per-baris berarti ratusan perjalanan ke database hanya untuk menggambar
+ * satu halaman.
  *
  * Angkanya WAJIB sama dengan yang tampil di halaman detail bedeng; kalau
  * berbeda, operator melihat dua kebenaran untuk hal yang sama. Kesamaan itu
- * dijaga uji `scripts/uji-ringkas-bedeng.ts`.
+ * sekarang dijamin oleh sumbernya — keduanya memanggil kueri yang sama — dan
+ * tetap dijaga uji `scripts/uji-ringkas-bedeng.ts`.
  */
 
 import "server-only";
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
 import { hariIni, tambahHari } from "./utils";
+import { komposisiSemuaBedeng } from "./komposisi-bedeng";
+import type { Keadaan } from "./keadaan-bedeng";
 
 export type RingkasBedeng = {
-  /** Bibit hidup terkini; null bila bedeng belum punya milestone berangka. */
+  /** Bibit hidup terkini; null bila bedeng belum punya catatan tahap. */
   populasi: number | null;
+  /** Rincian populasi per keadaan — bahan bar bertumpuk di daftar. */
+  keadaan: Record<Keadaan, number> | null;
   /** Tanggal aktivitas milestone terakhir — penanda bedeng yang terlupakan. */
   tanggalTerakhir: string | null;
   /** Ada catatan yang jumlahnya tidak balance dan belum dijelaskan. */
   adaSelisih: boolean;
+  /** Angka komposisi yang tidak masuk akal, mis. disambung melebihi yang siap. */
+  adaJanggal: boolean;
   /** Sudah masuk jendela monitoring H+14..H+21 dan belum dimonitor. */
   jatuhTempoMonitoring: boolean;
   /** Jendela H+21 sudah terlampaui — lebih mendesak. */
   lewatJendela: boolean;
 };
 
-type BarisMentah = {
-  bedeng_id: number;
-  keluar: number | null;
-  tgl_terakhir: string | null;
-  mati: number;
-  pindah_keluar: number;
-  pindah_masuk: number;
-  ada_selisih: boolean;
-  status: string;
-  tgl_sambung: string | null;
-};
-
 const KOSONG: RingkasBedeng = {
   populasi: null,
+  keadaan: null,
   tanggalTerakhir: null,
   adaSelisih: false,
+  adaJanggal: false,
   jatuhTempoMonitoring: false,
   lewatJendela: false,
 };
@@ -60,54 +57,15 @@ const KOSONG: RingkasBedeng = {
  * "belum diketahui", bukan nol (PRD §9: angka tidak dikarang).
  */
 export async function ringkasSemuaBedeng(): Promise<Map<number, RingkasBedeng>> {
-  /*
-   * `keluar` memakai CASE per tahap, bukan coalesce berurutan, supaya persis
-   * sama dengan `hitungKeluar()` di milestone.ts. Coalesce akan salah memilih
-   * begitu sebuah catatan kebetulan mengisi lebih dari satu kolom jumlah.
-   *
-   * Urutan `distinct on` mengikuti `populasiTerkini()`: tahap tertinggi lebih
-   * dulu, lalu tanggal terbaru, lalu id terbesar.
-   */
-  const rows = (await db.execute(sql`
-    with terakhir as (
-      select distinct on (ct.bedeng_id)
-        ct.bedeng_id,
-        ct.tanggal_aktivitas,
-        case ct.tahap
-          when 'sambung'    then ct.jumlah_disambung
-          when 'monitoring' then ct.jumlah_berhasil
-          when 'seleksi'    then ct.jumlah_layak
-          else ct.jumlah_masuk
-        end as keluar
-      from catatan_tahap ct
-      order by
-        ct.bedeng_id,
-        array_position(
-          array['semai','kesiapan_batang_bawah','sambung','monitoring','seleksi','distribusi']::text[],
-          ct.tahap::text) desc,
-        ct.tanggal_aktivitas desc,
-        ct.id desc
-    )
-    select
-      bedeng.id                                bedeng_id,
-      bedeng.status::text                      status,
-      bedeng.tanggal_sambung_selesai::text     tgl_sambung,
-      t.keluar                                 keluar,
-      t.tanggal_aktivitas::text                tgl_terakhir,
-      coalesce((select sum(k.jumlah) from kematian_bibit k
-                where k.bedeng_id = bedeng.id
-                  and k.tanggal_aktivitas > t.tanggal_aktivitas), 0)::int  mati,
-      coalesce((select sum(p.jumlah) from perpindahan_bibit p
-                where p.bedeng_asal_id = bedeng.id
-                  and p.tanggal > t.tanggal_aktivitas), 0)::int            pindah_keluar,
-      coalesce((select sum(p.jumlah) from perpindahan_bibit p
-                where p.bedeng_tujuan_id = bedeng.id
-                  and p.tanggal > t.tanggal_aktivitas), 0)::int            pindah_masuk,
-      exists(select 1 from catatan_tahap s
-             where s.bedeng_id = bedeng.id and s.selisih_belum_dijelaskan)  ada_selisih
-    from bedeng
-    left join terakhir t on t.bedeng_id = bedeng.id
-  `)) as unknown as BarisMentah[];
+  const [komposisi, posisi] = await Promise.all([
+    komposisiSemuaBedeng(),
+    db.execute(sql`
+      select id, status::text status, tanggal_sambung_selesai::text tgl_sambung
+      from bedeng
+    `) as unknown as Promise<
+      { id: number; status: string; tgl_sambung: string | null }[]
+    >,
+  ]);
 
   // Jendela monitoring H+14..H+21 dihitung dari tanggal sambung (PRD §8.2),
   // memakai tanggal setempat — sama dengan daftar tunggakan.
@@ -116,27 +74,19 @@ export async function ringkasSemuaBedeng(): Promise<Map<number, RingkasBedeng>> 
   const batasLewat = tambahHari(kini, -21);
 
   const peta = new Map<number, RingkasBedeng>();
-  for (const r of rows) {
-    const keluar = r.keluar === null ? null : Number(r.keluar);
-    const populasi =
-      keluar === null
-        ? null
-        : Math.max(
-            0,
-            keluar - Number(r.mati) - (Number(r.pindah_keluar) - Number(r.pindah_masuk)),
-          );
-
+  for (const b of posisi) {
+    const k = komposisi.get(Number(b.id));
     const menungguMonitoring =
-      r.status === "tersambung" &&
-      r.tgl_sambung !== null &&
-      r.tgl_sambung <= batasSiap;
+      b.status === "tersambung" && b.tgl_sambung !== null && b.tgl_sambung <= batasSiap;
 
-    peta.set(Number(r.bedeng_id), {
-      populasi,
-      tanggalTerakhir: r.tgl_terakhir,
-      adaSelisih: Boolean(r.ada_selisih),
+    peta.set(Number(b.id), {
+      populasi: k?.hidup ?? null,
+      keadaan: k?.keadaan ?? null,
+      tanggalTerakhir: k?.tanggalTerakhir ?? null,
+      adaSelisih: k?.adaSelisih ?? false,
+      adaJanggal: (k?.janggal.length ?? 0) > 0,
       jatuhTempoMonitoring: menungguMonitoring,
-      lewatJendela: menungguMonitoring && (r.tgl_sambung as string) < batasLewat,
+      lewatJendela: menungguMonitoring && (b.tgl_sambung as string) < batasLewat,
     });
   }
   return peta;
