@@ -9,7 +9,12 @@ import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
 import { MAKS_JUMLAH } from "@/lib/validasi";
 import { hariIni } from "@/lib/utils";
-import { parseBaseline, STATUS_VALID, type BarisBaseline } from "@/lib/excel/baseline";
+import {
+  parseBaseline,
+  PENANDA_IMPORT_BASELINE,
+  STATUS_VALID,
+  type BarisBaseline,
+} from "@/lib/excel/baseline";
 
 /**
  * Tahap milestone yang diwakili sebuah status baseline.
@@ -329,10 +334,28 @@ export async function commitImport(
       batchId = baru.id;
     }
 
-    // Ganti catatan baseline bedeng ini (hapus lama, tulis satu baru).
+    /*
+     * Ganti HANYA potret milik import baseline, bukan seluruh catatan baseline
+     * bedeng ini.
+     *
+     * Dulu penghapusannya menyapu semua baris ber-`sumber_data = baseline`,
+     * yang benar selama import baseline satu-satunya penulisnya. Sejak ada
+     * Import riwayat milestone — yang juga menulis catatan baseline karena
+     * memang produksi sebelum sistem ada — sapuan itu akan menghapus riwayat
+     * yang baru saja susah payah dimasukkan operator. Penanda `nomorForm`
+     * membatasi penghapusan pada baris yang memang dibuat di sini; kolom itu
+     * kosong pada potret baseline (tidak ada form kertasnya), jadi memakainya
+     * tidak menutupi informasi apa pun dan asal-usulnya justru jadi terbaca.
+     */
     await db
       .delete(catatanTahap)
-      .where(and(eq(catatanTahap.bedengId, bedengId), eq(catatanTahap.sumberData, "baseline")));
+      .where(
+        and(
+          eq(catatanTahap.bedengId, bedengId),
+          eq(catatanTahap.sumberData, "baseline"),
+          eq(catatanTahap.nomorForm, PENANDA_IMPORT_BASELINE),
+        ),
+      );
 
     if (r.jumlah !== null) {
       await db.insert(catatanTahap).values({
@@ -346,6 +369,7 @@ export async function commitImport(
         ...(tahap === "seleksi" ? { jumlahLayak: r.jumlah } : {}),
         klonEntresId: r.klonId ?? null,
         sumberData: "baseline",
+        nomorForm: PENANDA_IMPORT_BASELINE,
         catatan: "Entri baseline (produksi berjalan sebelum sistem).",
         createdBy: sesi.userId,
       });

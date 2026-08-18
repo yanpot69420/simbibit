@@ -25,6 +25,21 @@ export const KOLOM_BASELINE = [
   { kunci: "tanggal", judul: "Tanggal (YYYY-MM-DD)", contoh: "2026-08-10", lebar: 22 },
 ] as const;
 
+/**
+ * Penanda kepemilikan baris `catatan_tahap` yang ditulis import baseline.
+ *
+ * Tinggal di sini, bukan di actions.ts, karena modul bertanda "use server"
+ * hanya boleh mengekspor fungsi async — konstanta yang diekspor dari sana
+ * tidak pernah sampai ke pemakainya. Alasan yang sama dengan
+ * `master/pengaturan/kunci.ts`.
+ *
+ * Gunanya: penghapusan saat import baseline diulang hanya menyentuh potret
+ * milik fitur itu, bukan riwayat yang ditulis Import riwayat milestone.
+ * Kolom `nomorForm` kosong pada potret baseline (tidak ada form kertasnya),
+ * jadi memakainya tidak menutupi informasi apa pun.
+ */
+export const PENANDA_IMPORT_BASELINE = "(import baseline)";
+
 export const STATUS_VALID = [
   "kosong", "semai", "pemeliharaan_awal", "siap_sambung",
   "tersambung", "pemeliharaan_pasca", "seleksi", "siap_salur", "tersalur",
