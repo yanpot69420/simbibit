@@ -4,12 +4,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { batch, bedeng, blok, catatanTahap, masterVarietas } from "@/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
 import { MAKS_JUMLAH } from "@/lib/validasi";
 import { hariIni } from "@/lib/utils";
 import {
+  CATATAN_IMPORT_BASELINE,
   parseBaseline,
   PENANDA_IMPORT_BASELINE,
   STATUS_VALID,
@@ -312,8 +313,28 @@ export async function commitImport(
      * Baris pasca-sambung tidak menyentuh kedua kolom ini: jumlah pada baris
      * itu adalah populasi saat ini, bukan jumlah yang dulu disemai.
      */
+    /*
+     * `tanggalSemai` boleh diisi untuk SELURUH tahap semai — pada baris
+     * pra-sambung, kolom tanggal memang berarti tanggal semai.
+     *
+     * `jumlahAwal` TIDAK. Ia hanya sah bila statusnya benar-benar `semai`,
+     * karena hanya di sana kolom Jumlah berarti "jumlah yang disemai". Pada
+     * `pemeliharaan_awal` atau `siap_sambung`, angka itu adalah populasi SAAT
+     * INI — sudah dikurangi kematian sebelumnya. Memakainya sebagai penyebut
+     * membuat Survival Rate tampil ~100% untuk bedeng yang sesungguhnya sudah
+     * menyusut: kesalahan yang mengarah ke angka terlalu bagus, arah paling
+     * berbahaya untuk laporan ke PPK.
+     *
+     * `tahapDariStatus` juga memetakan `tersalur` ke tahap semai; syarat
+     * status eksplisit ini sekaligus menjaganya dari ikut mengisi jumlah awal.
+     */
     const nilaiSemai =
-      tahap === "semai" ? { jumlahAwal: r.jumlah ?? null, tanggalSemai: r.tanggal ?? null } : null;
+      tahap === "semai"
+        ? {
+            tanggalSemai: r.tanggal ?? null,
+            ...(r.status === "semai" ? { jumlahAwal: r.jumlah ?? null } : {}),
+          }
+        : null;
 
     const [batchAda] = await db.select().from(batch).where(eq(batch.kode, kodeBatch)).limit(1);
     let batchId: number;
@@ -353,7 +374,21 @@ export async function commitImport(
         and(
           eq(catatanTahap.bedengId, bedengId),
           eq(catatanTahap.sumberData, "baseline"),
-          eq(catatanTahap.nomorForm, PENANDA_IMPORT_BASELINE),
+          or(
+            eq(catatanTahap.nomorForm, PENANDA_IMPORT_BASELINE),
+            /*
+             * Baris WARISAN: potret yang ditulis sebelum penanda ada, jadi
+             * nomorForm-nya kosong. Tanpa cabang ini, database yang sudah
+             * pernah menjalankan import baseline berhenti idempoten — import
+             * ulang menumpuk alih-alih menimpa, dan `uji-import` tidak
+             * menangkapnya karena kedua commit di satu jalan sama-sama
+             * memakai kode baru.
+             */
+            and(
+              isNull(catatanTahap.nomorForm),
+              eq(catatanTahap.catatan, CATATAN_IMPORT_BASELINE),
+            ),
+          ),
         ),
       );
 
@@ -370,7 +405,7 @@ export async function commitImport(
         klonEntresId: r.klonId ?? null,
         sumberData: "baseline",
         nomorForm: PENANDA_IMPORT_BASELINE,
-        catatan: "Entri baseline (produksi berjalan sebelum sistem).",
+        catatan: CATATAN_IMPORT_BASELINE,
         createdBy: sesi.userId,
       });
     }

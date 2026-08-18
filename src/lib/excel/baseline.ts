@@ -40,6 +40,18 @@ export const KOLOM_BASELINE = [
  */
 export const PENANDA_IMPORT_BASELINE = "(import baseline)";
 
+/**
+ * Catatan yang SELALU ditulis import baseline pada potretnya, sejak sebelum
+ * penanda `nomorForm` ada.
+ *
+ * Dipakai untuk mengenali BARIS WARISAN: potret yang ditulis versi lama
+ * ber-`nomorForm` kosong, sehingga penghapusan yang hanya mencari penanda akan
+ * melewatinya — dan import ulang menumpuk alih-alih menimpa. Teks ini tidak
+ * dipakai penulis lain, jadi ia penanda yang cukup untuk baris lama.
+ */
+export const CATATAN_IMPORT_BASELINE =
+  "Entri baseline (produksi berjalan sebelum sistem).";
+
 export const STATUS_VALID = [
   "kosong", "semai", "pemeliharaan_awal", "siap_sambung",
   "tersambung", "pemeliharaan_pasca", "seleksi", "siap_salur", "tersalur",
@@ -81,8 +93,11 @@ export async function bangunTemplate(): Promise<Buffer> {
   ref.addRow(["  kosong / semai / pemeliharaan_awal / siap_sambung  ->  tanggal SEMAI"]);
   ref.addRow(["  tersambung / pemeliharaan_pasca / seleksi / siap_salur / tersalur  ->  tanggal SAMBUNG selesai"]);
   ref.addRow([]);
-  ref.addRow(["Baris pra-sambung yang tanggal & jumlahnya diisi akan mengisi jumlah awal"]);
-  ref.addRow(["semai pada batch, sehingga Survival Rate bedeng itu bisa dihitung."]);
+  ref.addRow(["Baris berstatus semai yang tanggal & jumlahnya diisi akan mengisi jumlah"]);
+  ref.addRow(["awal semai pada batch, sehingga Survival Rate bedeng itu bisa dihitung."]);
+  ref.addRow(["Status pra-sambung LAIN (pemeliharaan_awal, siap_sambung) hanya mengisi"]);
+  ref.addRow(["tanggal semai: jumlahnya di sana adalah populasi saat ini, bukan jumlah"]);
+  ref.addRow(["yang dulu disemai, sehingga memakainya membuat Survival Rate palsu 100%."]);
   ref.addRow([]);
   ref.addRow(["Catatan: baris contoh (miring) boleh dihapus. Klon & tanggal boleh dikosongkan."]);
 
