@@ -43,14 +43,14 @@ async function main() {
       const klonId = r.klon ? petaKlon.get(r.klon.toLowerCase()) ?? null : null;
       const kodeBatch = `BL-${r.blok}${r.nomor}`;
       await db.update(schema.bedeng).set({
-        klonEntresId: klonId, status: r.status as never, tanggalSambungSelesai: r.tanggalSambung,
+        klonEntresId: klonId, status: r.status as never, tanggalSambungSelesai: r.tanggal,
       }).where(eq(schema.bedeng.id, bedengId));
       let [ba] = await db.select().from(schema.batch).where(eq(schema.batch.kode, kodeBatch)).limit(1);
       if (!ba) [ba] = await db.insert(schema.batch).values({ kode: kodeBatch, bedengAwalId: bedengId, sumberData: "baseline" }).returning();
       await db.delete(schema.catatanTahap).where(and(eq(schema.catatanTahap.bedengId, bedengId), eq(schema.catatanTahap.sumberData, "baseline")));
       const tahap = r.status === "siap_salur" || r.status === "seleksi" ? "seleksi" : r.status === "tersambung" ? "sambung" : "semai";
       if (r.jumlah !== null) await db.insert(schema.catatanTahap).values({
-        bedengId, batchId: ba.id, tahap: tahap as never, tanggalAktivitas: r.tanggalSambung ?? "2026-07-21",
+        bedengId, batchId: ba.id, tahap: tahap as never, tanggalAktivitas: r.tanggal ?? "2026-07-21",
         jumlahMasuk: r.jumlah, ...(tahap === "seleksi" ? { jumlahLayak: r.jumlah } : {}), klonEntresId: klonId, sumberData: "baseline",
       });
       n++;

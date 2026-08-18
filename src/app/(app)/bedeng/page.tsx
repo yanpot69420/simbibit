@@ -99,9 +99,14 @@ export default async function DaftarBlokProduksi({
         ket="Pilih blok untuk melihat bedeng di dalamnya, atau ketik nomor bedeng / nomor kartu untuk melompat langsung."
         aksi={
           bisaTulis(sesi) ? (
-            <TautanTombol href="/bedeng/import" varian="utama">
-              Import data baseline
-            </TautanTombol>
+            <div className="flex flex-wrap gap-2">
+              <TautanTombol href="/bedeng/import" varian="biasa">
+                Import baseline
+              </TautanTombol>
+              <TautanTombol href="/bedeng/import-milestone" varian="utama">
+                Import riwayat milestone
+              </TautanTombol>
+            </div>
           ) : undefined
         }
       />

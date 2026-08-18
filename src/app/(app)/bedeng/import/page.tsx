@@ -1,5 +1,6 @@
 import { wajibBisaTulis } from "@/lib/guard";
-import { TautanTombol } from "@/components/ui";
+import Link from "next/link";
+import { Pesan, TautanTombol } from "@/components/ui";
 import { ImportUI } from "./ui";
 
 export const metadata = { title: "Import baseline — SIMBIBIT" };
@@ -19,6 +20,16 @@ export default async function ImportBaseline() {
           langsung dari papan lapangan. Bisa dijalankan berulang saat data papan diperbarui.
         </p>
       </div>
+      <Pesan nada="netral">
+        Berkas ini menaruh SATU potret per bedeng dan menimpanya tiap kali
+        dijalankan. Untuk membangun riwayat tahap — kesiapan batang bawah,
+        sambung, monitoring — pakai{" "}
+        <Link className="text-utama hover:underline" href="/bedeng/import-milestone">
+          Import riwayat milestone
+        </Link>
+        , yang sifatnya menambah.
+      </Pesan>
+
       <ImportUI />
     </div>
   );

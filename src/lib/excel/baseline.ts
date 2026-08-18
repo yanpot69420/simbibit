@@ -2,15 +2,55 @@ import "server-only";
 import ExcelJS from "exceljs";
 import { MAKS_JUMLAH } from "@/lib/validasi";
 
-/** Kolom template import baseline bedeng. Urutan menentukan urutan kolom Excel. */
+/**
+ * Kolom template import baseline bedeng. Urutan menentukan urutan kolom Excel.
+ *
+ * Kolom TANGGAL dibaca menurut STATUS baris itu, bukan selalu sebagai tanggal
+ * sambung. Baris pra-sambung (semai, pemeliharaan awal, siap sambung) memberi
+ * tanggal SEMAI; baris tersambung ke atas memberi tanggal SAMBUNG SELESAI.
+ * Satu kolom cukup karena tiap tahap hanya punya satu tanggal yang relevan,
+ * dan statusnya ada di baris yang sama sehingga artinya tidak pernah ambigu.
+ *
+ * Sebelumnya kolom ini selalu ditulis ke `bedeng.tanggalSambungSelesai`, jadi
+ * mengimpor data semai menandai ratusan bedeng "sudah selesai disambung" pada
+ * tanggal semainya — salah di layar, dan menyesatkan begitu statusnya benar-
+ * benar naik ke tersambung, karena jendela monitoring H+14 dihitung dari sana.
+ */
 export const KOLOM_BASELINE = [
   { kunci: "blok", judul: "Blok", contoh: "A", lebar: 8 },
   { kunci: "nomor", judul: "No. Bedeng", contoh: "01", lebar: 12 },
   { kunci: "klon", judul: "Klon Entres", contoh: "MCC 02", lebar: 16 },
   { kunci: "status", judul: "Status", contoh: "tersambung", lebar: 20 },
   { kunci: "jumlah", judul: "Jumlah Bibit", contoh: 6600, lebar: 14 },
-  { kunci: "tanggal_sambung", judul: "Tgl Sambung (YYYY-MM-DD)", contoh: "2026-08-10", lebar: 22 },
+  { kunci: "tanggal", judul: "Tanggal (YYYY-MM-DD)", contoh: "2026-08-10", lebar: 22 },
 ] as const;
+
+/**
+ * Penanda kepemilikan baris `catatan_tahap` yang ditulis import baseline.
+ *
+ * Tinggal di sini, bukan di actions.ts, karena modul bertanda "use server"
+ * hanya boleh mengekspor fungsi async — konstanta yang diekspor dari sana
+ * tidak pernah sampai ke pemakainya. Alasan yang sama dengan
+ * `master/pengaturan/kunci.ts`.
+ *
+ * Gunanya: penghapusan saat import baseline diulang hanya menyentuh potret
+ * milik fitur itu, bukan riwayat yang ditulis Import riwayat milestone.
+ * Kolom `nomorForm` kosong pada potret baseline (tidak ada form kertasnya),
+ * jadi memakainya tidak menutupi informasi apa pun.
+ */
+export const PENANDA_IMPORT_BASELINE = "(import baseline)";
+
+/**
+ * Catatan yang SELALU ditulis import baseline pada potretnya, sejak sebelum
+ * penanda `nomorForm` ada.
+ *
+ * Dipakai untuk mengenali BARIS WARISAN: potret yang ditulis versi lama
+ * ber-`nomorForm` kosong, sehingga penghapusan yang hanya mencari penanda akan
+ * melewatinya — dan import ulang menumpuk alih-alih menimpa. Teks ini tidak
+ * dipakai penulis lain, jadi ia penanda yang cukup untuk baris lama.
+ */
+export const CATATAN_IMPORT_BASELINE =
+  "Entri baseline (produksi berjalan sebelum sistem).";
 
 export const STATUS_VALID = [
   "kosong", "semai", "pemeliharaan_awal", "siap_sambung",
@@ -40,13 +80,24 @@ export async function bangunTemplate(): Promise<Buffer> {
   // Satu baris contoh, ditandai agar operator tahu itu bukan data asli.
   ws.addRow({
     blok: "A", nomor: "01", klon: "MCC 02",
-    status: "tersambung", jumlah: 6600, tanggal_sambung: "2026-08-10",
+    status: "tersambung", jumlah: 6600, tanggal: "2026-08-10",
   });
   ws.getRow(2).font = { italic: true, color: { argb: "FF888888" } };
 
   const ref = wb.addWorksheet("Acuan Status");
   ref.addRow(["Nilai status yang valid:"]);
   STATUS_VALID.forEach((s) => ref.addRow([s]));
+  ref.addRow([]);
+  ref.addRow([]);
+  ref.addRow(["Arti kolom Tanggal mengikuti Status baris itu:"]);
+  ref.addRow(["  kosong / semai / pemeliharaan_awal / siap_sambung  ->  tanggal SEMAI"]);
+  ref.addRow(["  tersambung / pemeliharaan_pasca / seleksi / siap_salur / tersalur  ->  tanggal SAMBUNG selesai"]);
+  ref.addRow([]);
+  ref.addRow(["Baris berstatus semai yang tanggal & jumlahnya diisi akan mengisi jumlah"]);
+  ref.addRow(["awal semai pada batch, sehingga Survival Rate bedeng itu bisa dihitung."]);
+  ref.addRow(["Status pra-sambung LAIN (pemeliharaan_awal, siap_sambung) hanya mengisi"]);
+  ref.addRow(["tanggal semai: jumlahnya di sana adalah populasi saat ini, bukan jumlah"]);
+  ref.addRow(["yang dulu disemai, sehingga memakainya membuat Survival Rate palsu 100%."]);
   ref.addRow([]);
   ref.addRow(["Catatan: baris contoh (miring) boleh dihapus. Klon & tanggal boleh dikosongkan."]);
 
@@ -61,7 +112,7 @@ export type BarisBaseline = {
   klon: string | null;
   status: string;
   jumlah: number | null;
-  tanggalSambung: string | null;
+  tanggal: string | null;
 };
 
 export type HasilParse = {
@@ -108,7 +159,7 @@ export async function parseBaseline(buffer: Buffer): Promise<HasilParse> {
     const klon = teks(3) || null;
     const status = teks(4).toLowerCase();
     const jumlahRaw = teks(5);
-    const tanggalSambung = normalTanggal(sel(6));
+    const tanggal = normalTanggal(sel(6));
 
     if (!blokKode) return void galat.push({ baris: nomorBaris, pesan: "Blok kosong." });
     if (!nomor) return void galat.push({ baris: nomorBaris, pesan: "No. bedeng kosong." });
@@ -137,7 +188,7 @@ export async function parseBaseline(buffer: Buffer): Promise<HasilParse> {
       klon,
       status: status || "kosong",
       jumlah,
-      tanggalSambung,
+      tanggal,
     });
   });
 

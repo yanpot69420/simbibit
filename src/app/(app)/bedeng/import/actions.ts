@@ -4,12 +4,30 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { batch, bedeng, blok, catatanTahap, masterVarietas } from "@/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
 import { MAKS_JUMLAH } from "@/lib/validasi";
 import { hariIni } from "@/lib/utils";
-import { parseBaseline, STATUS_VALID, type BarisBaseline } from "@/lib/excel/baseline";
+import {
+  CATATAN_IMPORT_BASELINE,
+  parseBaseline,
+  PENANDA_IMPORT_BASELINE,
+  STATUS_VALID,
+  type BarisBaseline,
+} from "@/lib/excel/baseline";
+
+/**
+ * Tahap milestone yang diwakili sebuah status baseline.
+ *
+ * Menentukan pula ARTI kolom tanggal pada baris itu: `semai` berarti tanggal
+ * semai, selebihnya tanggal sambung selesai.
+ */
+function tahapDariStatus(status: string): "semai" | "sambung" | "seleksi" {
+  if (status === "siap_salur" || status === "seleksi") return "seleksi";
+  if (status === "tersambung" || status === "pemeliharaan_pasca") return "sambung";
+  return "semai";
+}
 
 export type BarisPratinjau = BarisBaseline & {
   cocok: boolean;
@@ -117,7 +135,7 @@ export async function pratinjauImport(
   for (const g of parsed.galat) {
     baris.push({
       baris: g.baris, blok: "", nomor: "", klon: null, status: "",
-      jumlah: null, tanggalSambung: null, cocok: false, peringatan: g.pesan,
+      jumlah: null, tanggal: null, cocok: false, peringatan: g.pesan,
     });
   }
   baris.sort((a, b) => a.baris - b.baris);
@@ -146,7 +164,7 @@ const barisCommit = z.object({
   nomor: z.string().trim().regex(/^\d{1,4}$/, "Nomor bedeng tidak sah"),
   status: z.enum(STATUS_VALID),
   jumlah: z.number().int().min(0).max(MAKS_JUMLAH).nullable(),
-  tanggalSambung: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   bedengId: z.number().int().positive().optional(),
   klonId: z.number().int().positive().nullable().optional(),
   baru: z.boolean().optional(),
@@ -262,45 +280,117 @@ export async function commitImport(
     const bedengId = r.bedengId!;
     const kodeBatch = `BL-${r.blok}${r.nomor}`;
 
-    // Perbarui master bedeng.
+    /*
+     * Arti kolom tanggal ditentukan TAHAP baris itu (lihat KOLOM_BASELINE).
+     * Untuk baris pra-sambung ia adalah tanggal SEMAI, jadi
+     * `tanggalSambungSelesai` sengaja TIDAK disentuh — menuliskan tanggal
+     * semai ke sana menandai bedeng "selesai disambung" pada hari ia baru
+     * ditanam, dan jendela monitoring H+14 dihitung dari kolom itu.
+     */
+    const tahap = tahapDariStatus(r.status);
+    const sudahDisambung = tahap !== "semai";
+
     await db
       .update(bedeng)
       .set({
         klonEntresId: r.klonId ?? null,
         status: r.status as typeof bedeng.$inferInsert.status,
-        tanggalSambungSelesai: r.tanggalSambung ?? null,
+        ...(sudahDisambung ? { tanggalSambungSelesai: r.tanggal ?? null } : {}),
       })
       .where(eq(bedeng.id, bedengId));
 
-    // Upsert batch baseline (idempoten via kode unik).
+    /*
+     * Upsert batch baseline (idempoten via kode unik).
+     *
+     * Untuk baris SEMAI, jumlah dan tanggalnya adalah jumlah & tanggal semai
+     * yang sesungguhnya, jadi keduanya disimpan ke batch. Sebelumnya
+     * `jumlahAwal` selalu null dengan alasan "baseline: jumlah awal semai
+     * tidak diketahui" — benar untuk baseline yang masuk sistem di tengah
+     * jalan, tetapi keliru saat operator justru sedang memberikan angka semai
+     * itu. Akibatnya Survival Rate seluruh bedeng tetap "tidak tersedia"
+     * padahal datanya sudah ada.
+     *
+     * Baris pasca-sambung tidak menyentuh kedua kolom ini: jumlah pada baris
+     * itu adalah populasi saat ini, bukan jumlah yang dulu disemai.
+     */
+    /*
+     * `tanggalSemai` boleh diisi untuk SELURUH tahap semai — pada baris
+     * pra-sambung, kolom tanggal memang berarti tanggal semai.
+     *
+     * `jumlahAwal` TIDAK. Ia hanya sah bila statusnya benar-benar `semai`,
+     * karena hanya di sana kolom Jumlah berarti "jumlah yang disemai". Pada
+     * `pemeliharaan_awal` atau `siap_sambung`, angka itu adalah populasi SAAT
+     * INI — sudah dikurangi kematian sebelumnya. Memakainya sebagai penyebut
+     * membuat Survival Rate tampil ~100% untuk bedeng yang sesungguhnya sudah
+     * menyusut: kesalahan yang mengarah ke angka terlalu bagus, arah paling
+     * berbahaya untuk laporan ke PPK.
+     *
+     * `tahapDariStatus` juga memetakan `tersalur` ke tahap semai; syarat
+     * status eksplisit ini sekaligus menjaganya dari ikut mengisi jumlah awal.
+     */
+    const nilaiSemai =
+      tahap === "semai"
+        ? {
+            tanggalSemai: r.tanggal ?? null,
+            ...(r.status === "semai" ? { jumlahAwal: r.jumlah ?? null } : {}),
+          }
+        : null;
+
     const [batchAda] = await db.select().from(batch).where(eq(batch.kode, kodeBatch)).limit(1);
     let batchId: number;
     if (batchAda) {
       batchId = batchAda.id;
+      // Import ulang harus ikut membetulkan angkanya, bukan hanya yang pertama.
+      if (nilaiSemai) await db.update(batch).set(nilaiSemai).where(eq(batch.id, batchId));
     } else {
       const [baru] = await db
         .insert(batch)
         .values({
           kode: kodeBatch,
           bedengAwalId: bedengId,
-          jumlahAwal: null, // baseline: jumlah awal semai tidak diketahui
+          ...(nilaiSemai ?? { jumlahAwal: null }),
           sumberData: "baseline",
         })
         .returning({ id: batch.id });
       batchId = baru.id;
     }
 
-    // Ganti catatan baseline bedeng ini (hapus lama, tulis satu baru).
+    /*
+     * Ganti HANYA potret milik import baseline, bukan seluruh catatan baseline
+     * bedeng ini.
+     *
+     * Dulu penghapusannya menyapu semua baris ber-`sumber_data = baseline`,
+     * yang benar selama import baseline satu-satunya penulisnya. Sejak ada
+     * Import riwayat milestone — yang juga menulis catatan baseline karena
+     * memang produksi sebelum sistem ada — sapuan itu akan menghapus riwayat
+     * yang baru saja susah payah dimasukkan operator. Penanda `nomorForm`
+     * membatasi penghapusan pada baris yang memang dibuat di sini; kolom itu
+     * kosong pada potret baseline (tidak ada form kertasnya), jadi memakainya
+     * tidak menutupi informasi apa pun dan asal-usulnya justru jadi terbaca.
+     */
     await db
       .delete(catatanTahap)
-      .where(and(eq(catatanTahap.bedengId, bedengId), eq(catatanTahap.sumberData, "baseline")));
-
-    // Petakan status bedeng ke tahap milestone yang relevan untuk snapshot jumlah.
-    const tahap = r.status === "siap_salur" || r.status === "seleksi"
-      ? "seleksi"
-      : r.status === "tersambung" || r.status === "pemeliharaan_pasca"
-        ? "sambung"
-        : "semai";
+      .where(
+        and(
+          eq(catatanTahap.bedengId, bedengId),
+          eq(catatanTahap.sumberData, "baseline"),
+          or(
+            eq(catatanTahap.nomorForm, PENANDA_IMPORT_BASELINE),
+            /*
+             * Baris WARISAN: potret yang ditulis sebelum penanda ada, jadi
+             * nomorForm-nya kosong. Tanpa cabang ini, database yang sudah
+             * pernah menjalankan import baseline berhenti idempoten — import
+             * ulang menumpuk alih-alih menimpa, dan `uji-import` tidak
+             * menangkapnya karena kedua commit di satu jalan sama-sama
+             * memakai kode baru.
+             */
+            and(
+              isNull(catatanTahap.nomorForm),
+              eq(catatanTahap.catatan, CATATAN_IMPORT_BASELINE),
+            ),
+          ),
+        ),
+      );
 
     if (r.jumlah !== null) {
       await db.insert(catatanTahap).values({
@@ -309,12 +399,13 @@ export async function commitImport(
         tahap,
         // hariIni() memakai tanggal setempat (WITA), bukan UTC — baris baseline
         // tanpa tanggal sambung tidak boleh distempel tanggal kemarin.
-        tanggalAktivitas: r.tanggalSambung ?? hariIni(),
+        tanggalAktivitas: r.tanggal ?? hariIni(),
         jumlahMasuk: r.jumlah,
         ...(tahap === "seleksi" ? { jumlahLayak: r.jumlah } : {}),
         klonEntresId: r.klonId ?? null,
         sumberData: "baseline",
-        catatan: "Entri baseline (produksi berjalan sebelum sistem).",
+        nomorForm: PENANDA_IMPORT_BASELINE,
+        catatan: CATATAN_IMPORT_BASELINE,
         createdBy: sesi.userId,
       });
     }
