@@ -6,10 +6,21 @@
 import { Kartu, Tabel, Td, Th, Lencana } from "@/components/ui";
 import { Statistik, CorongProduksi, fpersen, nadaCapaian } from "@/components/kpi-ui";
 import { angka, angkaRingkas, tanggalPanjang } from "@/lib/utils";
+import { BarKomposisi, TitikKeadaan } from "@/components/komposisi";
+import { KEADAAN, LABEL_KEADAAN } from "@/lib/keadaan-bedeng";
 import type { DataLaporan } from "@/lib/laporan-mingguan";
 
 export function PratinjauLaporan({ data: d }: { data: DataLaporan }) {
   const { corong: c, successRate: sr, survival: sv, realisasi: real, proyeksi: proy, aktivitas: akt } = d;
+
+  /*
+   * `komposisi` dan `klonSambung` bisa TIDAK ADA: snapshot yang dikunci sebelum
+   * kedua bagian ini dibuat tersimpan tanpa keduanya, dan cetak ulang membaca
+   * JSON beku apa adanya (PRD §9.2). Ketiadaannya ditulis terus terang, bukan
+   * dirender sebagai nol yang terbaca "persemaian kosong".
+   */
+  const komp = d.komposisi;
+  const totalKomp = komp ? KEADAAN.reduce((t, k) => t + komp.keadaan[k], 0) : 0;
 
   return (
     <div className="lapang space-y-4">
@@ -103,7 +114,118 @@ export function PratinjauLaporan({ data: d }: { data: DataLaporan }) {
             <CorongProduksi data={c} />
           </div>
           <div>
-            <p className="mb-2 text-xs font-medium text-redup">Success rate per klon entres</p>
+            <p className="mb-1 text-xs font-medium text-redup">
+              Komposisi bibit per {tanggalPanjang(d.cutoff)}
+            </p>
+            {!komp ? (
+              <p className="text-xs text-samar italic">
+                Tidak tersedia untuk laporan ini — snapshot dikunci sebelum bagian ini
+                ada, dan angka beku tidak dihitung ulang.
+              </p>
+            ) : (
+              <>
+                <p className="mb-2 text-[11px] leading-tight text-samar">
+                  Corong di sebelah kumulatif: berapa yang <b>pernah</b> melewati tiap
+                  tahap. Ini menyebut di mana bibitnya <b>berada</b> pada tanggal cutoff.
+                </p>
+                <BarKomposisi keadaan={komp.keadaan} tinggi="h-3" />
+                <ul className="mt-2 divide-y divide-garis">
+                  {KEADAAN.filter((k) => komp.keadaan[k] > 0).map((k) => (
+                    <li key={k} className="flex items-center gap-2 py-1">
+                      <TitikKeadaan keadaan={k} />
+                      <span className="flex-1 text-xs">{LABEL_KEADAAN[k]}</span>
+                      <span className="tabular text-xs font-medium">
+                        {angka(komp.keadaan[k])}
+                      </span>
+                      <span className="tabular w-10 text-right text-[11px] text-redup">
+                        {totalKomp
+                          ? `${Math.round((komp.keadaan[k] / totalKomp) * 100)}%`
+                          : "—"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <dl className="mt-2 space-y-0.5 border-t border-garis pt-1.5 text-xs">
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-redup">Jumlah seluruh keadaan</dt>
+                    <dd className="tabular">{angka(totalKomp)}</dd>
+                  </div>
+                  {totalKomp - (komp.hidup ?? 0) !== 0 && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-redup">
+                        Kematian &amp; mutasi setelah catatan terakhir
+                      </dt>
+                      <dd className="tabular">
+                        &minus;{angka(totalKomp - komp.hidup)}
+                      </dd>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-3 font-medium">
+                    <dt>Bibit hidup</dt>
+                    <dd className="tabular">{angka(komp.hidup)}</dd>
+                  </div>
+                </dl>
+                <p className="mt-1 text-[11px] leading-tight text-samar">
+                  {angka(komp.bedengBercatatan)} bedeng bercatatan ·{" "}
+                  {angka(komp.bedengTanpaCatatan)} belum punya catatan ·{" "}
+                  {angka(komp.bedengCampur)} berisi lebih dari satu keadaan. Kematian
+                  dan mutasi tidak dapat ditempatkan pada tahap tertentu karena
+                  kematian tidak menyimpan tahap.
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div>
+            <p className="mb-1 text-xs font-medium text-redup">
+              Penyambungan per klon entres
+            </p>
+            <p className="mb-2 text-[11px] leading-tight text-samar">
+              Seluruh catatan sambung, termasuk bedeng yang belum dimonitor.
+            </p>
+            {!d.klonSambung ? (
+              <p className="text-xs text-samar italic">Tidak tersedia untuk laporan ini.</p>
+            ) : (
+              <Tabel>
+                <thead>
+                  <tr>
+                    <Th>Klon</Th>
+                    <Th className="text-right">Bedeng</Th>
+                    <Th className="text-right">Disambung</Th>
+                    <Th>Rentang tanggal</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.klonSambung.length === 0 ? (
+                    <tr><Td colSpan={4} className="text-redup">Belum ada catatan sambung.</Td></tr>
+                  ) : (
+                    d.klonSambung.map((k) => (
+                      <tr key={k.klon ?? "(belum dicatat)"}>
+                        <Td>{k.klon ?? <span className="text-samar italic">belum dicatat</span>}</Td>
+                        <Td className="tabular text-right">{angka(k.bedeng)}</Td>
+                        <Td className="tabular text-right">{angka(k.disambung)}</Td>
+                        <Td className="whitespace-nowrap text-redup">
+                          {k.tanggalAwal
+                            ? k.tanggalAkhir && k.tanggalAkhir !== k.tanggalAwal
+                              ? `${tanggalPanjang(k.tanggalAwal)} – ${tanggalPanjang(k.tanggalAkhir)}`
+                              : tanggalPanjang(k.tanggalAwal)
+                            : "—"}
+                        </Td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </Tabel>
+            )}
+          </div>
+          <div>
+            <p className="mb-1 text-xs font-medium text-redup">Success rate per klon entres</p>
+            <p className="mb-2 text-[11px] leading-tight text-samar">
+              Hanya bedeng yang sudah dimonitor — angkanya lebih kecil daripada tabel di
+              sebelah selama penyambungan masih berjalan.
+            </p>
             <Tabel>
               <thead>
                 <tr>

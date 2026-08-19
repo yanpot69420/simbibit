@@ -9,6 +9,23 @@ import "server-only";
 import { escapeHtml, GAYA_CETAK } from "@/lib/pdf";
 import { angka, tanggalPanjang } from "@/lib/utils";
 import type { DataLaporan } from "@/lib/laporan-mingguan";
+import { KEADAAN, LABEL_KEADAAN } from "@/lib/keadaan-bedeng";
+
+/*
+ * Warna tangga tahap ditulis ulang di sini sebagai hex, bukan var(--color-*).
+ * Dokumen ini berdiri sendiri: Puppeteer merendernya tanpa globals.css, jadi
+ * variabel tema akan menghasilkan batang tak berwarna pada PDF yang diserahkan
+ * ke PPK. Nilainya wajib sama dengan @theme di globals.css.
+ */
+const WARNA_TAHAP: Record<string, string> = {
+  semai: "#d7e3db",
+  belum_siap: "#bcd0c2",
+  siap_sambung: "#94b8a1",
+  tersambung: "#5f9d7d",
+  lolos_monitoring: "#2f7d54",
+  perlu_perawatan: "#c08a2e",
+  siap_salur: "#15653a",
+};
 
 /** Persen bergaya Indonesia; "tidak tersedia" bila null (bukan 0%). */
 function fp(n: number | null): string {
@@ -36,6 +53,13 @@ const GAYA_LAPORAN = `
   .proy { border:1px solid #8a5a00; background:#fdf3e0; border-radius:2mm; padding:2mm 3mm; margin:2mm 0; font-size:9.5pt; }
   .na { color:#8a5a00; font-style:italic; }
   table.rincian td.kecil, table.rincian th.kecil { font-size:9pt; padding:1.2mm 2mm; }
+  /* print-color-adjust wajib: tanpa ini peramban membuang warna latar saat
+     mencetak dan bar komposisi jadi deretan kotak putih tanpa arti. */
+  .kompbar { display:flex; width:182mm; height:6mm; border-radius:1mm; overflow:hidden;
+             margin:1mm 0 2mm; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .kompbar span { height:100%; flex:none; }
+  .swatch { display:inline-block; width:3mm; height:3mm; border-radius:.5mm; margin-right:1.5mm;
+            vertical-align:-.3mm; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
 `;
 
 export function laporanKeHtml(d: DataLaporan): string {
@@ -74,6 +98,89 @@ export function laporanKeHtml(d: DataLaporan): string {
         <td class="kecil angka">${angka(k.target)}</td>
         <td class="kecil angka">${angka(k.tersalur)}</td>
         <td class="kecil angka">${fp(k.target ? (k.tersalur / k.target) * 100 : null)}</td>
+      </tr>`,
+    )
+    .join("");
+
+  /*
+   * Komposisi menjawab pertanyaan yang TIDAK dijawab corong: di mana bibitnya
+   * berada pada tanggal cutoff. Corong kumulatif — "disambung 679 rb" berarti
+   * pernah disambung sebanyak itu, bukan sebanyak itu yang kini menunggu
+   * langkah berikutnya. Keduanya mudah tertukar, jadi bedanya ditulis di
+   * halaman cetaknya sendiri, bukan hanya di kode.
+   *
+   * `d.komposisi` bisa tidak ada: snapshot yang dikunci sebelum bagian ini
+   * dibuat tersimpan tanpa bidang tersebut dan TIDAK dihitung ulang (PRD §9.2).
+   */
+  const komp = d.komposisi;
+  const totalKomp = komp ? KEADAAN.reduce((t, k) => t + komp.keadaan[k], 0) : 0;
+  const keadaanTerisi = komp ? KEADAAN.filter((k) => komp.keadaan[k] > 0) : [];
+
+  const bagianKomposisi = !komp
+    ? `<p class="na" style="font-size:9pt;margin:1mm 0 3mm">
+         Rincian komposisi tidak tersedia untuk laporan ini — snapshot dikunci
+         sebelum bagian ini ada, dan angka beku tidak dihitung ulang.
+       </p>`
+    : `<p style="font-size:8.5pt;color:#555;margin:0 0 1mm">
+         Corong di atas kumulatif: berapa yang PERNAH melewati tiap tahap.
+         Tabel ini menyebut di mana bibitnya BERADA pada tanggal cutoff.
+       </p>
+       <div class="kompbar">
+         ${keadaanTerisi
+           .map(
+             (k) =>
+               `<span style="width:${((komp.keadaan[k] / totalKomp) * 100).toFixed(3)}%;background:${WARNA_TAHAP[k]}"></span>`,
+           )
+           .join("")}
+       </div>
+       <table class="rincian">
+         <tr><th class="kecil">Keadaan</th><th class="kecil">Jumlah bibit</th><th class="kecil">Porsi</th></tr>
+         ${KEADAAN.map(
+           (k) => `<tr>
+             <td class="kecil"><span class="swatch" style="background:${WARNA_TAHAP[k]}"></span>${escapeHtml(LABEL_KEADAAN[k])}</td>
+             <td class="kecil angka">${angka(komp.keadaan[k])}</td>
+             <td class="kecil angka">${fp(totalKomp ? (komp.keadaan[k] / totalKomp) * 100 : null)}</td>
+           </tr>`,
+         ).join("")}
+         <tr><td class="kecil"><b>Jumlah seluruh keadaan</b></td>
+             <td class="kecil angka"><b>${angka(totalKomp)}</b></td>
+             <td class="kecil angka"><b>100,0%</b></td></tr>
+         ${
+           totalKomp - komp.hidup !== 0
+             ? `<tr>
+                  <td class="kecil">Kematian &amp; mutasi setelah catatan terakhir</td>
+                  <td class="kecil angka">&minus;${angka(totalKomp - komp.hidup)}</td>
+                  <td class="kecil angka">&mdash;</td>
+                </tr>`
+             : ""
+         }
+         <tr><td class="kecil"><b>Bibit hidup</b></td>
+             <td class="kecil angka"><b>${angka(komp.hidup)}</b></td>
+             <td class="kecil angka">&mdash;</td></tr>
+       </table>
+       <p style="font-size:8pt;color:#555;margin:.5mm 0 0">
+         Kematian dan mutasi yang tercatat setelah milestone terakhir sebuah bedeng
+         tidak dapat ditempatkan pada tahap tertentu, karena kematian tidak menyimpan
+         tahap. Karena itu keduanya ditampilkan terpisah, bukan dibagi rata ke tahap.
+       </p>
+       <p style="font-size:8.5pt;color:#555;margin:1mm 0 0">
+         ${angka(komp.bedengBercatatan)} bedeng bercatatan;
+         ${angka(komp.bedengTanpaCatatan)} bedeng belum punya catatan sehingga tidak
+         ikut terhitung — <span class="na">belum diketahui</span>, bukan nol.
+         ${angka(komp.bedengCampur)} bedeng berisi lebih dari satu keadaan sekaligus.
+       </p>`;
+
+  const barisSambungKlon = (d.klonSambung ?? [])
+    .map(
+      (k) => `<tr>
+        <td class="kecil">${escapeHtml(k.klon ?? "(belum dicatat)")}</td>
+        <td class="kecil angka">${angka(k.bedeng)}</td>
+        <td class="kecil angka">${angka(k.disambung)}</td>
+        <td class="kecil">${k.tanggalAwal ? tanggalPanjang(k.tanggalAwal) : "—"}${
+          k.tanggalAkhir && k.tanggalAkhir !== k.tanggalAwal
+            ? " – " + tanggalPanjang(k.tanggalAkhir)
+            : ""
+        }</td>
       </tr>`,
     )
     .join("");
@@ -186,7 +293,29 @@ export function laporanKeHtml(d: DataLaporan): string {
     .join("")}
 </div>
 
+<p style="font-size:9.5pt;margin:3mm 0 1mm"><b>Komposisi bibit per ${tanggalPanjang(d.cutoff)}:</b></p>
+${bagianKomposisi}
+
+<p style="font-size:9.5pt;margin:3mm 0 1mm"><b>Penyambungan per klon entres (seluruh catatan sambung):</b></p>
+${
+  d.klonSambung
+    ? `<table class="rincian">
+        <tr>
+          <th class="kecil">Klon entres</th>
+          <th class="kecil">Bedeng</th>
+          <th class="kecil">Disambung</th>
+          <th class="kecil">Rentang tanggal</th>
+        </tr>
+        ${barisSambungKlon || `<tr><td class="kecil" colspan="4">Belum ada catatan sambung.</td></tr>`}
+      </table>`
+    : `<p class="na" style="font-size:9pt">Tidak tersedia untuk laporan ini.</p>`
+}
+
 <p style="font-size:9.5pt;margin:3mm 0 1mm"><b>Success rate per klon entres:</b></p>
+<p style="font-size:8.5pt;color:#555;margin:0 0 1mm">
+  Hanya bedeng yang sudah dimonitor. Angka "Disambung" karenanya lebih kecil
+  daripada tabel di atas selama penyambungan masih berjalan.
+</p>
 <table class="rincian">
   <tr>
     <th class="kecil">Klon entres</th>

@@ -196,39 +196,50 @@ export function susunKomposisi(r: BarisMentah): KomposisiBedeng {
  * Tahap penilaian (kesiapan, monitoring, seleksi) diambil catatan TERBARU saja
  * — ia potret keadaan, bukan tambahan, sehingga menjumlahkan penilaian ulang
  * akan menggandakan populasi.
+ *
+ * `cutoff` memakai TANGGAL AKTIVITAS, sama seperti seluruh agregat di
+ * `kpi.ts`, dan mengikat SEMUA sisinya: catatan tahap, kematian, mutasi, dan
+ * penanda selisih. Mengikat sebagian saja menghasilkan komposisi campur
+ * periode — persis jenis kesalahan yang pernah terjadi pada `survivalRate()`.
  */
-const KUERI = sql`
+function kueriKomposisi(cutoff?: string) {
+  const ct = cutoff ? sql`and tanggal_aktivitas <= ${cutoff}` : sql``;
+  const ck = cutoff ? sql`and k.tanggal_aktivitas <= ${cutoff}` : sql``;
+  const cp = cutoff ? sql`and p.tanggal <= ${cutoff}` : sql``;
+  const cs = cutoff ? sql`and s.tanggal_aktivitas <= ${cutoff}` : sql``;
+
+  return sql`
   with
   sem as (
     select bedeng_id, sum(jumlah_masuk)::int m
-    from catatan_tahap where tahap = 'semai' group by bedeng_id
+    from catatan_tahap where tahap = 'semai' ${ct} group by bedeng_id
   ),
   kes as (
     select distinct on (bedeng_id) bedeng_id, jumlah_siap, jumlah_belum_siap
-    from catatan_tahap where tahap = 'kesiapan_batang_bawah'
+    from catatan_tahap where tahap = 'kesiapan_batang_bawah' ${ct}
     order by bedeng_id, tanggal_aktivitas desc, id desc
   ),
   sam as (
     select bedeng_id, sum(jumlah_disambung)::int d
-    from catatan_tahap where tahap = 'sambung' group by bedeng_id
+    from catatan_tahap where tahap = 'sambung' ${ct} group by bedeng_id
   ),
   mon as (
     select distinct on (bedeng_id) bedeng_id, jumlah_berhasil, jumlah_gagal
-    from catatan_tahap where tahap = 'monitoring'
+    from catatan_tahap where tahap = 'monitoring' ${ct}
     order by bedeng_id, tanggal_aktivitas desc, id desc
   ),
   sel as (
     select distinct on (bedeng_id) bedeng_id, jumlah_layak, jumlah_perlu_perawatan, jumlah_reject
-    from catatan_tahap where tahap = 'seleksi'
+    from catatan_tahap where tahap = 'seleksi' ${ct}
     order by bedeng_id, tanggal_aktivitas desc, id desc
   ),
   dis as (
     select bedeng_id, sum(jumlah_masuk)::int m
-    from catatan_tahap where tahap = 'distribusi' group by bedeng_id
+    from catatan_tahap where tahap = 'distribusi' ${ct} group by bedeng_id
   ),
   akhir as (
     select bedeng_id, max(tanggal_aktivitas) tgl, count(*)::int jml
-    from catatan_tahap group by bedeng_id
+    from catatan_tahap where 1=1 ${ct} group by bedeng_id
   )
   select
     b.id                        bedeng_id,
@@ -246,15 +257,15 @@ const KUERI = sql`
     (akhir.jml is not null)     ada_catatan,
     coalesce((select sum(k.jumlah) from kematian_bibit k
               where k.bedeng_id = b.id
-                and k.tanggal_aktivitas > akhir.tgl), 0)::int  mati,
+                and k.tanggal_aktivitas > akhir.tgl ${ck}), 0)::int  mati,
     coalesce((select sum(p.jumlah) from perpindahan_bibit p
               where p.bedeng_asal_id = b.id
-                and p.tanggal > akhir.tgl), 0)::int            pindah_keluar,
+                and p.tanggal > akhir.tgl ${cp}), 0)::int            pindah_keluar,
     coalesce((select sum(p.jumlah) from perpindahan_bibit p
               where p.bedeng_tujuan_id = b.id
-                and p.tanggal > akhir.tgl), 0)::int            pindah_masuk,
+                and p.tanggal > akhir.tgl ${cp}), 0)::int            pindah_masuk,
     exists(select 1 from catatan_tahap s
-           where s.bedeng_id = b.id and s.selisih_belum_dijelaskan)  ada_selisih
+           where s.bedeng_id = b.id and s.selisih_belum_dijelaskan ${cs})  ada_selisih
   from bedeng b
   left join sem   on sem.bedeng_id   = b.id
   left join kes   on kes.bedeng_id   = b.id
@@ -264,10 +275,13 @@ const KUERI = sql`
   left join dis   on dis.bedeng_id   = b.id
   left join akhir on akhir.bedeng_id = b.id
 `;
+}
 
 /** Komposisi seluruh bedeng, dikunci id bedeng. */
-export async function komposisiSemuaBedeng(): Promise<Map<number, KomposisiBedeng>> {
-  const rows = (await db.execute(KUERI)) as unknown as BarisMentah[];
+export async function komposisiSemuaBedeng(
+  cutoff?: string,
+): Promise<Map<number, KomposisiBedeng>> {
+  const rows = (await db.execute(kueriKomposisi(cutoff))) as unknown as BarisMentah[];
   const peta = new Map<number, KomposisiBedeng>();
   for (const r of rows) peta.set(Number(r.bedeng_id), susunKomposisi(r));
   return peta;
@@ -276,7 +290,7 @@ export async function komposisiSemuaBedeng(): Promise<Map<number, KomposisiBeden
 /** Komposisi satu bedeng. Memakai kueri yang sama agar angkanya tidak bercabang. */
 export async function komposisiBedeng(bedengId: number): Promise<KomposisiBedeng> {
   const rows = (await db.execute(
-    sql`select * from (${KUERI}) k where k.bedeng_id = ${bedengId}`,
+    sql`select * from (${kueriKomposisi()}) k where k.bedeng_id = ${bedengId}`,
   )) as unknown as BarisMentah[];
   const r = rows[0];
   return r ? susunKomposisi(r) : komposisiKosong();
@@ -311,18 +325,20 @@ const nolKeadaan = () =>
  *
  * Berbeda dari `corong()` di `kpi.ts`, yang KUMULATIF — berapa yang pernah
  * melewati tiap tahap sejak awal. Fungsi ini menjawab pertanyaan lain: di mana
- * bibitnya BERADA SEKARANG. Corong yang menyebut 1,2 juta pernah disambung
- * tidak memberi tahu berapa yang masih menunggu disambung hari ini, dan justru
- * angka itulah yang menentukan pekerjaan pekan depan.
+ * bibitnya BERADA. Corong yang menyebut 1,2 juta pernah disambung tidak
+ * memberi tahu berapa yang masih menunggu disambung, dan justru angka itulah
+ * yang menentukan pekerjaan pekan depan.
  *
- * Sengaja TANPA parameter cutoff, tidak seperti fungsi di `kpi.ts`. Snapshot
- * laporan mingguan membekukan angka kumulatif; "keadaan sekarang" tidak punya
- * arti bila dibekukan ke tanggal lampau, dan menyediakan jalur bercutoff yang
- * tak terpakai berarti menyimpan kode yang tak pernah diuji.
+ * Tanpa `cutoff` ia menjawab "sekarang", dipakai dashboard. Dengan `cutoff` ia
+ * menjawab "pada tanggal itu", dipakai laporan mingguan — di sana angkanya
+ * ikut dibekukan ke snapshot, sehingga cetak ulang laporan lama tidak boleh
+ * menampilkan keadaan hari ini.
  */
-export async function komposisiPersemaian(): Promise<KomposisiPersemaian> {
+export async function komposisiPersemaian(
+  cutoff?: string,
+): Promise<KomposisiPersemaian> {
   const [peta, blokRows] = await Promise.all([
-    komposisiSemuaBedeng(),
+    komposisiSemuaBedeng(cutoff),
     db.execute(sql`
       select b.id, bl.kode, bl.nama
       from bedeng b join blok bl on bl.id = b.blok_id
@@ -401,7 +417,9 @@ export type RekapKlonPersemaian = {
  * hilang sama sekali dari rekap klon di dashboard — padahal justru itu yang
  * sedang dikerjakan.
  */
-export async function rekapKlonPersemaian(): Promise<RekapKlonPersemaian[]> {
+export async function rekapKlonPersemaian(
+  cutoff?: string,
+): Promise<RekapKlonPersemaian[]> {
   const rows = (await db.execute(sql`
     select
       mv.nama                                     klon,
@@ -412,6 +430,7 @@ export async function rekapKlonPersemaian(): Promise<RekapKlonPersemaian[]> {
     from catatan_tahap ct
     left join master_varietas mv on mv.id = ct.klon_entres_id
     where ct.tahap = 'sambung'
+      ${cutoff ? sql`and ct.tanggal_aktivitas <= ${cutoff}` : sql``}
     group by mv.nama
     order by disambung desc, klon nulls last
   `)) as unknown as {
