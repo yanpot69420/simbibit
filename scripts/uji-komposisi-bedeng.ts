@@ -192,7 +192,9 @@ async function bagianB() {
 
   /* Agregat dashboard wajib sama dengan penjumlahan per bedeng. Kalau tidak,
      dashboard dan halaman bedeng menyebut dua angka untuk hal yang sama. */
-  const { komposisiPersemaian } = await import("../src/lib/komposisi-bedeng");
+  const { komposisiPersemaian, rekapKlonPersemaian } = await import(
+    "../src/lib/komposisi-bedeng"
+  );
   const agg = await komposisiPersemaian();
 
   const dariBedeng = Object.fromEntries(KEADAAN.map((k) => [k, 0])) as Record<
@@ -233,6 +235,38 @@ async function bagianB() {
     bedengBlok === agg.bedengBercatatan + agg.bedengTanpaCatatan,
     `${bedengBlok} vs ${agg.bedengBercatatan + agg.bedengTanpaCatatan}`,
   );
+
+  /*
+   * Cutoff wajib benar-benar menyaring. Laporan mingguan membekukan angka ini
+   * ke snapshot, jadi cutoff yang diam-diam tidak bekerja akan menaruh keadaan
+   * hari ini ke dalam laporan pekan lampau — persis kesalahan yang pernah
+   * terjadi pada `survivalRate()` karena postgres.js memetakan kolom `date`
+   * menjadi objek Date.
+   */
+  const kosongCut = await komposisiPersemaian("1900-01-01");
+  cek(
+    "cutoff sangat lampau -> tidak ada bedeng bercatatan",
+    kosongCut.bedengBercatatan === 0,
+    `${kosongCut.bedengBercatatan} bercatatan`,
+  );
+  cek(
+    "cutoff sangat lampau -> seluruh keadaan nol",
+    KEADAAN.every((k) => kosongCut.keadaan[k] === 0),
+  );
+
+  const jauhCut = await komposisiPersemaian("2999-12-31");
+  cek(
+    "cutoff sangat jauh == tanpa cutoff",
+    KEADAAN.every((k) => jauhCut.keadaan[k] === agg.keadaan[k]) &&
+      jauhCut.hidup === agg.hidup,
+    `${jauhCut.hidup} vs ${agg.hidup}`,
+  );
+
+  const klonJauh = await rekapKlonPersemaian("2999-12-31");
+  const klonKosong = await rekapKlonPersemaian("1900-01-01");
+  cek("rekap klon: cutoff lampau -> kosong", klonKosong.length === 0,
+    `${klonKosong.length} baris`);
+  cek("rekap klon: cutoff jauh -> ada isi", klonJauh.length > 0);
 
   const berisi = [...peta.values()].filter((x) => x.keadaan !== null);
   const campur = berisi.filter(

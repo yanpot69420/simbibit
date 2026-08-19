@@ -28,6 +28,12 @@ import {
   type SuccessRate,
   type Survival,
 } from "./kpi";
+import {
+  komposisiPersemaian,
+  rekapKlonPersemaian,
+  type KomposisiPersemaian,
+  type RekapKlonPersemaian,
+} from "./komposisi-bedeng";
 
 const ROMAWI = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 const num = (v: unknown) => Number(v ?? 0);
@@ -125,6 +131,17 @@ export type DataLaporan = {
   proyeksi: Proyeksi;
   aktivitas: AktivitasPekan;
   integritas: { selisih: number; koreksi: number };
+  /*
+   * Keduanya OPSIONAL, dan harus tetap begitu.
+   *
+   * Snapshot yang sudah dikunci sebelum bagian ini ada tersimpan sebagai JSON
+   * tanpa kedua bidang ini, dan cetak ulang membaca JSON itu apa adanya —
+   * memang itu gunanya (PRD §9.2). Menjadikannya wajib akan membuat laporan
+   * lama gagal dirender, atau lebih buruk, terisi nol seolah persemaiannya
+   * kosong. Penyaji WAJIB memeriksa keberadaannya, bukan mengasumsikan.
+   */
+  komposisi?: KomposisiPersemaian;
+  klonSambung?: RekapKlonPersemaian[];
 };
 
 async function aktivitasPekan(mulai: string, selesai: string): Promise<AktivitasPekan> {
@@ -173,13 +190,17 @@ export async function susunDataLaporan(
   const cutoff = periodeSelesai;
   const setelan = await ambilSetelan();
 
-  const [cor, sr, sv, real, akt, integ] = await Promise.all([
+  const [cor, sr, sv, real, akt, integ, komp, klon] = await Promise.all([
     corong(cutoff),
     successRate(cutoff),
     survivalRate(cutoff),
     realisasi(cutoff),
     aktivitasPekan(periodeMulai, periodeSelesai),
     integritasSampai(cutoff),
+    // Keduanya ikut dijepit cutoff supaya angkanya sah dibekukan bersama yang
+    // lain: laporan pekan lalu harus menyebut keadaan pekan lalu.
+    komposisiPersemaian(cutoff),
+    rekapKlonPersemaian(cutoff),
   ]);
   const proy = await proyeksi(cor.siapSalur + cor.tersalur);
 
@@ -204,6 +225,8 @@ export async function susunDataLaporan(
     proyeksi: proy,
     aktivitas: akt,
     integritas: integ,
+    komposisi: komp,
+    klonSambung: klon,
   };
 }
 
