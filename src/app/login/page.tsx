@@ -60,15 +60,36 @@ export default async function HalamanMasuk({
             {/* Identitas kontraktor di depan; nama sistem turun ke dalam kartu.
                 Teks putih di atas lapisan rimba/80 — kontrasnya jauh di atas
                 ambang WCAG AA tanpa bergantung pada isi fotonya. */}
-            <div className="text-center lg:text-left">
-              <h1 className="text-xl leading-tight font-semibold tracking-tight text-white">
-                CV. Bangun Nusa Sejahtera
-              </h1>
-              <p className="mt-1.5 text-xs leading-relaxed text-rimba-teks">
-                Kontraktor pengadaan bibit kakao sambung pucuk
-                <br />
-                Kabupaten Konawe Selatan, Sulawesi Tenggara
-              </p>
+            <div className="flex items-center justify-center gap-3.5 lg:justify-start">
+              {/*
+                Logo duduk di atas alas putih, bukan langsung di atas foto.
+                Latarnya memang sudah tembus pandang, tetapi gambarnya bertinta
+                GELAP — garis tali-temali kapal dan tulisan "BAHTERA" hitam di
+                atas hijau rimba praktis lenyap, dan yang tersisa hanya bintang
+                merahnya. Alas putih mengembalikan logo ke latar yang memang
+                dirancang untuknya, dan bentuknya terbaca sebagai stempel.
+              */}
+              <span className="grid shrink-0 place-items-center rounded-xl bg-kertas px-2.5 py-2 shadow-[0_2px_10px_rgba(16,24,40,.20)]">
+                {/* eslint-disable-next-line @next/next/no-img-element -- optimizer next/image dimatikan di next.config */}
+                <img
+                  src="/logo-bahtera.png"
+                  alt="Logo CV. Bangun Nusa Sejahtera"
+                  width={224}
+                  height={154}
+                  className="h-10 w-auto"
+                />
+              </span>
+              <div className="min-w-0 text-left">
+                <h1 className="text-lg leading-tight font-semibold tracking-tight text-white sm:text-xl">
+                  CV. Bangun Nusa Sejahtera
+                </h1>
+                {/* Tanpa baris lokasi: kabupatennya sudah disebut di panel
+                    data sebelah, dan di layar sempit baris kedua itu membuat
+                    kata "pucuk" tertinggal sendirian di barisnya. */}
+                <p className="mt-1 text-xs leading-snug text-rimba-teks">
+                  Kontraktor pengadaan bibit kakao sambung pucuk
+                </p>
+              </div>
             </div>
 
             {/* Alasannya sengaja tidak dirinci — pesan yang membedakan "akun
