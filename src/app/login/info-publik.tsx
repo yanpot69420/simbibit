@@ -26,6 +26,40 @@ const FOTO = [
   { src: "/lapangan/entres.jpg", alt: "Batang entres dipotong sebelum dipakai menyambung" },
 ];
 
+/**
+ * Galeri foto lapangan — komponen TERPISAH dan tanpa data.
+ *
+ * Dipisah dari `InfoPublik` karena ia tidak menyentuh database sama sekali:
+ * saat angkanya gagal diambil, foto tetap boleh tampil sehingga halaman tidak
+ * kembali kosong melompong. Tempatnya juga berbeda — ia mengisi kolom kanan
+ * di bawah kartu masuk, supaya tinggi kedua kolom tidak berselisih jauh.
+ */
+export function GaleriLapangan() {
+  return (
+    <div className="rounded-xl border border-garis bg-kertas/95 p-3 shadow-[0_2px_12px_rgba(16,24,40,.10)] backdrop-blur-sm">
+      <ul className="grid grid-cols-3 gap-2">
+        {FOTO.map((f) => (
+          <li key={f.src}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- optimizer next/image dimatikan di next.config */}
+            <img
+              src={f.src}
+              alt={f.alt}
+              width={640}
+              height={853}
+              loading="lazy"
+              decoding="async"
+              className="aspect-[4/3] w-full rounded-md border border-garis object-cover"
+            />
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-center text-[11px] leading-tight text-samar">
+        Penyambungan di persemaian Alebo, Agustus 2026
+      </p>
+    </div>
+  );
+}
+
 export async function InfoPublik() {
   /*
    * Kegagalan mengambil angka TIDAK BOLEH menjatuhkan halaman login.
@@ -61,7 +95,7 @@ export async function InfoPublik() {
      * selebar `flex-1` tetap memakan ruang dan form masuk terdorong melenceng
      * dari tengah pada keadaan yang justru paling perlu terlihat rapi.
      */
-    <section className="order-2 min-w-0 flex-1 lg:order-1">
+    <section className="order-2 min-w-0 lg:order-1">
       {/*
         Kartu buram di atas foto, bukan teks langsung di atas fotonya.
         Foto lapangan terangnya berubah-ubah dari satu bagian ke bagian lain,
@@ -115,29 +149,6 @@ export async function InfoPublik() {
             </div>
           )}
         </dl>
-
-        {/*
-          `loading="lazy"` dan ukuran eksplisit: `next/image` sengaja dimatikan
-          di next.config (optimizer beserta sharp tidak dipasang), jadi lebar
-          dan tinggi harus disebut sendiri supaya tata letak tidak melompat
-          saat gambarnya selesai dimuat.
-        */}
-        <ul className="mt-4 grid grid-cols-3 gap-2">
-          {FOTO.map((f) => (
-            <li key={f.src}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- optimizer next/image dimatikan di next.config */}
-              <img
-                src={f.src}
-                alt={f.alt}
-                width={640}
-                height={853}
-                loading="lazy"
-                decoding="async"
-                className="aspect-[4/3] w-full rounded-md border border-garis object-cover"
-              />
-            </li>
-          ))}
-        </ul>
 
         {/*
           Tanggal acuan SELALU disebut. Angka produksi tanpa tanggal mudah
