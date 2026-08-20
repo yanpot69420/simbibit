@@ -84,6 +84,28 @@ export function hitungKeluar(
   }
 }
 
+/**
+ * Bolehkah `bedeng.tanggalSambungSelesai` diganti oleh catatan sambung baru?
+ *
+ * Jawabannya selalu: hanya bila MAJU. Kolom itu berarti "tanggal selesai
+ * penyambungan" (PRD §8.1) dan jendela monitoring H+14..H+21 dihitung darinya,
+ * sehingga catatan sambung susulan yang bertanggal lebih tua akan menarik
+ * kolom ini ke belakang dan memunculkan tunggakan palsu untuk bedeng yang
+ * sudah selesai dimonitor.
+ *
+ * Fungsi ini ada karena aturannya sempat ditulis DUA KALI — di jalur import
+ * riwayat milestone dan di jalur form — lalu yang kedua tertinggal: import
+ * menjaganya, form menimpa tanpa syarat. Aturan yang disalin adalah aturan
+ * yang akan menyimpang; satu definisi yang dipakai kedua jalur menutup
+ * kemungkinan itu.
+ */
+export function bolehMajuTanggalSambung(
+  tanggalSekarang: string | null,
+  tanggalBaru: string,
+): boolean {
+  return !tanggalSekarang || tanggalBaru > tanggalSekarang;
+}
+
 export type Rekonsiliasi = {
   /** Jumlah yang diharapkan: keluar sebelumnya − kematian − pindah bersih. */
   diharapkan: number | null;
