@@ -29,14 +29,31 @@ export async function InfoPublik() {
   let data: Awaited<ReturnType<typeof ringkasPublik>>;
   try {
     data = await ringkasPublik();
-  } catch {
+  } catch (e) {
+    /*
+     * Ditelan supaya halaman tetap tampil, tetapi TIDAK didiamkan: tanpa baris
+     * ini panel bisa lenyap berhari-hari tanpa seorang pun tahu, karena
+     * pengunjung yang tidak melihatnya juga tidak tahu ia seharusnya ada.
+     * Satu-satunya yang bisa menyadari adalah log server.
+     */
+    console.error(
+      "[publik] gagal mengambil ringkasan; panel disembunyikan:",
+      e instanceof Error ? e.message : e,
+    );
     return null;
   }
 
   const terisi = KEADAAN.filter((k) => data.keadaan[k] > 0);
 
   return (
-    <section className="space-y-4">
+    /*
+     * Kelas tata letak menempel di sini, bukan di pembungkus pada page.tsx.
+     * Saat panel gagal tampil, komponen ini mengembalikan null dan seluruh
+     * elemennya ikut hilang — kalau kelasnya ada di pembungkus, div kosong
+     * selebar `flex-1` tetap memakan ruang dan form masuk terdorong melenceng
+     * dari tengah pada keadaan yang justru paling perlu terlihat rapi.
+     */
+    <section className="order-2 min-w-0 flex-1 space-y-4 lg:order-1">
       <div>
         <h2 className="text-base font-semibold tracking-tight">
           Persemaian Benih Kakao Sambung Pucuk

@@ -24,11 +24,12 @@ export default async function HalamanMasuk({
      * dulu, sedangkan yang datang untuk melihat angka memang sedang menjelajah.
      */
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center gap-8 p-4 py-10 lg:flex-row lg:items-center lg:gap-10">
-      <div className="order-2 min-w-0 flex-1 lg:order-1">
-        <Suspense fallback={null}>
-          <InfoPublik />
-        </Suspense>
-      </div>
+      {/* Tanpa pembungkus: `InfoPublik` membawa kelas tata letaknya sendiri,
+          supaya ia benar-benar lenyap saat angkanya gagal diambil dan form
+          masuk kembali ke tengah. */}
+      <Suspense fallback={null}>
+        <InfoPublik />
+      </Suspense>
 
       <div className="order-1 w-full shrink-0 lg:order-2 lg:w-80">
         <div className="mb-6 text-center lg:text-left">
