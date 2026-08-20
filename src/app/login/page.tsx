@@ -1,6 +1,12 @@
+import { Suspense } from "react";
 import { FormMasuk } from "./form";
+import { InfoPublik } from "./info-publik";
 
-export const metadata = { title: "Masuk — SIMBIBIT" };
+export const metadata = {
+  title: "SIMBIBIT — Persemaian Benih Kakao Sambung Pucuk",
+  description:
+    "Kemajuan produksi bibit kakao sambung pucuk di Desa Alebo, Konawe Selatan.",
+};
 
 // searchParams asinkron sejak Next 16.
 export default async function HalamanMasuk({
@@ -11,9 +17,21 @@ export default async function HalamanMasuk({
   const { lanjut, sesi } = await searchParams;
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 text-center">
+    /*
+     * Dua kolom di layar lebar: informasi persemaian di kiri, pintu masuk di
+     * kanan. Di layar sempit informasinya turun ke BAWAH form — pengunjung
+     * yang datang untuk masuk tidak boleh harus menggulir melewati angka
+     * dulu, sedangkan yang datang untuk melihat angka memang sedang menjelajah.
+     */
+    <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center gap-8 p-4 py-10 lg:flex-row lg:items-center lg:gap-10">
+      <div className="order-2 min-w-0 flex-1 lg:order-1">
+        <Suspense fallback={null}>
+          <InfoPublik />
+        </Suspense>
+      </div>
+
+      <div className="order-1 w-full shrink-0 lg:order-2 lg:w-80">
+        <div className="mb-6 text-center lg:text-left">
           <h1 className="text-lg font-semibold tracking-tight">SIMBIBIT</h1>
           <p className="mt-1 text-xs text-redup">
             Sistem Manajemen Persemaian Benih Kakao Sambung Pucuk
@@ -33,7 +51,7 @@ export default async function HalamanMasuk({
           <FormMasuk lanjut={lanjut} />
         </div>
 
-        <p className="mt-4 text-center text-xs text-redup">
+        <p className="mt-4 text-center text-xs text-redup lg:text-left">
           CV Bangun Nusa Sejahtera
         </p>
       </div>
