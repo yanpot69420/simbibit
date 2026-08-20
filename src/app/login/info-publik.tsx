@@ -12,9 +12,19 @@
  */
 
 import { angka, tanggalPanjang } from "@/lib/utils";
-import { KEADAAN, LABEL_KEADAAN } from "@/lib/keadaan-bedeng";
-import { BarKomposisi, TitikKeadaan } from "@/components/komposisi";
+import { BatangKeadaan } from "@/components/komposisi";
 import { ringkasPublik } from "@/lib/publik";
+
+/**
+ * Foto lapangan. Sengaja dipilih yang memperlihatkan pekerjaan, bukan potret
+ * orang — panel ini tentang persemaiannya. Pemilik data menyatakan pekerja
+ * yang tampak sudah memberi persetujuan untuk ditayangkan.
+ */
+const FOTO = [
+  { src: "/lapangan/sambung-siang.jpg", alt: "Dua pekerja menyambung bibit kakao di bawah naungan paranet" },
+  { src: "/lapangan/sambung-malam.jpg", alt: "Penyambungan berlanjut pada malam hari dengan lampu kepala" },
+  { src: "/lapangan/entres.jpg", alt: "Batang entres dipotong sebelum dipakai menyambung" },
+];
 
 export async function InfoPublik() {
   /*
@@ -43,8 +53,6 @@ export async function InfoPublik() {
     return null;
   }
 
-  const terisi = KEADAAN.filter((k) => data.keadaan[k] > 0);
-
   return (
     /*
      * Kelas tata letak menempel di sini, bukan di pembungkus pada page.tsx.
@@ -53,46 +61,43 @@ export async function InfoPublik() {
      * selebar `flex-1` tetap memakan ruang dan form masuk terdorong melenceng
      * dari tengah pada keadaan yang justru paling perlu terlihat rapi.
      */
-    <section className="order-2 min-w-0 flex-1 space-y-4 lg:order-1">
-      <div>
-        <h2 className="text-base font-semibold tracking-tight">
+    <section className="order-2 min-w-0 flex-1 lg:order-1">
+      {/*
+        Kartu buram di atas foto, bukan teks langsung di atas fotonya.
+        Foto lapangan terangnya berubah-ubah dari satu bagian ke bagian lain,
+        dan teks putih di atasnya hanya terbaca selama kebetulan jatuh di
+        bagian yang gelap. Dengan kartu, kontras teksnya tidak lagi bergantung
+        pada gambar apa pun yang dipasang di belakangnya.
+      */}
+      <div className="rounded-xl border border-garis bg-kertas/95 p-5 shadow-[0_2px_12px_rgba(16,24,40,.10)] backdrop-blur-sm sm:p-6">
+        <h2 className="text-base leading-snug font-semibold tracking-tight">
           Persemaian Benih Kakao Sambung Pucuk
         </h2>
         <p className="mt-1 text-xs text-redup">
           Desa Alebo, Kecamatan Konda, Kabupaten Konawe Selatan
         </p>
-      </div>
 
-      <div className="rounded-lg border border-garis bg-kertas p-4 shadow-[0_1px_3px_rgba(0,0,0,.06)]">
-        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+        <div className="mt-5 flex flex-wrap items-baseline gap-x-8 gap-y-3">
           <div>
-            <div className="tabular text-2xl leading-none font-semibold tracking-tight">
+            <div className="tabular text-3xl leading-none font-semibold tracking-tight">
               {angka(data.totalBibit)}
             </div>
-            <div className="mt-1 text-xs text-redup">bibit di persemaian</div>
+            <div className="mt-1.5 text-xs text-redup">bibit di persemaian</div>
           </div>
           <div>
-            <div className="tabular text-2xl leading-none font-semibold tracking-tight">
+            <div className="tabular text-3xl leading-none font-semibold tracking-tight">
               {angka(data.tersalur)}
             </div>
-            <div className="mt-1 text-xs text-redup">bibit sudah disalurkan</div>
+            <div className="mt-1.5 text-xs text-redup">bibit sudah disalurkan</div>
           </div>
         </div>
 
-        {terisi.length > 0 && (
-          <div className="mt-4">
-            <BarKomposisi keadaan={data.keadaan} tinggi="h-2.5" />
-            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-              {terisi.map((k) => (
-                <li key={k} className="flex items-center gap-1.5 text-xs">
-                  <TitikKeadaan keadaan={k} />
-                  <span className="text-redup">{LABEL_KEADAAN[k]}</span>
-                  <span className="tabular font-medium">{angka(data.keadaan[k])}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <div className="mt-5 border-t border-garis pt-4">
+          <p className="mb-3 text-xs font-medium text-redup">
+            Bibit menurut tahapnya
+          </p>
+          <BatangKeadaan keadaan={data.keadaan} />
+        </div>
 
         <dl className="mt-4 grid gap-x-6 gap-y-2 border-t border-garis pt-3 text-xs sm:grid-cols-2">
           <div className="flex justify-between gap-3">
@@ -110,18 +115,41 @@ export async function InfoPublik() {
             </div>
           )}
         </dl>
-      </div>
 
-      {/*
-        Tanggal acuan SELALU disebut. Angka produksi tanpa tanggal mudah
-        dikutip sebagai keadaan hari ini padahal ia potret pekan lalu.
-      */}
-      <p className="text-xs text-samar">
-        Angka per {tanggalPanjang(data.tanggalAcuan)}
-        {data.dariSnapshot
-          ? " — dibekukan dari laporan mingguan, sama dengan yang dilaporkan resmi."
-          : " — angka berjalan; laporan mingguan pertama belum dibekukan."}
-      </p>
+        {/*
+          `loading="lazy"` dan ukuran eksplisit: `next/image` sengaja dimatikan
+          di next.config (optimizer beserta sharp tidak dipasang), jadi lebar
+          dan tinggi harus disebut sendiri supaya tata letak tidak melompat
+          saat gambarnya selesai dimuat.
+        */}
+        <ul className="mt-4 grid grid-cols-3 gap-2">
+          {FOTO.map((f) => (
+            <li key={f.src}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- optimizer next/image dimatikan di next.config */}
+              <img
+                src={f.src}
+                alt={f.alt}
+                width={640}
+                height={853}
+                loading="lazy"
+                decoding="async"
+                className="aspect-[4/3] w-full rounded-md border border-garis object-cover"
+              />
+            </li>
+          ))}
+        </ul>
+
+        {/*
+          Tanggal acuan SELALU disebut. Angka produksi tanpa tanggal mudah
+          dikutip sebagai keadaan hari ini padahal ia potret pekan lalu.
+        */}
+        <p className="mt-3 text-[11px] leading-tight text-samar">
+          Angka per {tanggalPanjang(data.tanggalAcuan)}
+          {data.dariSnapshot
+            ? " — dibekukan dari laporan mingguan, sama dengan yang dilaporkan resmi."
+            : " — angka berjalan; laporan mingguan pertama belum dibekukan."}
+        </p>
+      </div>
     </section>
   );
 }
