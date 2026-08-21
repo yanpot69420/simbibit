@@ -54,7 +54,14 @@ export function ImportMilestoneUI() {
           }
         >
           {commit.sukses ? (
-            <Pesan nada="baik">{commit.sukses}</Pesan>
+            <div className="space-y-2">
+              <Pesan nada="baik">{commit.sukses}</Pesan>
+              {/* Selisih hasil rekonsiliasi disebut di sini, bukan hanya
+                  ditandai di database: berkas ratusan baris yang seluruhnya
+                  "berhasil" padahal separuhnya tidak balance akan dianggap
+                  beres kalau angkanya tidak pernah muncul di layar. */}
+              {commit.peringatan && <Pesan nada="ingat">{commit.peringatan}</Pesan>}
+            </div>
           ) : (
             <>
               <p className="mb-3 text-xs text-redup">

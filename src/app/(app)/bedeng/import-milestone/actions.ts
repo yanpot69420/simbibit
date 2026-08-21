@@ -11,9 +11,11 @@ import { MAKS_JUMLAH } from "@/lib/validasi";
 import {
   bolehMajuTanggalSambung,
   hitungKeluar,
+  hitungRekonsiliasi,
   STATUS_SETELAH,
   TAHAP_TERCAPAI,
   TAHAP_URUT,
+  type Pelaksana,
 } from "@/lib/milestone";
 import {
   parseMilestone,
@@ -64,7 +66,13 @@ export async function pratinjauMilestone(
   const [varietasRows, bedengRows, adaRows] = await Promise.all([
     db.select().from(masterVarietas).where(eq(masterVarietas.tipe, "entres")),
     db
-      .select({ id: bedeng.id, nomor: bedeng.nomor, kodeBlok: blok.kode, aktif: bedeng.aktif })
+      .select({
+        id: bedeng.id,
+        nomor: bedeng.nomor,
+        kodeBlok: blok.kode,
+        aktif: bedeng.aktif,
+        klonEntresId: bedeng.klonEntresId,
+      })
       .from(bedeng)
       .innerJoin(blok, eq(blok.id, bedeng.blokId)),
     db
@@ -78,6 +86,7 @@ export async function pratinjauMilestone(
 
   const petaBedeng = new Map(bedengRows.map((b) => [`${b.kodeBlok}-${b.nomor}`, b]));
   const petaKlon = new Map(varietasRows.map((v) => [v.nama.toLowerCase(), v.id]));
+  const namaKlon = new Map(varietasRows.map((v) => [v.id, v.nama]));
   const sudahAda = new Set(adaRows.map((r) => `${r.bedengId}|${r.tahap}|${r.tanggal}`));
 
   const baris: BarisPratinjauMs[] = parsed.valid.map((r) => {
@@ -105,6 +114,33 @@ export async function pratinjauMilestone(
         bedengId: bd.id,
         klonId,
         peringatan: "Bedeng nonaktif — riwayatnya dibekukan.",
+      };
+    }
+
+    /*
+     * Invariant keras: satu bedeng satu klon entres (PRD §7.1, keputusan A4).
+     *
+     * Aturan yang sama sudah ditegakkan mutasi dan form sambung. Jalur import
+     * dulu MENIMPA `bedeng.klonEntresId` tanpa membandingkan, sehingga satu
+     * klon keliru di satu baris Excel mengubah identitas bedeng tanpa alasan
+     * dan tanpa jejak di tabel koreksi. Aturan yang hanya berlaku di sebagian
+     * jalur bukan invariant, melainkan kebiasaan.
+     */
+    if (
+      r.tahap === "sambung" &&
+      klonId !== null &&
+      bd.klonEntresId !== null &&
+      klonId !== bd.klonEntresId
+    ) {
+      return {
+        ...r,
+        cocok: false,
+        bedengId: bd.id,
+        klonId,
+        peringatan:
+          `Bedeng ini berklon ${namaKlon.get(bd.klonEntresId) ?? "(tidak dikenal)"}, ` +
+          `berkas menyebut ${r.klon}. Satu bedeng hanya boleh satu klon entres — ` +
+          `betulkan berkasnya, atau ubah klon bedeng lewat "Ganti klon entres" di halaman bedeng.`,
       };
     }
 
@@ -148,7 +184,7 @@ export async function pratinjauMilestone(
   };
 }
 
-export type HasilCommitMs = { galat?: string; sukses?: string };
+export type HasilCommitMs = { galat?: string; sukses?: string; peringatan?: string };
 
 const barisCommit = z.object({
   blok: z.string().trim().regex(/^[A-Z0-9]{1,8}$/),
@@ -233,6 +269,33 @@ export async function commitMilestone(
   }
 
   /*
+   * Invariant klon diperiksa ULANG di sini, bukan cukup di pratinjau.
+   * Isi pratinjau datang dari klien dan bisa disunting sebelum dikirim balik;
+   * penjagaan yang hanya hidup di sana bukan penjagaan.
+   */
+  const klonBedeng = await db
+    .select({ id: bedeng.id, klonEntresId: bedeng.klonEntresId })
+    .from(bedeng)
+    .where(inArray(bedeng.id, [...new Set(rows.map((r) => r.bedengId))]));
+  const petaKlonBedeng = new Map(klonBedeng.map((b) => [b.id, b.klonEntresId]));
+  const bentrok = rows.filter(
+    (r) =>
+      r.tahap === "sambung" &&
+      r.klonId != null &&
+      petaKlonBedeng.get(r.bedengId) != null &&
+      petaKlonBedeng.get(r.bedengId) !== r.klonId,
+  );
+  if (bentrok.length > 0) {
+    const daftar = [...new Set(bentrok.map((b) => `${b.blok}-${b.nomor}`))].join(", ");
+    return {
+      galat:
+        `Ditolak: ${bentrok.length} baris memakai klon entres yang berbeda dari klon ` +
+        `bedengnya (${daftar}). Satu bedeng hanya boleh berisi satu klon entres ` +
+        `(PRD §7.1). Ulangi dari langkah unggah setelah berkasnya dibetulkan.`,
+    };
+  }
+
+  /*
    * Diurutkan menurut tahap lalu tanggal supaya status bedeng berakhir pada
    * tahap TERTINGGI di berkas, berapa pun urutan barisnya di Excel.
    */
@@ -244,19 +307,40 @@ export async function commitMilestone(
 
   let ditulis = 0;
   let diperbarui = 0;
+  let berselisih = 0;
   const statusAkhir = new Map<number, string>();
   const sambungAkhir = new Map<number, string>();
+  /** Bedeng yang tersentuh; dipakai audit dan pesan hasil setelah transaksi. */
+  let idBedeng: number[] = [];
+  /** Baris yang ditulis, untuk dihitung rekonsiliasinya setelah semua masuk. */
+  const tersentuh: {
+    id: number;
+    bedengId: number;
+    tahap: TahapMassal;
+    tanggal: string;
+    masuk: number | null;
+  }[] = [];
 
+  /*
+   * SATU TRANSAKSI untuk seluruh berkas.
+   *
+   * Sebelumnya tiap baris ditulis sendiri-sendiri, sehingga kegagalan di baris
+   * ke-200 meninggalkan 199 baris pertama sudah tersimpan — berkas 222 baris
+   * bisa berhenti separuh jalan tanpa ada yang tahu di mana batasnya, dan
+   * mengulang unggahnya menimpa sebagian sambil menambah sisanya. Dengan
+   * transaksi, berkas masuk seluruhnya atau tidak sama sekali.
+   */
+  await db.transaction(async (tx) => {
   for (const r of urut) {
     // Batch penampung; dibuat sekali per bedeng bila belum ada.
-    let [bt] = await db
+    let [bt] = await tx
       .select()
       .from(batch)
       .where(eq(batch.bedengAwalId, r.bedengId))
       .orderBy(asc(batch.id))
       .limit(1);
     if (!bt) {
-      [bt] = await db
+      [bt] = await tx
         .insert(batch)
         .values({
           kode: `BL-${r.blok}${r.nomor}`,
@@ -267,11 +351,31 @@ export async function commitMilestone(
         })
         .returning();
     } else if (r.tahap === "semai" && bt.jumlahAwal === null) {
-      await db
+      await tx
         .update(batch)
         .set({ jumlahAwal: r.jumlah, tanggalSemai: r.tanggal })
         .where(eq(batch.id, bt.id));
     }
+
+    /*
+     * Populasi yang MASUK ke tahap ini — bahan rekonsiliasi.
+     *
+     * Template massal hanya punya kolom "Jumlah" dan "Jumlah 2", dan artinya
+     * berpasangan: yang lanjut dan yang tertinggal. Jumlah keduanya adalah
+     * populasi yang dinilai pada tahap itu — disambung + sisa, berhasil +
+     * gagal, layak + reject. Untuk semai dan kesiapan, "Jumlah" sudah berarti
+     * populasinya sendiri.
+     *
+     * Angka ini TIDAK disimpan ke kolom `jumlahMasuk`. Menyimpannya akan
+     * mengubah `corong()` di kpi.ts, yang mengambil milestone paling awal
+     * ber-`jumlah_masuk` sebagai populasi — bedeng baseline yang masuk sistem
+     * langsung di tahap sambung tiba-tiba akan ikut terhitung. Ia hanya dipakai
+     * untuk menghitung selisih.
+     */
+    const masukRekon =
+      r.tahap === "semai" || r.tahap === "kesiapan_batang_bawah"
+        ? r.jumlah
+        : r.jumlah + (r.jumlah2 ?? 0);
 
     const angka = kolomJumlah(r.tahap, r.jumlah, r.jumlah2);
     const isi = {
@@ -287,7 +391,7 @@ export async function commitMilestone(
       catatan: r.catatan ?? undefined,
     };
 
-    const [ada] = await db
+    const [ada] = await tx
       .select({ id: catatanTahap.id })
       .from(catatanTahap)
       .where(
@@ -299,30 +403,48 @@ export async function commitMilestone(
       )
       .limit(1);
 
+    let idCatatan: number;
     if (ada) {
-      await db.update(catatanTahap).set(isi).where(eq(catatanTahap.id, ada.id));
+      await tx.update(catatanTahap).set(isi).where(eq(catatanTahap.id, ada.id));
+      idCatatan = ada.id;
       diperbarui++;
     } else {
-      await db.insert(catatanTahap).values({
-        bedengId: r.bedengId,
-        batchId: bt.id,
-        tahap: r.tahap,
-        tanggalAktivitas: r.tanggal,
-        sumberData: "baseline",
-        createdBy: sesi.userId,
-        ...isi,
-      });
+      const [baru] = await tx
+        .insert(catatanTahap)
+        .values({
+          bedengId: r.bedengId,
+          batchId: bt.id,
+          tahap: r.tahap,
+          tanggalAktivitas: r.tanggal,
+          sumberData: "baseline",
+          createdBy: sesi.userId,
+          ...isi,
+        })
+        .returning({ id: catatanTahap.id });
+      idCatatan = baru.id;
       ditulis++;
     }
+    tersentuh.push({
+      id: idCatatan,
+      bedengId: r.bedengId,
+      tahap: r.tahap,
+      tanggal: r.tanggal,
+      masuk: masukRekon,
+    });
 
     statusAkhir.set(r.bedengId, STATUS_SETELAH[r.tahap]);
     if (r.tahap === "sambung") {
-      // Klon boleh langsung ditulis; tanggalnya ditahan dulu (lihat di bawah).
-      if (r.klonId) {
-        await db
+      /*
+       * Klon hanya DIISI bila bedeng belum berklon. Menggantinya dengan yang
+       * berbeda sudah ditolak di awal fungsi ini; jalur sahnya adalah aksi
+       * "Ganti klon entres" yang menuntut alasan dan tercatat permanen.
+       */
+      if (r.klonId && petaKlonBedeng.get(r.bedengId) == null) {
+        await tx
           .update(bedeng)
           .set({ klonEntresId: r.klonId })
           .where(eq(bedeng.id, r.bedengId));
+        petaKlonBedeng.set(r.bedengId, r.klonId);
       }
       const kini = sambungAkhir.get(r.bedengId);
       if (!kini || r.tanggal > kini) sambungAkhir.set(r.bedengId, r.tanggal);
@@ -340,8 +462,8 @@ export async function commitMilestone(
    * tanggal yang mundur memunculkan tunggakan palsu untuk bedeng yang sudah
    * selesai dimonitor.
    */
-  const idBedeng = [...new Set([...statusAkhir.keys(), ...sambungAkhir.keys()])];
-  const posisi = await db
+    idBedeng = [...new Set([...statusAkhir.keys(), ...sambungAkhir.keys()])];
+  const posisi = await tx
     .select({
       id: bedeng.id,
       status: bedeng.status,
@@ -367,9 +489,41 @@ export async function commitMilestone(
     }
 
     if (Object.keys(patch).length > 0) {
-      await db.update(bedeng).set(patch).where(eq(bedeng.id, b.id));
+      await tx.update(bedeng).set(patch).where(eq(bedeng.id, b.id));
     }
   }
+
+    /*
+     * REKONSILIASI, dihitung setelah seluruh baris masuk.
+     *
+     * Sebelum ini import sama sekali tidak menghitungnya: `selisihBelumDijelaskan`
+     * tidak pernah diset, sehingga baris hasil import tidak pernah muncul di
+     * Daftar tunggakan maupun Laporan rekonsiliasi. Import karenanya menjadi
+     * pintu belakang yang melewati seluruh kontrol integritas yang ditegakkan
+     * form — "monitoring berhasil 50.000" pada bedeng yang hanya 5.000
+     * disambung masuk tanpa satu pun tanda.
+     *
+     * Dihitung SETELAH semua tulis, bukan per baris saat menulis: satu berkas
+     * bisa memuat beberapa tahap untuk bedeng yang sama, dan tahap berikutnya
+     * hanya bisa dibandingkan bila tahap sebelumnya sudah ada di tabel.
+     * Pembacaannya lewat `tx` yang sama — dari luar transaksi, baris yang belum
+     * di-commit tidak terlihat dan hasilnya akan menghitung keadaan lama.
+     */
+    for (const t of tersentuh) {
+      const rekon = await hitungRekonsiliasi(
+        t.bedengId,
+        t.tahap,
+        t.masuk,
+        t.tanggal,
+        tx as Pelaksana,
+      );
+      if (!rekon.seimbang) berselisih++;
+      await tx
+        .update(catatanTahap)
+        .set({ selisihBelumDijelaskan: !rekon.seimbang })
+        .where(eq(catatanTahap.id, t.id));
+    }
+  });
 
   await catatAudit(
     sesi,
@@ -377,7 +531,7 @@ export async function commitMilestone(
     "catatan_tahap",
     null,
     `Import riwayat milestone: ${ditulis} catatan baru, ${diperbarui} diperbarui, ` +
-      `${idBedeng.length} bedeng terpengaruh`,
+      `${idBedeng.length} bedeng terpengaruh, ${berselisih} baris berselisih`,
   );
   revalidatePath("/bedeng");
 
@@ -386,5 +540,16 @@ export async function commitMilestone(
       `${ditulis} catatan baru ditulis` +
       (diperbarui > 0 ? `, ${diperbarui} catatan diperbarui` : "") +
       `, menyentuh ${idBedeng.length} bedeng.`,
+    /*
+     * Selisih disebut di layar, bukan hanya ditandai di database. Berkas ratusan
+     * baris yang seluruhnya "berhasil" padahal separuhnya tidak balance akan
+     * dianggap beres oleh operator kalau angkanya tidak pernah muncul.
+     */
+    peringatan:
+      berselisih > 0
+        ? `${berselisih} baris jumlahnya tidak balance dengan tahap sebelumnya dan ` +
+          `ditandai selisih. Data tetap tersimpan (PRD §7.2) — periksa di Laporan ` +
+          `rekonsiliasi atau lewat Daftar tunggakan.`
+        : undefined,
   };
 }

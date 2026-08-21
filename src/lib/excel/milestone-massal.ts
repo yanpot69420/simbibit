@@ -1,6 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
-import { MAKS_JUMLAH } from "@/lib/validasi";
+import { MAKS_JUMLAH, alasanTanggalTidakSah } from "@/lib/validasi";
 
 /**
  * Import milestone historis secara massal.
@@ -158,6 +158,16 @@ export async function parseMilestone(buffer: Buffer): Promise<HasilParseMileston
     }
     if (!tanggal) {
       return void galat.push({ baris: n, pesan: "Tanggal kosong atau bukan YYYY-MM-DD." });
+    }
+    /*
+     * Pola saja tidak cukup. Sel bertipe teks bisa berisi "2026-02-31" yang
+     * lolos regex lalu ditolak Postgres di tengah proses tulis, dan tanggal di
+     * masa depan lolos sepenuhnya. Pemeriksanya sama persis dengan yang dipakai
+     * form (`lib/validasi.ts`), jadi kedua jalur menolak hal yang sama.
+     */
+    const alasan = alasanTanggalTidakSah(tanggal);
+    if (alasan) {
+      return void galat.push({ baris: n, pesan: `Tanggal ${tanggal} ${alasan}.` });
     }
 
     const j1 = angkaDari(teks(5));
