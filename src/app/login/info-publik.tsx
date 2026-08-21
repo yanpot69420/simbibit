@@ -1,5 +1,5 @@
 /**
- * Panel informasi persemaian yang tampil TANPA MASUK.
+ * Isi informasi persemaian yang tampil TANPA MASUK.
  *
  * Ditempatkan di halaman login, bukan di rute publik tersendiri: seluruh rute
  * lain memang sudah dialihkan ke sini oleh `proxy.ts`, sehingga halaman ini
@@ -11,13 +11,14 @@
  * menambah data di sini dengan memanggil kpi.ts atau kueri sendiri.
  */
 
-import { angka, tanggalPanjang } from "@/lib/utils";
+import { angka, angkaRingkas, tanggalPanjang } from "@/lib/utils";
 import { BatangKeadaan } from "@/components/komposisi";
-import { ringkasPublik } from "@/lib/publik";
+import { cn } from "@/lib/utils";
+import type { RingkasPublik } from "@/lib/publik";
 
 /**
  * Foto lapangan. Sengaja dipilih yang memperlihatkan pekerjaan, bukan potret
- * orang — panel ini tentang persemaiannya. Pemilik data menyatakan pekerja
+ * orang — bagian ini tentang persemaiannya. Pemilik data menyatakan pekerja
  * yang tampak sudah memberi persetujuan untuk ditayangkan.
  */
 const FOTO = [
@@ -27,140 +28,165 @@ const FOTO = [
 ];
 
 /**
- * Galeri foto lapangan — komponen TERPISAH dan tanpa data.
+ * Empat angka utama.
  *
- * Dipisah dari `InfoPublik` karena ia tidak menyentuh database sama sekali:
- * saat angkanya gagal diambil, foto tetap boleh tampil sehingga halaman tidak
- * kembali kosong melompong. Tempatnya juga berbeda — ia mengisi kolom kanan
- * di bawah kartu masuk, supaya tinggi kedua kolom tidak berselisih jauh.
+ * Panduan dashboard publik menyarankan tiga sampai lima angka besar dan
+ * sisanya sebagai rincian. Sebelumnya halaman ini menayangkan dua belas angka
+ * sekaligus — dua besar, tujuh batang, tiga statistik — sehingga tidak ada
+ * yang menonjol dan tidak ada cerita yang terbaca. Empat ini menyusun satu
+ * kalimat: dari sekian bibit, sekian sudah disambung, sekian siap salur,
+ * sekian sudah sampai ke petani.
+ *
+ * `nada` membedakan penempatannya: di atas foto teksnya putih, di dalam panel
+ * putih teksnya gelap. Isi dan urutannya persis sama supaya pengunjung yang
+ * berpindah antar keduanya tidak perlu mencocokkan ulang.
  */
+export function AngkaUtama({
+  data,
+  nada,
+  className,
+}: {
+  data: RingkasPublik;
+  nada: "terang" | "gelap";
+  className?: string;
+}) {
+  const terang = nada === "terang";
+  const butir: { nilai: number; label: string; utama?: boolean }[] = [
+    { nilai: data.totalBibit, label: "bibit di persemaian", utama: true },
+    { nilai: data.sudahDisambung, label: "sudah disambung" },
+    { nilai: data.siapSalur, label: "siap salur" },
+    { nilai: data.tersalur, label: "sudah disalurkan" },
+  ];
+
+  return (
+    /*
+      Tiga kolom, dan yang pertama merentang penuh: satu angka besar di atas
+      lalu tiga pendamping sejajar di bawahnya. Dengan dua kolom, empat butir
+      menyisakan satu sel kosong di pojok yang terbaca sebagai kelalaian tata
+      letak, bukan sebagai ruang.
+    */
+    <dl className={cn("grid grid-cols-3 gap-x-5 gap-y-4", className)}>
+      {butir.map((b) => (
+        <div key={b.label} className={cn(b.utama && "col-span-3")}>
+          <dd
+            className={cn(
+              "tabular leading-none font-semibold tracking-tight",
+              b.utama ? "text-4xl sm:text-5xl" : "text-xl sm:text-2xl",
+              terang ? "text-white" : "text-tinta",
+            )}
+          >
+            {angka(b.nilai)}
+          </dd>
+          <dt
+            className={cn(
+              "mt-2 text-xs",
+              terang ? "text-rimba-teks" : "text-redup",
+            )}
+          >
+            {b.label}
+          </dt>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Galeri foto lapangan — tanpa data, jadi ia tidak bisa ikut gagal. */
 export function GaleriLapangan() {
   return (
-    <div className="rounded-xl border border-garis bg-kertas/95 p-3 shadow-[0_2px_12px_rgba(16,24,40,.10)] backdrop-blur-sm">
-      <ul className="grid grid-cols-3 gap-2">
-        {FOTO.map((f) => (
-          <li key={f.src}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- optimizer next/image dimatikan di next.config */}
-            <img
-              src={f.src}
-              alt={f.alt}
-              width={640}
-              height={853}
-              loading="lazy"
-              decoding="async"
-              className="aspect-[4/3] w-full rounded-md border border-garis object-cover"
-            />
-          </li>
-        ))}
-      </ul>
-      <p className="mt-2 text-center text-[11px] leading-tight text-samar">
-        Penyambungan di persemaian Alebo, Agustus 2026
+    <ul className="grid grid-cols-3 gap-2">
+      {FOTO.map((f) => (
+        <li key={f.src}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- optimizer next/image dimatikan di next.config */}
+          <img
+            src={f.src}
+            alt={f.alt}
+            width={640}
+            height={853}
+            loading="lazy"
+            decoding="async"
+            className="aspect-[4/3] w-full rounded-md border border-garis object-cover"
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Tampilan "Rincian tahap" pada panel kanan.
+ *
+ * Di layar lebar, empat angka utama sudah tampil di atas foto sebelah kiri,
+ * jadi di sini ia disembunyikan agar tidak diulang. Di layar sempit panel
+ * kirinya menyusut jadi kepala halaman tanpa angka — di situ angkanya justru
+ * dibutuhkan, sehingga ia muncul kembali.
+ */
+export function RincianTahap({ data }: { data: RingkasPublik }) {
+  return (
+    <div className="space-y-5">
+      <AngkaUtama data={data} nada="gelap" className="lg:hidden" />
+
+      <div>
+        <h2 className="text-sm font-semibold tracking-tight">
+          Bibit menurut tahapnya
+        </h2>
+        <p className="mt-1 mb-3 text-[11px] leading-tight text-samar">
+          Panjang batang dibandingkan terhadap tahap terbesar, bukan terhadap
+          total — kalau tidak, enam dari tujuh akan berdempet di ujung kiri.
+        </p>
+        <BatangKeadaan keadaan={data.keadaan} />
+      </div>
+
+      <dl className="grid gap-x-6 gap-y-2 border-t border-garis pt-3 text-xs">
+        <div className="flex justify-between gap-3">
+          <dt className="text-redup">Blok</dt>
+          <dd className="tabular">{angka(data.jumlahBlok)}</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-redup">Bedeng</dt>
+          <dd className="tabular">{angka(data.jumlahBedeng)}</dd>
+        </div>
+        {data.klon.length > 0 && (
+          <div className="flex justify-between gap-3">
+            <dt className="text-redup">Klon entres</dt>
+            <dd className="text-right">{data.klon.join(" · ")}</dd>
+          </div>
+        )}
+      </dl>
+
+      <div className="border-t border-garis pt-4">
+        <GaleriLapangan />
+        <p className="mt-2 text-center text-[11px] leading-tight text-samar">
+          Penyambungan di persemaian Alebo, Agustus 2026
+        </p>
+      </div>
+
+      {/*
+        Tanggal acuan SELALU disebut. Angka produksi tanpa tanggal mudah
+        dikutip sebagai keadaan hari ini padahal ia potret pekan lalu.
+      */}
+      <p className="border-t border-garis pt-3 text-[11px] leading-tight text-samar">
+        Angka per {tanggalPanjang(data.tanggalAcuan)}
+        {data.dariSnapshot
+          ? " — dibekukan dari laporan mingguan, sama dengan yang dilaporkan resmi."
+          : " — angka berjalan; laporan mingguan pertama belum dibekukan."}
       </p>
     </div>
   );
 }
 
-export async function InfoPublik() {
-  /*
-   * Kegagalan mengambil angka TIDAK BOLEH menjatuhkan halaman login.
-   *
-   * Sebelum ini halaman login sama sekali tidak menyentuh database, sehingga
-   * ia tetap tampil walau Postgres sedang bermasalah. Menambahkan panel ini
-   * tanpa penjaga akan membalik keadaan itu: satu gangguan database membuat
-   * operator tidak bisa membuka layar masuk sama sekali — persis saat ia
-   * paling butuh tahu apa yang terjadi. Panelnya boleh hilang; pintunya tidak.
-   */
-  let data: Awaited<ReturnType<typeof ringkasPublik>>;
-  try {
-    data = await ringkasPublik();
-  } catch (e) {
-    /*
-     * Ditelan supaya halaman tetap tampil, tetapi TIDAK didiamkan: tanpa baris
-     * ini panel bisa lenyap berhari-hari tanpa seorang pun tahu, karena
-     * pengunjung yang tidak melihatnya juga tidak tahu ia seharusnya ada.
-     * Satu-satunya yang bisa menyadari adalah log server.
-     */
-    console.error(
-      "[publik] gagal mengambil ringkasan; panel disembunyikan:",
-      e instanceof Error ? e.message : e,
-    );
-    return null;
-  }
-
+/** Ringkasan satu baris untuk kepala halaman di layar sempit. */
+export function RingkasSatuBaris({ data }: { data: RingkasPublik }) {
   return (
-    /*
-     * Kelas tata letak menempel di sini, bukan di pembungkus pada page.tsx.
-     * Saat panel gagal tampil, komponen ini mengembalikan null dan seluruh
-     * elemennya ikut hilang — kalau kelasnya ada di pembungkus, div kosong
-     * selebar `flex-1` tetap memakan ruang dan form masuk terdorong melenceng
-     * dari tengah pada keadaan yang justru paling perlu terlihat rapi.
-     */
-    <section className="order-2 min-w-0 lg:order-1">
-      {/*
-        Kartu buram di atas foto, bukan teks langsung di atas fotonya.
-        Foto lapangan terangnya berubah-ubah dari satu bagian ke bagian lain,
-        dan teks putih di atasnya hanya terbaca selama kebetulan jatuh di
-        bagian yang gelap. Dengan kartu, kontras teksnya tidak lagi bergantung
-        pada gambar apa pun yang dipasang di belakangnya.
-      */}
-      <div className="rounded-xl border border-garis bg-kertas/95 p-5 shadow-[0_2px_12px_rgba(16,24,40,.10)] backdrop-blur-sm sm:p-6">
-        <h2 className="text-base leading-snug font-semibold tracking-tight">
-          Persemaian Benih Kakao Sambung Pucuk
-        </h2>
-        <p className="mt-1 text-xs text-redup">
-          Desa Alebo, Kecamatan Konda, Kabupaten Konawe Selatan
-        </p>
-
-        <div className="mt-5 flex flex-wrap items-baseline gap-x-8 gap-y-3">
-          <div>
-            <div className="tabular text-3xl leading-none font-semibold tracking-tight">
-              {angka(data.totalBibit)}
-            </div>
-            <div className="mt-1.5 text-xs text-redup">bibit di persemaian</div>
-          </div>
-          <div>
-            <div className="tabular text-3xl leading-none font-semibold tracking-tight">
-              {angka(data.tersalur)}
-            </div>
-            <div className="mt-1.5 text-xs text-redup">bibit sudah disalurkan</div>
-          </div>
-        </div>
-
-        <div className="mt-5 border-t border-garis pt-4">
-          <p className="mb-3 text-xs font-medium text-redup">
-            Bibit menurut tahapnya
-          </p>
-          <BatangKeadaan keadaan={data.keadaan} />
-        </div>
-
-        <dl className="mt-4 grid gap-x-6 gap-y-2 border-t border-garis pt-3 text-xs sm:grid-cols-2">
-          <div className="flex justify-between gap-3">
-            <dt className="text-redup">Blok</dt>
-            <dd className="tabular">{angka(data.jumlahBlok)}</dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-redup">Bedeng</dt>
-            <dd className="tabular">{angka(data.jumlahBedeng)}</dd>
-          </div>
-          {data.klon.length > 0 && (
-            <div className="flex justify-between gap-3 sm:col-span-2">
-              <dt className="text-redup">Klon entres</dt>
-              <dd className="text-right">{data.klon.join(" · ")}</dd>
-            </div>
-          )}
-        </dl>
-
-        {/*
-          Tanggal acuan SELALU disebut. Angka produksi tanpa tanggal mudah
-          dikutip sebagai keadaan hari ini padahal ia potret pekan lalu.
-        */}
-        <p className="mt-3 text-[11px] leading-tight text-samar">
-          Angka per {tanggalPanjang(data.tanggalAcuan)}
-          {data.dariSnapshot
-            ? " — dibekukan dari laporan mingguan, sama dengan yang dilaporkan resmi."
-            : " — angka berjalan; laporan mingguan pertama belum dibekukan."}
-        </p>
-      </div>
-    </section>
+    <p className="text-xs text-rimba-teks">
+      <span className="tabular font-semibold text-white">
+        {angkaRingkas(data.totalBibit)}
+      </span>{" "}
+      bibit di persemaian ·{" "}
+      <span className="tabular font-semibold text-white">
+        {angkaRingkas(data.tersalur)}
+      </span>{" "}
+      sudah disalurkan
+    </p>
   );
 }

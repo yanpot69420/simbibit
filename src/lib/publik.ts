@@ -33,6 +33,15 @@ export type RingkasPublik = {
   dariSnapshot: boolean;
   totalBibit: number;
   keadaan: Record<Keadaan, number>;
+  /**
+   * Bibit di persemaian yang sudah MELEWATI penyambungan dan masih hidup:
+   * tersambung + lolos monitoring + perlu perawatan + siap salur. Bagian dari
+   * `totalBibit`, dan TIDAK memuat yang sudah tersalur — yang itu sudah keluar
+   * dari persemaian dan punya angkanya sendiri.
+   */
+  sudahDisambung: number;
+  /** Lolos seleksi dan siap masuk BAST; bagian dari `sudahDisambung`. */
+  siapSalur: number;
   tersalur: number;
   jumlahBlok: number;
   jumlahBedeng: number;
@@ -42,6 +51,23 @@ export type RingkasPublik = {
 
 const nolKeadaan = () =>
   Object.fromEntries(KEADAAN.map((k) => [k, 0])) as Record<Keadaan, number>;
+
+/**
+ * Empat angka utama halaman depan diturunkan di SATU tempat.
+ *
+ * Panduan dashboard publik menyarankan tiga sampai lima angka besar dan
+ * sisanya sebagai rincian; halaman ini sebelumnya menayangkan dua belas
+ * sekaligus sehingga tidak ada yang menonjol. Turunan ini dihitung sekali di
+ * sini, bukan di komponen, supaya angka di panel kiri dan di rincian panel
+ * kanan mustahil berselisih.
+ */
+function turunan(k: Record<Keadaan, number>) {
+  return {
+    sudahDisambung:
+      k.tersambung + k.lolos_monitoring + k.perlu_perawatan + k.siap_salur,
+    siapSalur: k.siap_salur,
+  };
+}
 
 /**
  * Angka publik diambil dari SNAPSHOT laporan mingguan terakhir bila ada.
@@ -96,6 +122,7 @@ async function susunRingkasPublik(): Promise<RingkasPublik> {
       dariSnapshot: true,
       totalBibit: k.hidup,
       keadaan: k.keadaan,
+      ...turunan(k.keadaan),
       tersalur: snap.data.corong?.tersalur ?? 0,
     };
   }
@@ -106,12 +133,14 @@ async function susunRingkasPublik(): Promise<RingkasPublik> {
     from bast where status = 'terbit'
   `)) as unknown as { tersalur: number }[];
 
+  const keadaan = komp.keadaan ?? nolKeadaan();
   return {
     ...dasar,
     tanggalAcuan: hariIni(),
     dariSnapshot: false,
     totalBibit: komp.hidup,
-    keadaan: komp.keadaan ?? nolKeadaan(),
+    keadaan,
+    ...turunan(keadaan),
     tersalur: Number(salur?.tersalur ?? 0),
   };
 }
@@ -136,3 +165,23 @@ export const ringkasPublik = unstable_cache(
   ["ringkas-publik"],
   { revalidate: 3600, tags: ["ringkas-publik"] },
 );
+
+/**
+ * Pembungkus yang TIDAK PERNAH melempar.
+ *
+ * Halaman login memakai angka ini di dua tempat sekaligus — panel kiri dan
+ * rincian panel kanan — jadi ia perlu tahu lebih dulu apakah datanya ada,
+ * bukan menunggu tiap komponen gagal sendiri-sendiri. Gangguan database boleh
+ * menghilangkan angkanya; ia tidak boleh menutup pintu masuk.
+ */
+export async function ringkasPublikAman(): Promise<RingkasPublik | null> {
+  try {
+    return await ringkasPublik();
+  } catch (e) {
+    console.error(
+      "[publik] gagal mengambil ringkasan; panel disembunyikan:",
+      e instanceof Error ? e.message : e,
+    );
+    return null;
+  }
+}
