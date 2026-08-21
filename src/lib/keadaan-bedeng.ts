@@ -55,3 +55,21 @@ export const WARNA_KEADAAN: Record<Keadaan, string> = {
   perlu_perawatan: "bg-tahap-6",
   siap_salur: "bg-tahap-7",
 };
+
+/**
+ * Warna yang sama, tetapi sebagai nilai CSS — bukan kelas Tailwind.
+ *
+ * SVG mewarnai lewat atribut `stroke`/`fill`, bukan lewat kelas latar, jadi
+ * grafik donat butuh bentuk ini. Dijaga sejajar dengan `WARNA_KEADAAN` di
+ * atas: keduanya menunjuk variabel `--color-tahap-*` yang sama, sehingga
+ * mengubah tangga warnanya di globals.css cukup sekali.
+ */
+export const VAR_KEADAAN: Record<Keadaan, string> = {
+  semai: "var(--color-tahap-1)",
+  belum_siap: "var(--color-tahap-2)",
+  siap_sambung: "var(--color-tahap-3)",
+  tersambung: "var(--color-tahap-4)",
+  lolos_monitoring: "var(--color-tahap-5)",
+  perlu_perawatan: "var(--color-tahap-6)",
+  siap_salur: "var(--color-tahap-7)",
+};

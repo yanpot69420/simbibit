@@ -49,6 +49,7 @@ import { fotoAktif } from "@/lib/foto";
 import { MilestoneForm } from "./milestone-form";
 import { KoreksiKontrol } from "./koreksi-ui";
 import { MutasiForm } from "./mutasi-ui";
+import { GantiKlonKontrol } from "./klon-ui";
 
 const TAHAP_BERIKUT: Record<string, "semai" | "kesiapan_batang_bawah" | "sambung" | "monitoring" | "seleksi"> = {
   kosong: "semai",
@@ -144,6 +145,7 @@ export default async function DetailBedeng({
     ? KEADAAN.reduce((s, k) => s + komposisi.keadaan![k], 0)
     : 0;
   const klonBerisi = rekapKlon.filter((r) => r.klon !== null);
+  const jumlahCatatanSambung = rekapKlon.reduce((s, r) => s + r.catatan, 0);
 
   /* --- mutasi masuk/keluar --- */
   const bAsal = alias(bedeng, "b_asal");
@@ -439,6 +441,16 @@ export default async function DetailBedeng({
           )}
         </>
       )}
+      {/* Jalur perbaikan yang menggantikan celah lama pada form sambung: klon
+          masih bisa diubah, hanya kini menuntut alasan dan meninggalkan jejak. */}
+      {bolehTulis && (
+        <GantiKlonKontrol
+          bedengId={bedengId}
+          klonSekarang={row.klon}
+          entresList={entresList}
+          catatanSambung={jumlahCatatanSambung}
+        />
+      )}
     </Kartu>
   );
 
@@ -705,6 +717,7 @@ export default async function DetailBedeng({
                 entresList={entresList}
                 petugasList={petugasList}
                 tahapDefault={TAHAP_BERIKUT[b.status] ?? "semai"}
+                klonBedengId={b.klonEntresId}
                 fotoAktif={s3Siap}
               />
             </Kartu>
