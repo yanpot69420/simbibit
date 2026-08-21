@@ -8,7 +8,13 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
 import { MAKS_JUMLAH } from "@/lib/validasi";
-import { hitungKeluar, STATUS_SETELAH, TAHAP_TERCAPAI, TAHAP_URUT } from "@/lib/milestone";
+import {
+  bolehMajuTanggalSambung,
+  hitungKeluar,
+  STATUS_SETELAH,
+  TAHAP_TERCAPAI,
+  TAHAP_URUT,
+} from "@/lib/milestone";
 import {
   parseMilestone,
   TAHAP_MASSAL,
@@ -356,7 +362,7 @@ export async function commitMilestone(
     }
 
     const sambungBaru = sambungAkhir.get(b.id);
-    if (sambungBaru && (!b.tanggalSambungSelesai || sambungBaru > b.tanggalSambungSelesai)) {
+    if (sambungBaru && bolehMajuTanggalSambung(b.tanggalSambungSelesai, sambungBaru)) {
       patch.tanggalSambungSelesai = sambungBaru;
     }
 

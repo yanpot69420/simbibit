@@ -1,105 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { db } from "@/db";
 import { batch, bedeng, catatanTahap, masterPersonel, masterVarietas } from "@/db/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatAudit } from "@/lib/audit";
 import { unggahFotoDariForm } from "@/lib/foto";
 import {
-  hitungKeluar, hitungRekonsiliasi, STATUS_SETELAH, TAHAP_TERCAPAI, TAHAP_URUT,
+  bolehMajuTanggalSambung, hitungKeluar, hitungRekonsiliasi, LABEL_TAHAP,
+  STATUS_SETELAH, TAHAP_TERCAPAI, TAHAP_URUT,
 } from "@/lib/milestone";
-import { MAKS_JUMLAH, PESAN_MAKS, zTanggalLampau } from "@/lib/validasi";
+import { skemaMilestone, ambilIsianMilestone } from "./skema-milestone";
 import type { Tahap } from "@/db/schema";
 
-/** Jumlah bibit: bulat, 0..batas wajar — enam digit hampir pasti salah ketik. */
-const jumlah = () => z.coerce.number().int().min(0).max(MAKS_JUMLAH, PESAN_MAKS);
-
-const skema = z
-  .object({
-    bedengId: z.coerce.number().int().positive(),
-    tahap: z.enum(["semai", "kesiapan_batang_bawah", "sambung", "monitoring", "seleksi"]),
-    tanggalAktivitas: zTanggalLampau("Tanggal aktivitas"),
-    nomorForm: z.string().trim().optional(),
-    catatan: z.string().trim().optional(),
-
-    // Kolom spesifik tahap (semua opsional; divalidasi per tahap di bawah).
-    jumlahMasuk: jumlah().optional(),
-    mediaTanam: z.string().trim().optional(),
-    tinggiRataRata: z.coerce.number().optional(),
-    diameterRataRata: z.coerce.number().optional(),
-    jumlahSiap: jumlah().optional(),
-    jumlahBelumSiap: jumlah().optional(),
-    tanggalMulaiSambung: zTanggalLampau("Tanggal mulai sambung").optional(),
-    klonEntresId: z.coerce.number().int().optional(),
-    asalEntres: z.string().trim().optional(),
-    nomorSertifikatEntres: z.string().trim().optional(),
-    jumlahDisambung: jumlah().optional(),
-    sisaTidakDisambung: jumlah().optional(),
-    alasanSisa: z.string().trim().optional(),
-    metode: z.string().trim().optional(),
-    petugasId: z.coerce.number().int().optional(),
-    jumlahBerhasil: jumlah().optional(),
-    jumlahGagal: jumlah().optional(),
-    penyebabKegagalan: z.string().trim().optional(),
-    jumlahLayak: jumlah().optional(),
-    jumlahPerluPerawatan: jumlah().optional(),
-    jumlahReject: jumlah().optional(),
-    alasanReject: z.string().trim().optional(),
-    bpsbTanggal: zTanggalLampau("Tanggal BPSB").optional(),
-    bpsbPetugas: z.string().trim().optional(),
-    bpsbNomorLabel: z.string().trim().optional(),
-    bpsbJumlahLolos: jumlah().optional(),
-  })
-  .refine(
-    (d) => !d.tanggalMulaiSambung || d.tanggalMulaiSambung <= d.tanggalAktivitas,
-    { message: "Tanggal mulai sambung tidak boleh setelah tanggal aktivitas", path: ["tanggalMulaiSambung"] },
-  );
-
 export type HasilMilestone = { galat?: string; sukses?: string; peringatan?: string };
-
-/** Ambil semua nilai number opsional dari FormData menjadi objek mentah. */
-function ambil(formData: FormData) {
-  const g = (k: string) => {
-    const v = formData.get(k);
-    return v === null || v === "" ? undefined : v;
-  };
-  return {
-    bedengId: g("bedengId"),
-    tahap: g("tahap"),
-    tanggalAktivitas: g("tanggalAktivitas"),
-    nomorForm: g("nomorForm"),
-    catatan: g("catatan"),
-    jumlahMasuk: g("jumlahMasuk"),
-    mediaTanam: g("mediaTanam"),
-    tinggiRataRata: g("tinggiRataRata"),
-    diameterRataRata: g("diameterRataRata"),
-    jumlahSiap: g("jumlahSiap"),
-    jumlahBelumSiap: g("jumlahBelumSiap"),
-    tanggalMulaiSambung: g("tanggalMulaiSambung"),
-    klonEntresId: g("klonEntresId"),
-    asalEntres: g("asalEntres"),
-    nomorSertifikatEntres: g("nomorSertifikatEntres"),
-    jumlahDisambung: g("jumlahDisambung"),
-    sisaTidakDisambung: g("sisaTidakDisambung"),
-    alasanSisa: g("alasanSisa"),
-    metode: g("metode"),
-    petugasId: g("petugasId"),
-    jumlahBerhasil: g("jumlahBerhasil"),
-    jumlahGagal: g("jumlahGagal"),
-    penyebabKegagalan: g("penyebabKegagalan"),
-    jumlahLayak: g("jumlahLayak"),
-    jumlahPerluPerawatan: g("jumlahPerluPerawatan"),
-    jumlahReject: g("jumlahReject"),
-    alasanReject: g("alasanReject"),
-    bpsbTanggal: g("bpsbTanggal"),
-    bpsbPetugas: g("bpsbPetugas"),
-    bpsbNomorLabel: g("bpsbNomorLabel"),
-    bpsbJumlahLolos: g("bpsbJumlahLolos"),
-  };
-}
 
 export async function simpanMilestone(
   _prev: HasilMilestone,
@@ -112,7 +27,7 @@ export async function simpanMilestone(
     return { galat: (e as Error).message };
   }
 
-  const parsed = skema.safeParse(ambil(formData));
+  const parsed = skemaMilestone.safeParse(ambilIsianMilestone(formData));
   if (!parsed.success) {
     return { galat: parsed.error.issues[0]?.message ?? "Isian tidak sah" };
   }
@@ -146,6 +61,79 @@ export async function simpanMilestone(
       .where(eq(masterPersonel.id, d.petugasId))
       .limit(1);
     if (!p) return { galat: "Petugas tidak dikenal. Muat ulang halaman lalu pilih lagi." };
+  }
+
+  /*
+   * Invariant keras: satu bedeng satu klon entres (PRD §7.1, keputusan A4).
+   *
+   * Mutasi sudah menegakkan aturan ini dengan blokir keras, tetapi form sambung
+   * dulu MENIMPA `bedeng.klonEntresId` tanpa membandingkan — sehingga salah
+   * pilih pada dropdown mengubah identitas bedeng tanpa jejak dan tanpa alasan.
+   * Aturan yang sama harus berlaku di kedua jalur input, kalau tidak ia bukan
+   * invariant melainkan kebiasaan.
+   *
+   * Mengganti klon yang memang salah tercatat tetap mungkin, lewat aksi
+   * `gantiKlonBedeng` yang menuntut alasan dan tersimpan di tabel koreksi.
+   */
+  if (
+    tahap === "sambung" &&
+    d.klonEntresId &&
+    bd.klonEntresId !== null &&
+    d.klonEntresId !== bd.klonEntresId
+  ) {
+    const nama = await db
+      .select({ id: masterVarietas.id, nama: masterVarietas.nama })
+      .from(masterVarietas)
+      .where(inArray(masterVarietas.id, [d.klonEntresId, bd.klonEntresId]));
+    const peta = new Map(nama.map((v) => [v.id, v.nama]));
+    return {
+      galat:
+        `Ditolak: bedeng ini tercatat berklon ${peta.get(bd.klonEntresId) ?? "(tidak dikenal)"}, ` +
+        `sedangkan Anda memilih ${peta.get(d.klonEntresId) ?? "(tidak dikenal)"}. ` +
+        `Satu bedeng hanya boleh berisi satu klon entres (PRD §7.1). ` +
+        `Bila klon bedeng ini memang salah tercatat, ubah lebih dahulu lewat ` +
+        `"Ganti klon entres" pada kartu Rekap klon entres — di sana alasannya dicatat permanen.`,
+    };
+  }
+
+  /*
+   * Penjaga kiriman ganda pada (bedeng, tahap, tanggal).
+   *
+   * `log_pemeliharaan` dijaga unique index dan `kematian_bibit` punya penjaga
+   * aplikasi, tetapi `catatan_tahap` tidak punya keduanya — indeksnya non-unik.
+   * Import riwayat melakukan upsert pada kunci yang sama; form tidak, sehingga
+   * dobel-klik, retry jaringan, atau tombol Back lalu kirim ulang menghasilkan
+   * dua catatan identik.
+   *
+   * Sejak komposisi bedeng dihitung, akibatnya bukan sekadar baris berlebih:
+   * tahap yang DIJUMLAH (semai, sambung, distribusi) ikut berganda sehingga
+   * populasi bedeng melar tanpa ada bibit baru. Tahap penilaian (kesiapan,
+   * monitoring, seleksi) kebetulan aman karena komposisi memakai catatan
+   * terbaru, tetapi membedakan keduanya di layar hanya akan membingungkan —
+   * jadi seluruh tahap diperlakukan sama.
+   */
+  const [kembar] = await db
+    .select()
+    .from(catatanTahap)
+    .where(
+      and(
+        eq(catatanTahap.bedengId, d.bedengId),
+        eq(catatanTahap.tahap, tahap),
+        eq(catatanTahap.tanggalAktivitas, d.tanggalAktivitas),
+      ),
+    )
+    .limit(1);
+  if (kembar) {
+    const angkaLama = hitungKeluar(tahap, kembar);
+    return {
+      galat:
+        `Bedeng ini sudah punya catatan ${LABEL_TAHAP[tahap]} tanggal ${d.tanggalAktivitas}` +
+        (angkaLama !== null ? ` (${angkaLama.toLocaleString("id-ID")} bibit)` : "") +
+        `. Kiriman ini tampak ganda dan TIDAK disimpan — periksa Riwayat tahap di halaman ini. ` +
+        `Bila angkanya yang perlu diubah, pakai tombol "Koreksi angka" pada baris tersebut; ` +
+        `koreksi menuntut alasan dan tercatat permanen. Bila memang kejadian terpisah, ` +
+        `isi tanggal aktivitas yang sesungguhnya.`,
+    };
   }
 
   // Unggah foto dokumentasi (opsional) SEBELUM menulis apa pun ke database,
@@ -315,13 +303,38 @@ export async function simpanMilestone(
 
   // Perbarui status & identitas bedeng (klon & tanggal sambung dari milestone
   // sambung). Data susulan (mundur) tidak menyentuh status — hanya maju.
+  let peringatanTanggalSambung: string | undefined;
   if (!mundur) {
     const patch: Partial<typeof bedeng.$inferInsert> = {
       status: STATUS_SETELAH[tahap] as typeof bedeng.$inferInsert.status,
     };
     if (tahap === "sambung") {
-      patch.tanggalSambungSelesai = d.tanggalAktivitas;
-      if (d.klonEntresId) patch.klonEntresId = d.klonEntresId;
+      /*
+       * `tanggalSambungSelesai` hanya boleh MAJU.
+       *
+       * Penanda `mundur` di atas membandingkan TAHAP dengan status bedeng, dan
+       * sambung pada bedeng yang sudah "tersambung" berada di tahap yang sama —
+       * jadi ia tidak terdeteksi mundur dan patch ini dulu berjalan tanpa
+       * syarat. Akibatnya catatan sambung susulan yang bertanggal lebih tua
+       * menarik kolom ini ke belakang, dan jendela monitoring H+14..H+21
+       * dihitung dari kolom itu: bedeng yang sudah selesai dimonitor kembali
+       * muncul sebagai tunggakan, bertanggal beberapa bulan lalu.
+       *
+       * Penjaga yang sama sudah lama ada di jalur import riwayat milestone;
+       * jalur form terlewat. Catatan tahapnya sendiri tetap menyimpan tanggal
+       * yang sebenarnya — yang dijaga hanya kolom turunan ini, dan artinya
+       * memang "tanggal selesai", yaitu yang paling akhir.
+       */
+      if (bolehMajuTanggalSambung(bd.tanggalSambungSelesai, d.tanggalAktivitas)) {
+        patch.tanggalSambungSelesai = d.tanggalAktivitas;
+      } else {
+        peringatanTanggalSambung =
+          `Tanggal sambung bedeng tetap ${bd.tanggalSambungSelesai} karena catatan ini lebih tua. ` +
+          `Catatannya sendiri tersimpan dengan tanggal ${d.tanggalAktivitas}.`;
+      }
+      // Klon hanya DIISI bila bedeng belum berklon; mengganti klon yang sudah
+      // ada ditolak di awal fungsi ini dan punya jalurnya sendiri.
+      if (d.klonEntresId && bd.klonEntresId === null) patch.klonEntresId = d.klonEntresId;
     }
     await db.update(bedeng).set(patch).where(eq(bedeng.id, d.bedengId));
   }
@@ -352,7 +365,12 @@ export async function simpanMilestone(
         `).`
       : undefined;
 
-  const peringatan = [peringatanSambung, peringatanKonsistensi, catatanRekon]
+  const peringatan = [
+    peringatanTanggalSambung,
+    peringatanSambung,
+    peringatanKonsistensi,
+    catatanRekon,
+  ]
     .filter(Boolean)
     .join(" ");
   return {

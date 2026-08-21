@@ -27,12 +27,20 @@ export function MilestoneForm({
   entresList,
   petugasList,
   tahapDefault,
+  klonBedengId,
   fotoAktif,
 }: {
   bedengId: number;
   entresList: Varietas[];
   petugasList: Personel[];
   tahapDefault: Tahap;
+  /**
+   * Klon entres bedeng ini, bila sudah ditetapkan. Dipilih otomatis karena
+   * server kini MENOLAK catatan sambung berklon lain (invariant PRD §7.1);
+   * membiarkan dropdown kosong berarti mengundang penolakan atas kekeliruan
+   * yang bisa dicegah sejak awal.
+   */
+  klonBedengId: number | null;
   /** false bila variabel S3_* belum diisi — isian foto disembunyikan. */
   fotoAktif: boolean;
 }) {
@@ -114,12 +122,23 @@ export function MilestoneForm({
               <Isian name="tanggalMulaiSambung" type="date" />
             </Bidang>
             <Bidang label="Klon entres" wajib>
-              <Pilihan name="klonEntresId" required defaultValue="">
+              <Pilihan
+                name="klonEntresId"
+                required
+                defaultValue={klonBedengId ? String(klonBedengId) : ""}
+              >
                 <option value="" disabled>— pilih klon —</option>
                 {entresList.map((v) => (
                   <option key={v.id} value={v.id}>{v.nama}</option>
                 ))}
               </Pilihan>
+              {klonBedengId !== null && (
+                <p className="mt-1 text-[11px] leading-tight text-samar">
+                  Terisi dari klon bedeng ini. Satu bedeng hanya boleh satu klon —
+                  bila keliru, ubah lewat &quot;Ganti klon entres&quot; pada kartu Rekap
+                  klon entres.
+                </p>
+              )}
             </Bidang>
             <Bidang label="Jumlah siap sambung" wajib hint="Total batang bawah yang siap">
               <Isian name="jumlahMasuk" type="number" min={0} required />
