@@ -1,6 +1,6 @@
 import { FormMasuk } from "./form";
-import { AngkaUtama, RincianTahap, RingkasSatuBaris } from "./info-publik";
-import { PanelKanan } from "./panel-kanan";
+import { RingkasPersemaian, SLIDE } from "./info-publik";
+import { Slideshow } from "./slideshow";
 import { ringkasPublikAman } from "@/lib/publik";
 
 export const metadata = {
@@ -18,45 +18,37 @@ export default async function HalamanMasuk({
   const { lanjut, sesi } = await searchParams;
 
   /*
-   * Diambil SEKALI di sini, bukan di dalam tiap komponen.
-   *
-   * Angkanya dipakai di dua tempat — panel kiri di atas foto dan rincian di
-   * panel kanan — dan panel kanan perlu tahu lebih dulu apakah datanya ada
-   * untuk memutuskan apakah sakelarnya ditampilkan. Menunggu tiap komponen
-   * gagal sendiri-sendiri tidak memberi jawaban itu.
+   * Diambil di sini, bukan di dalam komponen isinya, supaya halaman tahu lebih
+   * dulu apakah angkanya ada. `ringkasPublikAman` tidak pernah melempar:
+   * gangguan database boleh menghilangkan angka, ia tidak boleh menutup pintu
+   * masuk.
    */
   const data = await ringkasPublikAman();
 
   return (
     /*
-     * Layar terbagi dua: foto lapangan di kiri, panel kerja di kanan.
-     *
-     * Sebelumnya foto dipasang sebagai latar seluruh halaman lalu diredam
-     * lapisan 80% dan ditutupi tiga kartu putih — 187 KB yang berakhir sebagai
-     * tekstur hijau. Dengan pembagian ini ia mendapat separuh layar dan
-     * warnanya sendiri, sementara teks tetap duduk di bagian bawah tempat
-     * gradiennya paling pekat.
+     * Layar terbagi dua. Kolom kanan sengaja LEBIH LEBAR dari sebelumnya
+     * (maksimal 30rem, bukan panel sempit) supaya form tidak terlihat terjepit
+     * di sisi layar; kolom kiri mengambil sisanya.
      *
      * Di layar sempit kolom kiri menyusut jadi kepala halaman: pengunjung yang
      * datang untuk masuk tidak boleh harus menggulir melewati foto dan angka
      * lebih dulu.
      */
-    <main className="min-h-screen lg:grid lg:grid-cols-[1.15fr_minmax(24rem,0.85fr)]">
-      <section className="relative isolate flex flex-col justify-end overflow-hidden p-6 sm:p-8 lg:min-h-screen lg:p-12">
-        <div
-          aria-hidden
-          className="absolute inset-0 -z-10 bg-cover bg-center"
-          style={{ backgroundImage: "url('/lapangan/latar-persemaian.jpg')" }}
-        />
+    <main className="flex min-h-screen flex-col lg:grid lg:grid-cols-[1fr_minmax(27rem,30rem)]">
+      <section className="relative isolate order-1 flex min-h-64 flex-col justify-end overflow-hidden p-6 sm:p-8 lg:min-h-screen lg:p-12">
+        <Slideshow slides={SLIDE} />
+
         {/*
           Gradien, bukan lapisan rata. Bagian atas dibiarkan tipis supaya
           fotonya benar-benar terlihat; bagian bawah dipekatkan sampai hampir
-          pejal karena di situlah teksnya duduk. Kontras teks karenanya tidak
-          bergantung pada isi foto yang dipasang.
+          pejal karena di situlah seluruh teks duduk. Kontras teks karenanya
+          tidak bergantung pada foto mana yang sedang tampil — dan pada
+          slideshow itu berganti tiap enam detik.
         */}
         <div
           aria-hidden
-          className="absolute inset-0 -z-10 bg-gradient-to-t from-rimba via-rimba/75 to-rimba/25"
+          className="absolute inset-0 -z-10 bg-gradient-to-t from-rimba from-30% via-rimba/85 to-rimba/25"
         />
 
         <div className="flex items-center gap-3.5">
@@ -86,60 +78,54 @@ export default async function HalamanMasuk({
           </div>
         </div>
 
-        <h1 className="mt-8 text-2xl leading-tight font-semibold tracking-tight text-balance text-white sm:text-3xl lg:mt-10">
+        <h1 className="mt-7 text-2xl leading-tight font-semibold tracking-tight text-balance text-white sm:text-3xl lg:mt-9">
           Persemaian Benih Kakao Sambung Pucuk
         </h1>
         <p className="mt-2 text-sm text-rimba-teks">
           Desa Alebo, Kecamatan Konda, Kabupaten Konawe Selatan
         </p>
 
-        {data && (
-          <>
-            {/* Layar lebar: empat angka utama di atas foto. */}
-            <AngkaUtama
-              data={data}
-              nada="terang"
-              className="mt-8 hidden max-w-lg lg:grid"
-            />
-            {/* Layar sempit: satu baris saja — angka lengkapnya ada di panel
-                kanan, dan kepala halaman tidak boleh mendorong form ke bawah. */}
-            <div className="mt-5 lg:hidden">
-              <RingkasSatuBaris data={data} />
-            </div>
-          </>
-        )}
+        {/*
+          Di layar lebar ringkasannya ikut di panel kiri. Di layar sempit ia
+          PINDAH ke bawah form — lihat bagian ketiga di bawah. Menaruhnya tetap
+          di sini pada ponsel mendorong tombol Masuk ke y=935, di luar layar
+          812 px: operator yang membuka halaman ini untuk bekerja harus
+          menggulir dulu sebelum bisa mengetik.
+        */}
+        {data && <RingkasPersemaian data={data} className="mt-8 hidden lg:block" />}
       </section>
 
-      <section className="flex items-center justify-center bg-kertas p-6 sm:p-8 lg:min-h-screen">
-        <div className="w-full max-w-sm">
-          <PanelKanan
-            masuk={
-              <div className="space-y-4">
-                <div>
-                  <h2 className="text-base font-semibold tracking-tight">
-                    Masuk ke SIMBIBIT
-                  </h2>
-                  <p className="mt-1 text-xs text-redup">
-                    Sistem Manajemen Persemaian
-                  </p>
-                </div>
+      <section className="order-2 flex items-center justify-center bg-kertas p-6 sm:p-10 lg:min-h-screen">
+        <div className="w-full max-w-sm space-y-5">
+          <div>
+            <h2 className="text-xl font-semibold tracking-tight">
+              Masuk ke SIMBIBIT
+            </h2>
+            <p className="mt-1.5 text-xs text-redup">
+              Sistem Manajemen Persemaian Benih Kakao Sambung Pucuk
+            </p>
+          </div>
 
-                {/* Alasannya sengaja tidak dirinci — pesan yang membedakan
-                    "akun dinonaktifkan" dari "sesi kedaluwarsa" ikut memberi
-                    tahu orang yang bukan pemilik akun. */}
-                {sesi !== undefined && (
-                  <div className="rounded-md border border-ingat/40 bg-ingat-terang px-3 py-2 text-xs text-tinta">
-                    Sesi Anda sudah berakhir. Silakan masuk kembali.
-                  </div>
-                )}
+          {/* Alasannya sengaja tidak dirinci — pesan yang membedakan "akun
+              dinonaktifkan" dari "sesi kedaluwarsa" ikut memberi tahu orang
+              yang bukan pemilik akun. */}
+          {sesi !== undefined && (
+            <div className="rounded-md border border-ingat/40 bg-ingat-terang px-3 py-2 text-xs text-tinta">
+              Sesi Anda sudah berakhir. Silakan masuk kembali.
+            </div>
+          )}
 
-                <FormMasuk lanjut={lanjut} />
-              </div>
-            }
-            rincian={data ? <RincianTahap data={data} /> : null}
-          />
+          <FormMasuk lanjut={lanjut} />
         </div>
       </section>
+
+      {/* Hanya layar sempit: ringkasan turun ke bawah form, dengan latar rimba
+          pejal supaya kontras teksnya tidak lagi bergantung pada foto. */}
+      {data && (
+        <section className="order-3 bg-rimba p-6 sm:p-8 lg:hidden">
+          <RingkasPersemaian data={data} />
+        </section>
+      )}
     </main>
   );
 }

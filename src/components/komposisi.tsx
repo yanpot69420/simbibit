@@ -7,10 +7,11 @@
  * akan mematahkan pemakaian di klien.
  */
 
-import { cn } from "@/lib/utils";
+import { angkaRingkas, cn } from "@/lib/utils";
 import {
   KEADAAN,
   LABEL_KEADAAN,
+  VAR_KEADAAN,
   WARNA_KEADAAN,
   type Keadaan,
 } from "@/lib/keadaan-bedeng";
@@ -136,5 +137,149 @@ export function TitikKeadaan({ keadaan }: { keadaan: Keadaan }) {
       )}
       aria-hidden
     />
+  );
+}
+
+/**
+ * Donat proporsi keadaan, dengan total di tengahnya.
+ *
+ * Dipilih donat, bukan pai penuh: lubang tengahnya memuat angka total sehingga
+ * grafik dan angka pokoknya menempati satu ruang, bukan dua. Untuk halaman
+ * yang harus ringkas, satu baris yang dihemat itu nyata.
+ *
+ * Yang PERLU DISADARI tentang bentuk ini: sebaran datanya sangat timpang —
+ * satu tahap menguasai dua pertiga lingkaran sementara "perlu perawatan" hanya
+ * 0,2% dan tidak akan lebih tebal dari sehelai rambut. Karena itu legenda di
+ * sebelahnya membawa ANGKA PASTI tiap tahap, bukan sekadar nama warna. Yang
+ * tidak terbaca di lingkarannya tetap terbaca di daftarnya.
+ *
+ * Digambar dengan `stroke-dasharray` pada satu lingkaran per tahap, bukan
+ * dengan path busur: sudut-sudutnya jadi urusan browser, dan celah pemisah
+ * antar potongan cukup diatur lewat panjang garisnya.
+ */
+export function DonatKeadaan({
+  keadaan,
+  total,
+  ukuran = 132,
+  nada = "gelap",
+  className,
+}: {
+  keadaan: Record<Keadaan, number> | null;
+  /** Angka di tengah donat. */
+  total: number;
+  ukuran?: number;
+  /** `terang` untuk di atas foto/latar gelap. */
+  nada?: "terang" | "gelap";
+  className?: string;
+}) {
+  if (!keadaan) return null;
+  const terisi = KEADAAN.filter((k) => keadaan[k] > 0);
+  const jumlah = KEADAAN.reduce((s, k) => s + keadaan[k], 0);
+  if (jumlah <= 0) return null;
+
+  const R = 46;
+  const KELILING = 2 * Math.PI * R;
+  // Celah 1,2 satuan antar potongan supaya batasnya terbaca tanpa garis putih
+  // yang akan bertabrakan dengan latar gelap maupun terang.
+  const CELAH = 1.2;
+
+  /*
+   * Offset dihitung sebagai jumlah kumulatif TANPA mengubah variabel di luar
+   * `map`. Bentuk `let jalan = 0` yang dimutasi dari dalam callback ditolak
+   * aturan React Compiler — ia tidak bisa menjamin nilainya sama pada render
+   * berikutnya. Dengan tujuh potongan, menjumlah ulang tiap langkah tidak ada
+   * biayanya.
+   */
+  const panjangPenuh = terisi.map((k) => (keadaan[k] / jumlah) * KELILING);
+  const potongan = terisi.map((k, i) => ({
+    k,
+    panjang: Math.max(panjangPenuh[i] - CELAH, 0.6),
+    offset: -panjangPenuh.slice(0, i).reduce((a, b) => a + b, 0),
+  }));
+
+  const terang = nada === "terang";
+
+  return (
+    <div className={cn("shrink-0", className)}>
+      <svg
+        viewBox="0 0 120 120"
+        width={ukuran}
+        height={ukuran}
+        role="img"
+        aria-label={terisi
+          .map((k) => `${LABEL_KEADAAN[k]} ${angka(keadaan[k])}`)
+          .join(", ")}
+      >
+        {/* Lintasan tipis di belakang: menjaga bentuk cincin tetap terbaca
+            walau potongan terpekat kebetulan jatuh di atas latar segelap ia. */}
+        <circle
+          cx="60" cy="60" r={R} fill="none" strokeWidth="15"
+          stroke={terang ? "rgba(255,255,255,.18)" : "var(--color-netral-terang)"}
+        />
+        {potongan.map((p) => (
+          <circle
+            key={p.k}
+            cx="60" cy="60" r={R} fill="none" strokeWidth="15" strokeLinecap="butt"
+            stroke={VAR_KEADAAN[p.k]}
+            strokeDasharray={`${p.panjang} ${KELILING - p.panjang}`}
+            strokeDashoffset={p.offset}
+            transform="rotate(-90 60 60)"
+          />
+        ))}
+        <text
+          x="60" y="57" textAnchor="middle"
+          className="tabular"
+          style={{
+            fontSize: "15px",
+            fontWeight: 600,
+            fill: terang ? "#fff" : "var(--color-tinta)",
+          }}
+        >
+          {angkaRingkas(total)}
+        </text>
+        <text
+          x="60" y="71" textAnchor="middle"
+          style={{
+            fontSize: "8px",
+            fill: terang ? "var(--color-rimba-teks)" : "var(--color-redup)",
+          }}
+        >
+          bibit
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+/** Legenda donat: nama tahap beserta angka pastinya. */
+export function LegendaKeadaan({
+  keadaan,
+  nada = "gelap",
+  className,
+}: {
+  keadaan: Record<Keadaan, number> | null;
+  nada?: "terang" | "gelap";
+  className?: string;
+}) {
+  if (!keadaan) return null;
+  const terisi = KEADAAN.filter((k) => keadaan[k] > 0);
+  const terang = nada === "terang";
+
+  return (
+    <ul className={cn("min-w-0 space-y-1", className)}>
+      {terisi.map((k) => (
+        <li key={k} className="flex items-baseline gap-2 text-xs">
+          <span className="mt-0.5 self-start">
+            <TitikKeadaan keadaan={k} />
+          </span>
+          <span className={cn("min-w-0 flex-1 truncate", terang ? "text-rimba-teks" : "text-redup")}>
+            {LABEL_KEADAAN[k]}
+          </span>
+          <span className={cn("tabular shrink-0 font-medium", terang ? "text-white" : "text-tinta")}>
+            {angka(keadaan[k])}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
