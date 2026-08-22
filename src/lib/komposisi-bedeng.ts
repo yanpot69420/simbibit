@@ -134,43 +134,59 @@ export function susunKomposisi(r: BarisMentah): KomposisiBedeng {
   const adaSambung = r.disambung !== null;
   const adaMonitoring = r.jumlah_berhasil !== null;
   const adaSeleksi = r.jumlah_layak !== null;
+  const adaDistribusi = r.tersalur !== null;
+
+  /*
+   * Rantai tahap dari hulu ke hilir, beserta populasi yang MASING-MASING
+   * pertanggungjawabkan. Kesiapan menilai yang siap dan yang belum siap;
+   * monitoring menilai yang jadi dan yang gagal; seleksi menilai yang layak,
+   * yang perlu perawatan, dan yang ditolak. Sambung hanya "mengambil" yang
+   * benar-benar disambung — sisanya sengaja tertinggal di ember siap sambung,
+   * sebab memang di situlah bibitnya berada.
+   */
+  const rantai = [
+    { ada: adaKesiapan, nama: "Kesiapan batang bawah", dinilai: siap + belumSiap },
+    { ada: adaSambung, nama: "Penyambungan", dinilai: disambung },
+    { ada: adaMonitoring, nama: "Monitoring", dinilai: berhasil + gagal },
+    { ada: adaSeleksi, nama: "Seleksi", dinilai: layak + perluRawat + reject },
+    { ada: adaDistribusi, nama: "Distribusi", dinilai: tersalur },
+  ];
+
+  /*
+   * Sisa sebuah tahap = miliknya dikurangi tahap hilir TERDEKAT YANG TERCATAT
+   * — bukan tahap tepat sesudahnya.
+   *
+   * Bedanya baru terasa ketika ada tahap antara yang bolong, dan itu mungkin:
+   * berkas riwayat boleh mencatat semai lalu langsung sambung tanpa kesiapan
+   * batang bawah. Dengan "tepat sesudahnya", ember semai tidak pernah
+   * terkurangi karena kesiapan memang tak ada, sementara yang disambung sudah
+   * duduk di ember tersambung — bibit yang sama dihitung dua kali. Bedeng
+   * berisi 5.000 yang 100 di antaranya disambung dilaporkan berpopulasi 5.100.
+   */
+  const sisa = (
+    adaHulu: boolean,
+    milik: number,
+    sebutan: string,
+    dariIndeks: number,
+  ): number => {
+    if (!adaHulu) return 0;
+    const hilir = rantai.slice(dariIndeks).find((t) => t.ada);
+    if (!hilir) return milik;
+    return jepit(
+      milik - hilir.dinilai,
+      `${hilir.nama} mencakup ${ang(hilir.dinilai)} bibit, melebihi ` +
+        `${ang(milik)} yang ${sebutan}.`,
+    );
+  };
 
   const keadaan: Record<Keadaan, number> = {
-    semai: adaSemai
-      ? jepit(
-          semaiMasuk - siap - belumSiap,
-          `Kesiapan dinilai untuk ${ang(siap + belumSiap)} bibit, lebih banyak dari ` +
-            `${ang(semaiMasuk)} yang tercatat disemai.`,
-        )
-      : 0,
+    semai: sisa(adaSemai, semaiMasuk, "tercatat disemai", 0),
     belum_siap: belumSiap,
-    siap_sambung: adaKesiapan
-      ? jepit(
-          siap - disambung,
-          `Disambung ${ang(disambung)}, melebihi ${ang(siap)} yang tercatat siap sambung.`,
-        )
-      : 0,
-    tersambung: adaSambung
-      ? jepit(
-          disambung - berhasil - gagal,
-          `Monitoring mencakup ${ang(berhasil + gagal)} bibit, melebihi ` +
-            `${ang(disambung)} yang tercatat disambung.`,
-        )
-      : 0,
-    lolos_monitoring: adaMonitoring
-      ? jepit(
-          berhasil - layak - perluRawat - reject,
-          `Seleksi mencakup ${ang(layak + perluRawat + reject)} bibit, melebihi ` +
-            `${ang(berhasil)} yang lolos monitoring.`,
-        )
-      : 0,
+    siap_sambung: sisa(adaKesiapan, siap, "tercatat siap sambung", 1),
+    tersambung: sisa(adaSambung, disambung, "tercatat disambung", 2),
+    lolos_monitoring: sisa(adaMonitoring, berhasil, "lolos monitoring", 3),
     perlu_perawatan: perluRawat,
-    siap_salur: adaSeleksi
-      ? jepit(
-          layak - tersalur,
-          `Tersalur ${ang(tersalur)}, melebihi ${ang(layak)} yang tercatat layak salur.`,
-        )
-      : 0,
+    siap_salur: sisa(adaSeleksi, layak, "tercatat layak salur", 4),
   };
 
   const kematian = n(r.mati);
