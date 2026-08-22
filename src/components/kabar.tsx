@@ -15,9 +15,14 @@
  *
  * AKSESIBILITAS. Wadahnya `aria-live` supaya pembaca layar mengumumkan kabar
  * tanpa memindahkan fokus; kabar galat memakai `role="alert"` agar
- * didahulukan. Hitungan mundur BERHENTI saat kabar disentuh tetikus atau
- * mendapat fokus papan ketik (WCAG 2.2.1) — tombol Undo yang lenyap tepat
- * saat jari bergerak ke sana adalah tombol yang tidak ada gunanya.
+ * didahulukan.
+ *
+ * Hitungan mundurnya BERHENTI (WCAG 2.2.1) pada empat keadaan, bukan satu:
+ * penunjuk masuk, jari menyentuh, kabar mendapat fokus papan ketik, dan tab
+ * sedang tidak terlihat. Bertumpu pada hover saja tidak cukup — di layar
+ * sentuh hover tidak pernah terjadi, sehingga tombol Undo di ponsel akan
+ * lenyap tanpa ada cara menahannya; dan tab yang ditinggal sebentar akan
+ * kembali dengan kabar yang sudah habis waktunya tanpa pernah terbaca.
  */
 
 import {
@@ -120,7 +125,23 @@ function BarisKabar({
   tampilkan: (k: IsiKabar) => void;
 }) {
   const [tertahan, setTertahan] = useState(false);
+  const [tabTersembunyi, setTabTersembunyi] = useState(false);
   const [sedangUrung, mulaiUrung] = useTransition();
+
+  /*
+   * Tab yang sedang tidak terlihat ikut menahan hitungan mundur.
+   *
+   * Pewaktu terus berjalan saat tab ditinggalkan, jadi tanpa ini kabar yang
+   * muncul tepat sebelum pemakai berpindah tab akan sudah lenyap saat ia
+   * kembali — bersama tombol Urungkan yang tidak pernah sempat dilihatnya.
+   * Keadaannya disetel di dalam pendengar peristiwa, bukan di badan efek.
+   */
+  useEffect(() => {
+    const ubah = () => setTabTersembunyi(document.hidden);
+    ubah();
+    document.addEventListener("visibilitychange", ubah);
+    return () => document.removeEventListener("visibilitychange", ubah);
+  }, []);
 
   /*
    * Satu pewaktu per kabar, dipasang ulang saat penahanan dilepas. `tutup`
@@ -128,11 +149,11 @@ function BarisKabar({
    * tidak ada pembaruan keadaan yang terjadi saat render.
    */
   useEffect(() => {
-    if (tertahan || sedangUrung) return;
+    if (tertahan || tabTersembunyi || sedangUrung) return;
     const umur = kabar.urung ? UMUR_MS.berundo : UMUR_MS.biasa;
     const p = setTimeout(() => tutup(kabar.id), umur);
     return () => clearTimeout(p);
-  }, [kabar.id, kabar.urung, tertahan, sedangUrung, tutup]);
+  }, [kabar.id, kabar.urung, tertahan, tabTersembunyi, sedangUrung, tutup]);
 
   const urungkanIni = () => {
     if (!kabar.urung) return;
@@ -153,10 +174,17 @@ function BarisKabar({
   return (
     <div
       role={kabar.nada === "bahaya" ? "alert" : "status"}
-      onMouseEnter={() => setTertahan(true)}
-      onMouseLeave={() => setTertahan(false)}
-      onFocus={() => setTertahan(true)}
-      onBlur={() => setTertahan(false)}
+      /*
+       * `pointer*`, bukan `mouse*`: satu pasang peristiwa yang melayani
+       * tetikus, pena, maupun sentuhan sekaligus. `onTouchStart` tetap ada
+       * karena sentuhan singkat pada Android kerap tidak menerbitkan
+       * `pointerenter` sama sekali.
+       */
+      onPointerEnter={() => setTertahan(true)}
+      onPointerLeave={() => setTertahan(false)}
+      onTouchStart={() => setTertahan(true)}
+      onFocusCapture={() => setTertahan(true)}
+      onBlurCapture={() => setTertahan(false)}
       className={cn(
         "pointer-events-auto flex w-full max-w-md items-start gap-2.5 rounded-lg border px-3.5 py-2.5",
         "shadow-[0_6px_24px_rgba(16,24,40,.18)] motion-safe:animate-[kabar-masuk_.18s_ease-out]",
