@@ -127,6 +127,44 @@ function BarisKabar({
   const [tertahan, setTertahan] = useState(false);
   const [tabTersembunyi, setTabTersembunyi] = useState(false);
   const [sedangUrung, mulaiUrung] = useTransition();
+  const acuan = useRef<HTMLDivElement>(null);
+
+  /*
+   * Penahan dipasang sebagai pendengar ASLI pada elemennya, bukan lewat prop
+   * `onPointerEnter`/`onFocus`.
+   *
+   * Bukan pilihan gaya — hasil pengujian di peramban. Pada elemen yang sama,
+   * `onTouchStart` terpanggil dengan baik sementara `onPointerEnter` dan
+   * `onFocusCapture` tidak pernah, padahal `pointerenter` dan `mouseenter`
+   * terbukti benar-benar terbit di elemen itu (terlihat oleh pendengar tangkap
+   * di document). Peristiwa masuk/keluar dan fokus disintesis React dari
+   * pasangan over/out yang didelegasikan ke akar, dan sintesis itu tidak
+   * sampai ke kabar yang lahir belakangan di bawah pembungkus
+   * `pointer-events-none`.
+   *
+   * `pointerenter`/`pointerleave` asli terbit langsung pada elemennya
+   * sehingga tidak bergantung pada pendelegasian sama sekali. `focusin`/
+   * `focusout` dipakai alih-alih `focus`/`blur` karena keduanya menggelembung
+   * dari tombol di dalam kabar.
+   */
+  useEffect(() => {
+    const el = acuan.current;
+    if (!el) return;
+    const tahan = () => setTertahan(true);
+    const lepas = () => setTertahan(false);
+    el.addEventListener("pointerenter", tahan);
+    el.addEventListener("pointerleave", lepas);
+    el.addEventListener("touchstart", tahan, { passive: true });
+    el.addEventListener("focusin", tahan);
+    el.addEventListener("focusout", lepas);
+    return () => {
+      el.removeEventListener("pointerenter", tahan);
+      el.removeEventListener("pointerleave", lepas);
+      el.removeEventListener("touchstart", tahan);
+      el.removeEventListener("focusin", tahan);
+      el.removeEventListener("focusout", lepas);
+    };
+  }, []);
 
   /*
    * Tab yang sedang tidak terlihat ikut menahan hitungan mundur.
@@ -173,18 +211,11 @@ function BarisKabar({
 
   return (
     <div
+      ref={acuan}
       role={kabar.nada === "bahaya" ? "alert" : "status"}
-      /*
-       * `pointer*`, bukan `mouse*`: satu pasang peristiwa yang melayani
-       * tetikus, pena, maupun sentuhan sekaligus. `onTouchStart` tetap ada
-       * karena sentuhan singkat pada Android kerap tidak menerbitkan
-       * `pointerenter` sama sekali.
-       */
-      onPointerEnter={() => setTertahan(true)}
-      onPointerLeave={() => setTertahan(false)}
-      onTouchStart={() => setTertahan(true)}
-      onFocusCapture={() => setTertahan(true)}
-      onBlurCapture={() => setTertahan(false)}
+      /* Keadaan penahan dicerminkan ke DOM supaya bisa diperiksa uji
+         peramban tanpa mengintip keadaan React. */
+      data-tahan={tertahan ? "1" : "0"}
       className={cn(
         "pointer-events-auto flex w-full max-w-md items-start gap-2.5 rounded-lg border px-3.5 py-2.5",
         "shadow-[0_6px_24px_rgba(16,24,40,.18)] motion-safe:animate-[kabar-masuk_.18s_ease-out]",
