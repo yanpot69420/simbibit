@@ -3,6 +3,8 @@
 import { useActionState, useState } from "react";
 import { buatBast, type HasilBast } from "../actions";
 import { Bidang, Isian, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
+import { useAlihkan } from "@/components/alihkan";
 import { angka, hariIni, terbilang } from "@/lib/utils";
 
 type Kelompok = { id: number; nama: string; ketua: string };
@@ -23,7 +25,11 @@ export function FormBast({
   /** Stok siap salur saat ini; null berarti belum ada catatan Seleksi. */
   stokTersedia: number | null;
 }) {
-  const [hasil, aksi, kirim] = useActionState(buatBast, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(buatBast, { galatInline: true }),
+    awal,
+  );
+  useAlihkan(hasil.alihkanKe);
   const [ketua, setKetua] = useState("");
   const [baris, setBaris] = useState<BarisAlokasi[]>([
     { klonEntresId: "", jumlah: "", keterangan: "" },

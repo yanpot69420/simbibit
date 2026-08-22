@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { bedeng, blok } from "@/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { rekamAksi } from "@/lib/urung";
+import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
 import {
   rincianPakaiBedeng,
   teksPakai,
@@ -17,6 +18,13 @@ import {
  * Halaman yang menampilkan bedeng. Detail blok ikut disegarkan karena sejak
  * layar Blok punya halaman detail, di sanalah bedeng ditambah dan dihapus.
  */
+/**
+ * Bentuk daftar dari `segarkanBedeng()`, disimpan bersama rekaman perubahan
+ * supaya "urungkan" menyegarkan persis halaman yang tadi disegarkan aksinya.
+ * Halaman detail bedeng ikut sebagai rute dinamis (kurung siku).
+ */
+const JALUR = ["/bedeng", "/master/blok", "/master/blok/[id]", "/bedeng/[id]"];
+
 function segarkanBedeng(bedengId?: number): void {
   revalidatePath("/bedeng");
   revalidatePath("/master/blok");
@@ -55,6 +63,7 @@ export type HasilTambahBedeng = {
   galat?: string;
   sukses?: string;
   peringatan?: string;
+  urung?: TokenUrung;
 };
 
 const padNomor = (n: number) => String(n).padStart(2, "0");
@@ -103,25 +112,38 @@ export async function tambahBedeng(
     };
   }
 
-  await db.insert(bedeng).values(
-    baru.map((nomor) => ({
-      blokId,
-      nomor,
-      nomorKartu: `KB-${bl.kode}-${nomor}`,
-      status: "kosong" as const,
-    })),
+  /*
+   * Lingkupnya SATU BLOK, bukan seluruh tabel bedeng: 302 baris x dua potret
+   * hanya untuk menambah tiga bedeng adalah pemborosan yang akan terasa,
+   * sementara `blok_id` sudah diketahui sebelum penyisipan dan pasti
+   * menangkap baris-baris barunya.
+   */
+  const { urung } = await rekamAksi(
+    sesi,
+    {
+      aksi: "buat",
+      tabel: "bedeng",
+      label: `Tambah ${baru.length} bedeng di blok ${bl.kode}: ${baru.join(", ")}`,
+      jalur: JALUR,
+      lingkup: [["bedeng", sql`blok_id = ${blokId}`]],
+    },
+    async () => {
+      await db.insert(bedeng).values(
+        baru.map((nomor) => ({
+          blokId,
+          nomor,
+          nomorKartu: `KB-${bl.kode}-${nomor}`,
+          status: "kosong" as const,
+        })),
+      );
+      return null;
+    },
   );
 
-  await catatAudit(
-    sesi,
-    "buat",
-    "bedeng",
-    null,
-    `Tambah ${baru.length} bedeng di blok ${bl.kode}: ${baru.join(", ")}`,
-  );
   segarkanBedeng();
 
   return {
+    urung,
     sukses: `${baru.length} bedeng ditambahkan di blok ${bl.kode} (${baru[0]}${baru.length > 1 ? `–${baru[baru.length - 1]}` : ""}).`,
     peringatan:
       setAda.size > 0
@@ -139,35 +161,55 @@ export async function tambahBedeng(
  * milestone yang terlanjur tercatat TETAP dihitung di KPI — produksinya
  * sungguh terjadi, dan menghapusnya dari angka akan memalsukan laporan.
  */
-export async function ubahAktifBedeng(formData: FormData): Promise<void> {
-  const sesi = await sesiUntukAksi();
+export async function ubahAktifBedeng(
+  _prev: HasilAksi,
+  formData: FormData,
+): Promise<HasilHapusBedeng> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
   const id = Number(formData.get("id"));
   const jadikanAktif = String(formData.get("aktif")) === "true";
-  if (!Number.isInteger(id)) return;
+  if (!Number.isInteger(id)) return { galat: "Bedeng tidak sah." };
 
   const [ada] = await db
-    .select({ id: bedeng.id })
+    .select({ id: bedeng.id, nomor: bedeng.nomor, kodeBlok: blok.kode })
     .from(bedeng)
+    .innerJoin(blok, eq(blok.id, bedeng.blokId))
     .where(eq(bedeng.id, id))
     .limit(1);
-  if (!ada) return; // jangan mencatat audit atas bedeng fiktif
+  if (!ada) return { galat: "Bedeng tidak ditemukan." }; // jangan mencatat audit atas bedeng fiktif
 
-  await db.update(bedeng).set({ aktif: jadikanAktif }).where(eq(bedeng.id, id));
-  await catatAudit(
+  const label = `${ada.kodeBlok}-${ada.nomor}`;
+  const kerja = jadikanAktif ? "Aktifkan" : "Nonaktifkan";
+  const { urung } = await rekamAksi(
     sesi,
-    "ubah",
-    "bedeng",
-    id,
-    `${jadikanAktif ? "Aktifkan" : "Nonaktifkan"} bedeng #${id}`,
+    {
+      aksi: "ubah",
+      tabel: "bedeng",
+      label: `${kerja} bedeng ${label}`,
+      jalur: JALUR,
+      lingkup: [["bedeng", sql`id = ${id}`]],
+    },
+    async () => {
+      await db.update(bedeng).set({ aktif: jadikanAktif }).where(eq(bedeng.id, id));
+      return id;
+    },
   );
+
   segarkanBedeng(id);
+  return { sukses: `Bedeng ${label} di${kerja.toLowerCase()}.`, urung };
 }
 
 /* ------------------------------------------------------------------ */
 /* Hapus bedeng                                                        */
 /* ------------------------------------------------------------------ */
 
-export type HasilHapusBedeng = { galat?: string; sukses?: string };
+export type HasilHapusBedeng = { galat?: string; sukses?: string; urung?: TokenUrung };
 
 /**
  * Hapus bedeng — HANYA bila belum menyentuh data apa pun.
@@ -218,10 +260,23 @@ export async function hapusBedeng(
     };
   }
 
-  await db.delete(bedeng).where(eq(bedeng.id, id));
-  await catatAudit(sesi, "hapus", "bedeng", id, `Hapus bedeng ${label} (belum terpakai)`);
+  const { urung } = await rekamAksi(
+    sesi,
+    {
+      aksi: "hapus",
+      tabel: "bedeng",
+      label: `Hapus bedeng ${label} (belum terpakai)`,
+      jalur: JALUR,
+      lingkup: [["bedeng", sql`id = ${id}`]],
+    },
+    async () => {
+      await db.delete(bedeng).where(eq(bedeng.id, id));
+      return id;
+    },
+  );
+
   segarkanBedeng();
-  return { sukses: `Bedeng ${label} dihapus.` };
+  return { sukses: `Bedeng ${label} dihapus.`, urung };
 }
 
 /* ------------------------------------------------------------------ */
@@ -232,6 +287,7 @@ export type HasilHapusMassal = {
   galat?: string;
   sukses?: string;
   peringatan?: string;
+  urung?: TokenUrung;
 };
 
 const skemaMassal = z
@@ -326,25 +382,33 @@ export async function hapusBedengMassal(
     };
   }
 
-  await db.delete(bedeng).where(
-    inArray(
-      bedeng.id,
-      bolehHapus.map((b) => b.id),
-    ),
+  const daftarNomor = bolehHapus.map((b) => b.nomor).join(", ");
+  const { urung } = await rekamAksi(
+    sesi,
+    {
+      aksi: "hapus",
+      tabel: "bedeng",
+      label:
+        `Hapus ${bolehHapus.length} bedeng di blok ${bl.kode}: ${daftarNomor}` +
+        (tertahan.length > 0 ? ` (${tertahan.length} ditahan karena sudah terpakai)` : ""),
+      jalur: JALUR,
+      lingkup: [["bedeng", sql`blok_id = ${blokId}`]],
+    },
+    async () => {
+      await db.delete(bedeng).where(
+        inArray(
+          bedeng.id,
+          bolehHapus.map((b) => b.id),
+        ),
+      );
+      return null;
+    },
   );
 
-  const daftarNomor = bolehHapus.map((b) => b.nomor).join(", ");
-  await catatAudit(
-    sesi,
-    "hapus",
-    "bedeng",
-    null,
-    `Hapus ${bolehHapus.length} bedeng di blok ${bl.kode}: ${daftarNomor}` +
-      (tertahan.length > 0 ? ` (${tertahan.length} ditahan karena sudah terpakai)` : ""),
-  );
   segarkanBedeng();
 
   return {
+    urung,
     sukses: `${bolehHapus.length} bedeng dihapus dari blok ${bl.kode}: ${daftarNomor}.`,
     peringatan:
       tertahan.length > 0

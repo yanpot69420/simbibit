@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { simpanMutasi, type HasilMutasi } from "./mutasi-actions";
 import { AreaTeks, Bidang, Isian, Kartu, Pesan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 import { angka, hariIni as tanggalHariIni } from "@/lib/utils";
 
 const awal: HasilMutasi = {};
@@ -35,7 +36,10 @@ export function MutasiForm({
 }) {
   const [buka, setBuka] = useState(false);
   const [kueri, setKueri] = useState("");
-  const [hasil, aksi, sedangKirim] = useActionState(simpanMutasi, awal);
+  const [hasil, aksi, sedangKirim] = useActionState(
+    useAksiKabar(simpanMutasi, { galatInline: true }),
+    awal,
+  );
 
   // Pencocokan longgar terhadap kapital, spasi, DAN tanda hubung, supaya
   // "a-21", "A 21", "a21", dan "A-21" sama-sama diterima. Operator mengetik
@@ -133,7 +137,6 @@ export function MutasiForm({
           </Bidang>
 
           {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-          {hasil.sukses && <Pesan nada="baik">{hasil.sukses}</Pesan>}
           {hasil.peringatan && <Pesan nada="ingat">{hasil.peringatan}</Pesan>}
 
           {tujuanList.length === 0 ? (

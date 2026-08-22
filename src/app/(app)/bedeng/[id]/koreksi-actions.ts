@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { catatanTahap, koreksi } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { catatDenganUrung, perekam, type TabelUrung } from "@/lib/urung";
+import type { TokenUrung } from "@/lib/hasil-aksi";
 import { hitungUlangSelisih, KOLOM_KOREKSI, type KolomKoreksi } from "@/lib/koreksi";
 import { MAKS_JUMLAH, PESAN_MAKS } from "@/lib/validasi";
 import { hariIni, selisihHari, tanggalLokal } from "@/lib/utils";
@@ -24,7 +25,28 @@ const koreksiSkema = z.object({
   alasan: z.string().trim().min(3, "Alasan wajib diisi"),
 });
 
-export type HasilKoreksi = { galat?: string; sukses?: string };
+export type HasilKoreksi = { galat?: string; sukses?: string; urung?: TokenUrung };
+
+const jalur = (bedengId: number) => [
+  `/bedeng/${bedengId}`,
+  "/laporan/rekonsiliasi",
+  "/laporan/audit",
+];
+
+/**
+ * Lingkup potret koreksi: baris catatan yang diubah, PLUS seluruh isi tabel
+ * `koreksi` untuk catatan itu.
+ *
+ * Baris koreksi ikut karena ia yang membawa alasannya, dan alasan untuk
+ * perubahan yang sudah ditarik kembali hanya akan membingungkan pembaca
+ * laporan rekonsiliasi. Undo membuang keduanya sekaligus; jejaknya tetap ada
+ * di audit log, tempatnya memang di sana.
+ */
+const lingkupKoreksi = (catatanId: number) =>
+  [
+    ["catatan_tahap", sql`id = ${catatanId}`],
+    ["koreksi", sql`tabel = 'catatan_tahap' and record_id = ${catatanId}`],
+  ] as [TabelUrung, ReturnType<typeof sql>][];
 
 export async function koreksiAngka(
   _prev: HasilKoreksi,
@@ -62,6 +84,13 @@ export async function koreksiAngka(
     if (umur > 3) catatanTerlambat = ` [koreksi terlambat: ${umur} hari sejak input]`;
   }
 
+  const rekam = perekam(
+    `Koreksi ${KOLOM_KOREKSI[kolom as KolomKoreksi]} ${nilaiLama} → ${nilaiBaru}`,
+    jalur(rec.bedengId),
+  );
+  for (const [t, w] of lingkupKoreksi(catatanId)) rekam.lingkup(t, w);
+  await rekam.awal();
+
   await db.update(catatanTahap).set({ [kolom]: nilaiBaru }).where(eq(catatanTahap.id, catatanId));
 
   await db.insert(koreksi).values({
@@ -75,12 +104,16 @@ export async function koreksiAngka(
   });
 
   const seimbang = await hitungUlangSelisih(catatanId);
-  await catatAudit(
+  await rekam.akhir();
+
+  const urung = await catatDenganUrung(
     sesi, "koreksi", "catatan_tahap", catatanId,
     `Koreksi ${KOLOM_KOREKSI[kolom as KolomKoreksi]} ${nilaiLama} → ${nilaiBaru}: ${alasan}`,
+    rekam,
   );
   revalidatePath(`/bedeng/${rec.bedengId}`);
   return {
+    urung,
     sukses: seimbang
       ? "Koreksi tersimpan. Jumlah kini seimbang — flag selisih dihapus."
       : "Koreksi tersimpan. Masih ada selisih.",
@@ -119,6 +152,10 @@ export async function jelaskanSelisih(
   const [rec] = await db.select().from(catatanTahap).where(eq(catatanTahap.id, catatanId)).limit(1);
   if (!rec) return { galat: "Catatan tidak ditemukan." };
 
+  const rekam = perekam("Jelaskan selisih", jalur(rec.bedengId));
+  for (const [t, w] of lingkupKoreksi(catatanId)) rekam.lingkup(t, w);
+  await rekam.awal();
+
   await db.update(catatanTahap).set({ selisihBelumDijelaskan: false }).where(eq(catatanTahap.id, catatanId));
   await db.insert(koreksi).values({
     tabel: "catatan_tahap",
@@ -129,7 +166,14 @@ export async function jelaskanSelisih(
     alasan,
     userId: sesi.userId,
   });
-  await catatAudit(sesi, "koreksi", "catatan_tahap", catatanId, `Jelaskan selisih: ${alasan}`);
+  await rekam.akhir();
+
+  const urung = await catatDenganUrung(
+    sesi, "koreksi", "catatan_tahap", catatanId, `Jelaskan selisih: ${alasan}`, rekam,
+  );
   revalidatePath(`/bedeng/${rec.bedengId}`);
-  return { sukses: "Selisih dijelaskan dan diakui. Flag dihapus; penjelasan tercatat di laporan rekonsiliasi." };
+  return {
+    urung,
+    sukses: "Selisih dijelaskan dan diakui. Flag dihapus; penjelasan tercatat di laporan rekonsiliasi.",
+  };
 }

@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { simpanLog, type HasilLog } from "./actions";
 import { AreaTeks, Bidang, Isian, Pesan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 import { hariIni } from "@/lib/utils";
 
 const awal: HasilLog = {};
@@ -16,7 +17,10 @@ const KEGIATAN = [
 ] as const;
 
 export function LogForm({ blokId }: { blokId: number }) {
-  const [hasil, aksi, kirim] = useActionState(simpanLog, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(simpanLog, { galatInline: true }),
+    awal,
+  );
 
   return (
     <form action={aksi} className="space-y-3">
@@ -47,7 +51,6 @@ export function LogForm({ blokId }: { blokId: number }) {
       </Bidang>
 
       {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-      {hasil.sukses && <Pesan nada="utama">{hasil.sukses}</Pesan>}
 
       <Tombol varian="utama" type="submit" disabled={kirim}>
         {kirim ? "Menyimpan…" : "Simpan log kegiatan"}

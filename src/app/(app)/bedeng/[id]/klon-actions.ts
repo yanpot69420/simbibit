@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { bedeng, catatanTahap, koreksi, masterVarietas } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { catatDenganUrung, perekam } from "@/lib/urung";
+import type { TokenUrung } from "@/lib/hasil-aksi";
 
 /**
  * Mengganti klon entres sebuah bedeng, dengan alasan yang tercatat permanen.
@@ -40,7 +41,7 @@ const skema = z.object({
     .min(10, "Alasan wajib diisi, minimal 10 karakter — ia tercatat permanen."),
 });
 
-export type HasilGantiKlon = { galat?: string; sukses?: string };
+export type HasilGantiKlon = { galat?: string; sukses?: string; urung?: TokenUrung };
 
 export async function gantiKlonBedeng(
   _prev: HasilGantiKlon,
@@ -91,6 +92,23 @@ export async function gantiKlonBedeng(
     namaLama = lama?.nama ?? null;
   }
 
+  /*
+   * Lingkupnya SELURUH catatan tahap bedeng ini, bukan hanya yang bertahap
+   * sambung. Predikat potret dinilai dua kali dengan bunyi yang sama, dan
+   * membatasinya ke `tahap = 'sambung'` tidak salah — hanya lebih rapuh
+   * terhadap perubahan berikutnya di fungsi ini. Satu bedeng punya belasan
+   * catatan; memotret semuanya tidak terasa.
+   */
+  const rekam = perekam(`Ganti klon entres bedeng #${d.bedengId}`, [
+    `/bedeng/${d.bedengId}`,
+    "/bedeng",
+    "/laporan/rekonsiliasi",
+  ])
+    .lingkup("bedeng", sql`id = ${d.bedengId}`)
+    .lingkup("catatan_tahap", sql`bedeng_id = ${d.bedengId}`)
+    .lingkup("koreksi", sql`tabel = 'bedeng' and record_id = ${d.bedengId}`);
+  await rekam.awal();
+
   // Catatan sambung ikut diperbarui agar rekap klon tidak berselisih dengan
   // identitas bedeng. Jumlahnya dilaporkan supaya cakupan perubahan terbaca.
   const catatanDiubah = await db
@@ -120,18 +138,21 @@ export async function gantiKlonBedeng(
     userId: sesi.userId,
   });
 
-  await catatAudit(
+  await rekam.akhir();
+  const urung = await catatDenganUrung(
     sesi,
     "koreksi",
     "bedeng",
     d.bedengId,
     `Ganti klon entres bedeng #${d.bedengId}: ${ringkas}. Alasan: ${d.alasan}`,
+    rekam,
   );
 
   revalidatePath(`/bedeng/${d.bedengId}`);
   revalidatePath("/bedeng");
 
   return {
+    urung,
     sukses:
       `Klon entres diubah: ${ringkas}. ` +
       `Perubahan ini tercatat permanen di laporan rekonsiliasi dan audit log.`,

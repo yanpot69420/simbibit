@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { simpanKematian, type HasilKematian } from "./actions";
 import { Bidang, Isian, Pesan, Tabel, Td, Th, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 import { angka, hariIni } from "@/lib/utils";
 
 type Bedeng = { id: number; label: string };
@@ -21,7 +22,10 @@ export function GridKematian({
   blokId: number;
   bedengList: Bedeng[];
 }) {
-  const [hasil, aksi, kirim] = useActionState(simpanKematian, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(simpanKematian, { galatInline: true }),
+    awal,
+  );
   const [tanggal, setTanggal] = useState(hariIni());
   const [nilai, setNilai] = useState<Record<number, Baris>>({});
 
@@ -109,7 +113,6 @@ export function GridKematian({
       </div>
 
       {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-      {hasil.sukses && <Pesan nada="utama">{hasil.sukses}</Pesan>}
       {hasil.peringatan && <Pesan nada="ingat">{hasil.peringatan}</Pesan>}
     </form>
   );

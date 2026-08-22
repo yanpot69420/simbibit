@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { koreksiAngka, jelaskanSelisih, type HasilKoreksi } from "./koreksi-actions";
 import { AreaTeks, Bidang, Isian, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 
 const awal: HasilKoreksi = {};
 
@@ -22,14 +23,23 @@ export function KoreksiKontrol({
   adaSelisih: boolean;
 }) {
   const [mode, setMode] = useState<"tutup" | "koreksi" | "jelaskan">("tutup");
-  const [hasilK, aksiK, kirimK] = useActionState(koreksiAngka, awal);
-  const [hasilJ, aksiJ, kirimJ] = useActionState(jelaskanSelisih, awal);
+  const [hasilK, aksiK, kirimK] = useActionState(
+    useAksiKabar(koreksiAngka, { galatInline: true }),
+    awal,
+  );
+  const [hasilJ, aksiJ, kirimJ] = useActionState(
+    useAksiKabar(jelaskanSelisih, { galatInline: true }),
+    awal,
+  );
 
-  const selesai = hasilK.sukses || hasilJ.sukses;
-
-  if (selesai && mode !== "tutup") {
-    return <Pesan nada="utama" className="text-xs">{hasilK.sukses ?? hasilJ.sukses}</Pesan>;
-  }
+  /*
+   * Panelnya MENUTUP setelah berhasil, tidak lagi berubah menjadi pesan.
+   * Kabarnya sudah muncul di snackbar bersama tombol Urungkan, dan sel yang
+   * berubah jadi kalimat menghilangkan tombol Koreksi berikutnya sampai
+   * halaman dimuat ulang.
+   */
+  const selesai = Boolean(hasilK.sukses || hasilJ.sukses);
+  const modeTampil = selesai ? "tutup" : mode;
 
   return (
     <div className="space-y-2">
@@ -46,7 +56,7 @@ export function KoreksiKontrol({
         )}
       </div>
 
-      {mode === "koreksi" && (
+      {modeTampil === "koreksi" && (
         <form action={aksiK} className="space-y-2 rounded border border-garis p-2">
           <input type="hidden" name="catatanId" value={catatanId} />
           <div className="grid grid-cols-2 gap-2">
@@ -69,7 +79,7 @@ export function KoreksiKontrol({
         </form>
       )}
 
-      {mode === "jelaskan" && (
+      {modeTampil === "jelaskan" && (
         <form action={aksiJ} className="space-y-2 rounded border border-garis p-2">
           <input type="hidden" name="catatanId" value={catatanId} />
           <p className="text-xs text-redup">

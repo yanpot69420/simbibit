@@ -1,13 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
 import { alokasiBast, bast } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { rekamAksi, type TabelUrung } from "@/lib/urung";
+import type { TokenUrung } from "@/lib/hasil-aksi";
 import { galatIndeksUnik } from "@/lib/galat-db";
 import { nomorBastBerikutnya } from "@/lib/dokumen/nomor";
 import { stokSiapSalur } from "@/lib/stok";
@@ -41,7 +41,16 @@ const buatSkema = z.object({
   alokasi: z.array(alokasiSkema).min(1, "Minimal satu baris rincian"),
 });
 
-export type HasilBast = { galat?: string };
+export type HasilBast = { galat?: string; sukses?: string; urung?: TokenUrung; alihkanKe?: string };
+
+const JALUR = ["/penyaluran/bast", "/penyaluran/bast/[id]", "/dashboard"];
+
+/** Satu BAST beserta rincian alokasinya — keduanya hidup dan mati bersama. */
+const lingkupBast = (id: number) =>
+  [
+    ["bast", sql`id = ${id}`],
+    ["alokasi_bast", sql`bast_id = ${id}`],
+  ] as [TabelUrung, ReturnType<typeof sql>][];
 
 export async function buatBast(
   _prev: HasilBast,
@@ -82,6 +91,7 @@ export async function buatBast(
   // Bila terjadi tabrakan (mustahil pada operator tunggal, tapi dijaga),
   // coba beberapa kali dengan nomor berikutnya.
   let idBaru: number | null = null;
+  let nomorBaru: string | null = null;
   for (let coba = 0; coba < 5 && idBaru === null; coba++) {
     const nomor = await nomorBastBerikutnya(d.tanggal);
     try {
@@ -103,6 +113,7 @@ export async function buatBast(
         })
         .returning({ id: bast.id });
       idBaru = baru.id;
+      nomorBaru = nomor;
     } catch (e) {
       if (galatIndeksUnik(e, "bast_nomor_idx")) continue; // tabrakan nomor, coba lagi
       throw e;
@@ -113,18 +124,47 @@ export async function buatBast(
     return { galat: "Gagal membuat nomor BAST unik. Coba lagi." };
   }
 
-  await db.insert(alokasiBast).values(
-    d.alokasi.map((a) => ({
-      bastId: idBaru!,
-      klonEntresId: a.klonEntresId ?? null,
-      jumlah: a.jumlah,
-      keterangan: a.keterangan,
-    })),
+  /*
+   * Rekaman dimulai SETELAH baris bast ada, jadi lingkupnya bisa memakai
+   * idnya. Nomor BAST dibangkitkan lewat percobaan berulang di atas — potret
+   * awal tidak mungkin diambil sebelum nomornya diketahui. Potret awalnya
+   * karena itu memuat baris bast yang sudah lahir tetapi belum beralokasi;
+   * "urungkan" mengembalikan tepat ke keadaan itu, lalu membuang barisnya
+   * karena tidak ada alokasi yang tersisa — cukup untuk draft kosong.
+   */
+  const { urung } = await rekamAksi(
+    sesi,
+    {
+      aksi: "buat",
+      tabel: "bast",
+      label: `Buat draft BAST ${nomorBaru ?? `#${idBaru}`}`,
+      jalur: JALUR,
+      lingkup: [["alokasi_bast", sql`bast_id = ${idBaru}`]],
+    },
+    async () => {
+      await db.insert(alokasiBast).values(
+        d.alokasi.map((a) => ({
+          bastId: idBaru!,
+          klonEntresId: a.klonEntresId ?? null,
+          jumlah: a.jumlah,
+          keterangan: a.keterangan,
+        })),
+      );
+      return idBaru;
+    },
   );
 
-  await catatAudit(sesi, "buat", "bast", idBaru, `Buat draft BAST untuk kelompok #${d.kelompokTaniId}`);
   revalidatePath("/penyaluran/bast");
-  redirect(`/penyaluran/bast/${idBaru}`);
+  /*
+   * Pengalihan diserahkan ke klien (`alihkanKe`), bukan `redirect()` di
+   * server: `redirect()` melempar, sehingga aksinya tidak pernah
+   * mengembalikan hasil dan snackbar tidak akan pernah muncul.
+   */
+  return {
+    urung,
+    sukses: `Draft BAST ${nomorBaru} dibuat.`,
+    alihkanKe: `/penyaluran/bast/${idBaru}`,
+  };
 }
 
 /**
@@ -138,7 +178,12 @@ export async function buatBast(
  * blokir keras stok BAST (PRD §7.2), justru yang paling buruk cara
  * menyampaikannya. Sekarang penolakan dikembalikan sebagai nilai.
  */
-export type HasilAksiBast = { galat?: string; sukses?: string };
+export type HasilAksiBast = {
+  galat?: string;
+  sukses?: string;
+  urung?: TokenUrung;
+  alihkanKe?: string;
+};
 
 export async function terbitkanBast(
   _prev: HasilAksiBast,
@@ -181,11 +226,18 @@ export async function terbitkanBast(
     };
   }
 
-  await db.update(bast).set({ status: "terbit" }).where(eq(bast.id, id));
-  await catatAudit(sesi, "ubah", "bast", id, `Terbitkan BAST ${b.nomor}`);
+  const { urung } = await rekamAksi(
+    sesi,
+    { aksi: "ubah", tabel: "bast", label: `Terbitkan BAST ${b.nomor}`, jalur: JALUR, lingkup: lingkupBast(id) },
+    async () => {
+      await db.update(bast).set({ status: "terbit" }).where(eq(bast.id, id));
+      return id;
+    },
+  );
+
   revalidatePath(`/penyaluran/bast/${id}`);
   revalidatePath("/penyaluran/bast");
-  return { sukses: `BAST ${b.nomor} diterbitkan.` };
+  return { sukses: `BAST ${b.nomor} diterbitkan.`, urung };
 }
 
 export async function batalkanBast(
@@ -208,12 +260,25 @@ export async function batalkanBast(
   if (!b) return { galat: "BAST tidak ditemukan." };
   if (b.status === "batal") return { galat: `BAST ${b.nomor} sudah dibatalkan.` };
 
-  // Status batal, BUKAN penghapusan — nomor tidak didaur ulang (PRD B8).
-  await db.update(bast).set({ status: "batal", alasanBatal: alasan }).where(eq(bast.id, id));
-  await catatAudit(sesi, "ubah", "bast", id, `Batalkan BAST ${b.nomor}: ${alasan}`);
+  const { urung } = await rekamAksi(
+    sesi,
+    {
+      aksi: "ubah",
+      tabel: "bast",
+      label: `Batalkan BAST ${b.nomor}: ${alasan}`,
+      jalur: JALUR,
+      lingkup: lingkupBast(id),
+    },
+    async () => {
+      // Status batal, BUKAN penghapusan — nomor tidak didaur ulang (PRD B8).
+      await db.update(bast).set({ status: "batal", alasanBatal: alasan }).where(eq(bast.id, id));
+      return id;
+    },
+  );
+
   revalidatePath(`/penyaluran/bast/${id}`);
   revalidatePath("/penyaluran/bast");
-  return { sukses: `BAST ${b.nomor} dibatalkan. Nomornya tidak dipakai ulang.` };
+  return { sukses: `BAST ${b.nomor} dibatalkan. Nomornya tidak dipakai ulang.`, urung };
 }
 
 /** Hanya draft yang belum pernah terbit boleh dihapus (koreksi salah input). */
@@ -237,9 +302,27 @@ export async function hapusDraftBast(
     return { galat: "Hanya draft yang bisa dihapus. BAST terbit/batal tetap diarsipkan." };
   }
 
-  await db.delete(bast).where(eq(bast.id, id));
-  await catatAudit(sesi, "hapus", "bast", id, `Hapus draft BAST ${b.nomor}`);
+  const { urung } = await rekamAksi(
+    sesi,
+    {
+      aksi: "hapus",
+      tabel: "bast",
+      label: `Hapus draft BAST ${b.nomor}`,
+      jalur: JALUR,
+      lingkup: lingkupBast(id),
+    },
+    async () => {
+      await db.delete(bast).where(eq(bast.id, id));
+      return id;
+    },
+  );
+
   revalidatePath("/penyaluran/bast");
-  // Dialihkan dari server: halamannya sudah tidak punya BAST untuk ditampilkan.
-  redirect("/penyaluran/bast");
+  // Halamannya sudah tidak punya BAST untuk ditampilkan, jadi tetap harus
+  // ditinggalkan — tetapi lewat klien, supaya snackbar ber-Undo sempat muncul.
+  return {
+    urung,
+    sukses: `Draft BAST ${b.nomor} dihapus.`,
+    alihkanKe: "/penyaluran/bast",
+  };
 }

@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useActionState } from "react";
 import { hapusBlok, type HasilUbah } from "../actions";
 import { Pesan, Tombol } from "@/components/ui";
 import { useAksiKabar } from "@/components/kabar";
+import { useAlihkan } from "@/components/alihkan";
 
 const awal: HasilUbah = {};
 
@@ -31,20 +31,10 @@ export function ZonaHapusBlok({
     awal,
   );
   const bisaDihapus = penahan.length === 0;
-  const router = useRouter();
 
-  /*
-   * Pengalihan dilakukan DI SINI, bukan lewat `redirect()` di server.
-   *
-   * `redirect()` melempar, sehingga aksinya tidak pernah mengembalikan hasil
-   * dan snackbar ber-Undo tidak akan pernah muncul. Halaman ini tetap harus
-   * ditinggalkan — bloknya sudah tidak ada dan yang tersisa hanya 404 — jadi
-   * pengalihannya menyusul setelah kabarnya terkirim. Snackbar tinggal di
-   * layout, jadi ia selamat melewati perpindahan halaman ini.
-   */
-  useEffect(() => {
-    if (hasil.alihkanKe) router.push(hasil.alihkanKe);
-  }, [hasil.alihkanKe, router]);
+  // Bloknya sudah tidak ada, jadi halaman ini harus ditinggalkan — tetapi
+  // setelah kabarnya sempat terkirim. Lihat `useAlihkan`.
+  useAlihkan(hasil.alihkanKe);
 
   return (
     <div className="rounded-lg border border-bahaya/30 bg-bahaya-terang/40 p-[var(--kartu-p)]">

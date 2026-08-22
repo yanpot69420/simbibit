@@ -41,6 +41,7 @@ import {
   Pesan,
 } from "@/components/ui";
 import { ubahAktifBedeng } from "../actions";
+import { FormAksi } from "@/components/form-aksi";
 import { angka, tanggalPanjang } from "@/lib/utils";
 import { komposisiBedeng, rekapKlonSambung } from "@/lib/komposisi-bedeng";
 import { KEADAAN, LABEL_KEADAAN, KET_KEADAAN } from "@/lib/keadaan-bedeng";
@@ -638,13 +639,13 @@ export default async function DetailBedeng({
         }
         aksi={
           bolehTulis ? (
-            <form action={ubahAktifBedeng}>
+            <FormAksi action={ubahAktifBedeng}>
               <input type="hidden" name="id" value={bedengId} />
               <input type="hidden" name="aktif" value={String(!b.aktif)} />
               <Tombol varian={b.aktif ? "biasa" : "utama"} type="submit" className="text-xs">
                 {b.aktif ? "Nonaktifkan bedeng" : "Aktifkan kembali"}
               </Tombol>
-            </form>
+            </FormAksi>
           ) : undefined
         }
       />

@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { bedeng, blok, perpindahanBibit, masterPersonel } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { catatDenganUrung, perekam } from "@/lib/urung";
+import type { TokenUrung } from "@/lib/hasil-aksi";
 import { populasiTerkini } from "@/lib/milestone";
 import { MAKS_JUMLAH, PESAN_MAKS, zTanggalLampau } from "@/lib/validasi";
 
@@ -40,7 +41,12 @@ const skema = z
     path: ["bedengTujuanId"],
   });
 
-export type HasilMutasi = { galat?: string; sukses?: string; peringatan?: string };
+export type HasilMutasi = {
+  galat?: string;
+  sukses?: string;
+  peringatan?: string;
+  urung?: TokenUrung;
+};
 
 export async function simpanMutasi(
   _prev: HasilMutasi,
@@ -103,6 +109,21 @@ export async function simpanMutasi(
     .where(and(eq(masterPersonel.blokId, asal.blokId), eq(masterPersonel.jabatan, "supervisor")))
     .limit(1);
 
+  /*
+   * Mutasi menyentuh DUA bedeng: barisnya sendiri, plus identitas bedeng
+   * tujuan yang mungkin mewarisi klon dan status dari bedeng asal. Keduanya
+   * masuk lingkup, kalau tidak undo akan menghapus perpindahannya sambil
+   * meninggalkan bedeng tujuan berklon warisan yang tidak lagi punya asal.
+   */
+  const rekam = perekam(`Mutasi ${d.jumlah} bibit`, [
+    `/bedeng/${d.bedengAsalId}`,
+    `/bedeng/${d.bedengTujuanId}`,
+    "/bedeng",
+  ])
+    .lingkup("perpindahan_bibit", sql`bedeng_asal_id = ${d.bedengAsalId}`)
+    .lingkup("bedeng", sql`id in (${d.bedengAsalId}, ${d.bedengTujuanId})`);
+  await rekam.awal();
+
   const [rec] = await db
     .insert(perpindahanBibit)
     .values({
@@ -138,15 +159,18 @@ export async function simpanMutasi(
     .from(bedeng).innerJoin(blok, eq(blok.id, bedeng.blokId))
     .where(eq(bedeng.id, d.bedengTujuanId)).limit(1);
 
-  await catatAudit(
+  await rekam.akhir();
+  const urung = await catatDenganUrung(
     sesi, "buat", "perpindahan_bibit", rec.id,
     `Mutasi ${d.jumlah} bibit ${labelAsal?.kode}-${labelAsal?.nomor} → ${labelTujuan?.kode}-${labelTujuan?.nomor}`,
+    rekam,
   );
 
   revalidatePath(`/bedeng/${d.bedengAsalId}`);
   revalidatePath(`/bedeng/${d.bedengTujuanId}`);
 
   return {
+    urung,
     sukses: `Mutasi tersimpan: ${d.jumlah} bibit ke ${labelTujuan?.kode}-${labelTujuan?.nomor}.`,
     peringatan,
   };
