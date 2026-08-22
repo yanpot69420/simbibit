@@ -13,15 +13,26 @@ const awalC: HasilCommit = {};
 
 export function ImportUI() {
   const [pratinjau, aksiPratinjau, sedangParse] = useActionState(pratinjauImport, awalP);
-  const [commit, aksiCommit, sedangCommit] = useActionState(commitImport, awalC);
   const [namaBerkas, setNamaBerkas] = useState("");
-
-  const barisCocok = (pratinjau.baris ?? []).filter((b) => b.cocok);
+  /*
+   * Penghitung unggahan; alasannya sama persis dengan import riwayat
+   * milestone. Hasil commit tinggal di komponen anak yang di-key dengan angka
+   * ini, sehingga memeriksa berkas berikutnya membuang pesan sukses berkas
+   * sebelumnya — tanpa itu kartu pratinjau berkas KEDUA hanya berisi pesan
+   * sukses yang lama, tanpa tabel dan tanpa tombol Simpan.
+   */
+  const [siklus, setSiklus] = useState(0);
 
   return (
     <div className="space-y-4">
       <Kartu judul="1 · Unggah berkas">
-        <form action={aksiPratinjau} className="space-y-3">
+        <form
+          action={(fd: FormData) => {
+            setSiklus((n) => n + 1);
+            aksiPratinjau(fd);
+          }}
+          className="space-y-3"
+        >
           <p className="text-xs text-redup">
             Unduh{" "}
             {/* Tautan unduhan berkas (route GET), bukan navigasi halaman. */}
@@ -46,75 +57,93 @@ export function ImportUI() {
       </Kartu>
 
       {pratinjau.ringkas && (
-        <Kartu
-          judul="2 · Pratinjau"
-          aksi={
-            <span className="text-xs text-redup">
-              {namaBerkas} · {pratinjau.ringkas.cocok} cocok
-              {pratinjau.ringkas.baru > 0 && `, ${pratinjau.ringkas.baru} baru`}
-              {pratinjau.ringkas.formatSalah > 0 && `, ${pratinjau.ringkas.formatSalah} format salah`}
-            </span>
-          }
-        >
-          {commit.sukses ? (
-            <Pesan nada="utama">{commit.sukses}</Pesan>
-          ) : (
-            <>
-              <p className="mb-3 text-xs text-redup">
-                Belum ada yang disimpan. Periksa dulu, lalu tekan simpan. Import bisa
-                diulang berkali-kali tanpa menggandakan data.
-              </p>
-
-              {/* Pembuatan bedeng baru ditonjolkan: menambah bedeng mengubah
-                  struktur lapangan, dan satu salah ketik di Excel tidak boleh
-                  lolos diam-diam bersama baris yang sekadar diperbarui. */}
-              {(pratinjau.ringkas?.baru ?? 0) > 0 && (
-                <Pesan nada="ingat" className="mb-3">
-                  <b>{pratinjau.ringkas!.baru} bedeng akan DIBUAT BARU</b> karena belum ada
-                  di master. Periksa baris bertanda <i>akan dibuat baru</i> di bawah — bila
-                  ada salah ketik nomor bedeng di berkas Excel, ia akan menjadi bedeng yang
-                  tidak pernah ada di lapangan.
-                </Pesan>
-              )}
-
-              {(pratinjau.baris ?? []).length === 0 ? (
-                <Kosong>Tidak ada baris terbaca.</Kosong>
-              ) : (
-                <div className="max-h-96 overflow-y-auto">
-                  <Tabel>
-                    <thead className="sticky top-0 bg-kertas">
-                      <tr>
-                        <Th>Baris</Th>
-                        <Th>Bedeng</Th>
-                        <Th>Klon</Th>
-                        <Th>Status</Th>
-                        <Th className="text-right">Jumlah</Th>
-                        <Th>Keterangan</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(pratinjau.baris ?? []).map((b, i) => (
-                        <BarisPreview key={i} b={b} />
-                      ))}
-                    </tbody>
-                  </Tabel>
-                </div>
-              )}
-
-              {barisCocok.length > 0 && (
-                <form action={aksiCommit} className="mt-4">
-                  <input type="hidden" name="baris" value={JSON.stringify(barisCocok)} />
-                  <Tombol varian="utama" type="submit" disabled={sedangCommit}>
-                    {sedangCommit ? "Menyimpan…" : `Simpan ${barisCocok.length} bedeng`}
-                  </Tombol>
-                  {commit.galat && <Pesan nada="bahaya" className="mt-2">{commit.galat}</Pesan>}
-                </form>
-              )}
-            </>
-          )}
-        </Kartu>
+        <KartuPratinjau key={siklus} pratinjau={pratinjau} namaBerkas={namaBerkas} />
       )}
     </div>
+  );
+}
+
+/** Kartu pratinjau + commit. Dipisah supaya bisa di-key — lihat `siklus`. */
+function KartuPratinjau({
+  pratinjau,
+  namaBerkas,
+}: {
+  pratinjau: HasilPratinjau;
+  namaBerkas: string;
+}) {
+  const [commit, aksiCommit, sedangCommit] = useActionState(commitImport, awalC);
+  const barisCocok = (pratinjau.baris ?? []).filter((b) => b.cocok);
+  const ringkas = pratinjau.ringkas;
+  if (!ringkas) return null;
+
+  return (
+    <Kartu
+      judul="2 · Pratinjau"
+      aksi={
+        <span className="text-xs text-redup">
+          {namaBerkas} · {ringkas.cocok} cocok
+          {ringkas.baru > 0 && `, ${ringkas.baru} baru`}
+          {ringkas.formatSalah > 0 && `, ${ringkas.formatSalah} format salah`}
+        </span>
+      }
+    >
+      {commit.sukses ? (
+        <Pesan nada="utama">{commit.sukses}</Pesan>
+      ) : (
+        <>
+          <p className="mb-3 text-xs text-redup">
+            Belum ada yang disimpan. Periksa dulu, lalu tekan simpan. Import bisa
+            diulang berkali-kali tanpa menggandakan data.
+          </p>
+
+          {/* Pembuatan bedeng baru ditonjolkan: menambah bedeng mengubah
+              struktur lapangan, dan satu salah ketik di Excel tidak boleh
+              lolos diam-diam bersama baris yang sekadar diperbarui. */}
+          {(ringkas.baru ?? 0) > 0 && (
+            <Pesan nada="ingat" className="mb-3">
+              <b>{ringkas.baru} bedeng akan DIBUAT BARU</b> karena belum ada
+              di master. Periksa baris bertanda <i>akan dibuat baru</i> di bawah — bila
+              ada salah ketik nomor bedeng di berkas Excel, ia akan menjadi bedeng yang
+              tidak pernah ada di lapangan.
+            </Pesan>
+          )}
+
+          {(pratinjau.baris ?? []).length === 0 ? (
+            <Kosong>Tidak ada baris terbaca.</Kosong>
+          ) : (
+            <div className="max-h-96 overflow-y-auto">
+              <Tabel>
+                <thead className="sticky top-0 bg-kertas">
+                  <tr>
+                    <Th>Baris</Th>
+                    <Th>Bedeng</Th>
+                    <Th>Klon</Th>
+                    <Th>Status</Th>
+                    <Th className="text-right">Jumlah</Th>
+                    <Th>Keterangan</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(pratinjau.baris ?? []).map((b, i) => (
+                    <BarisPreview key={i} b={b} />
+                  ))}
+                </tbody>
+              </Tabel>
+            </div>
+          )}
+
+          {barisCocok.length > 0 && (
+            <form action={aksiCommit} className="mt-4">
+              <input type="hidden" name="baris" value={JSON.stringify(barisCocok)} />
+              <Tombol varian="utama" type="submit" disabled={sedangCommit}>
+                {sedangCommit ? "Menyimpan…" : `Simpan ${barisCocok.length} bedeng`}
+              </Tombol>
+              {commit.galat && <Pesan nada="bahaya" className="mt-2">{commit.galat}</Pesan>}
+            </form>
+          )}
+        </>
+      )}
+    </Kartu>
   );
 }
 
