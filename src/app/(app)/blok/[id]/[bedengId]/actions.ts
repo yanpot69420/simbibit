@@ -167,8 +167,9 @@ export async function simpanMilestone(
    * tidak merusak satu angka pun.
    */
   const rekam = perekam(`Catat ${LABEL_TAHAP[tahap]} bedeng #${d.bedengId}`, [
-    "/bedeng",
-    "/bedeng/[id]",
+    "/blok",
+    "/blok/[id]",
+    "/blok/[id]/[bedengId]",
     "/pemeliharaan",
     "/dashboard",
   ])
@@ -387,7 +388,16 @@ export async function simpanMilestone(
         : ""),
     rekam,
   );
-  revalidatePath(`/bedeng/${d.bedengId}`);
+  /*
+   * Disegarkan lewat POLA rute, bukan path harfiah.
+   *
+   * Sejak detail bedeng bersarang di bawah bloknya, path harfiahnya butuh id
+   * blok — yang tidak diketahui aksi ini tanpa satu kueri tambahan. Pola
+   * menyegarkan seluruh halaman rute itu sekaligus, jadi keduanya sama benar
+   * tanpa penggandengan baru.
+   */
+  revalidatePath("/blok/[id]/[bedengId]", "page");
+  revalidatePath("/blok/[id]", "page");
 
   const catatanRekon =
     !rekon.seimbang && rekon.diharapkan !== null

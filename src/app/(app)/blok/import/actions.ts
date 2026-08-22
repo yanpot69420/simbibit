@@ -268,8 +268,9 @@ export async function commitImport(
     sql`, `,
   )})`;
   const rekam = perekam(`Import baseline ${cocok.length} baris`, [
-    "/bedeng",
-    "/bedeng/[id]",
+    "/blok",
+    "/blok/[id]",
+    "/blok/[id]/[bedengId]",
     "/dashboard",
   ])
     .lingkup("bedeng", dalamBlok)
@@ -464,7 +465,8 @@ export async function commitImport(
     `Import baseline ${ditulis} bedeng (${dibuat} dibuat baru)`,
     rekam,
   );
-  revalidatePath("/bedeng");
+  revalidatePath("/blok");
+  revalidatePath("/blok/[id]", "page");
   return {
     urung,
     sukses:

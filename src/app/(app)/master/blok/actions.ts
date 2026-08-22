@@ -76,7 +76,8 @@ function bacaKode(formData: FormData): string | undefined {
 const JALUR = [
   "/master/blok",
   "/master/blok/[id]",
-  "/bedeng",
+  "/blok",
+  "/blok/[id]",
   "/pemeliharaan",
   "/master/personel",
 ];
@@ -85,7 +86,8 @@ function segarkan(): void {
   revalidatePath("/master/blok");
   // Seluruh halaman detail blok sekaligus — nama dan urutan tampil di sana.
   revalidatePath("/master/blok/[id]", "page");
-  revalidatePath("/bedeng");
+  revalidatePath("/blok");
+  revalidatePath("/blok/[id]", "page");
   revalidatePath("/pemeliharaan");
   revalidatePath("/master/personel");
 }

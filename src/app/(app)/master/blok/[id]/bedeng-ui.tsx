@@ -9,7 +9,7 @@ import {
   type HasilTambahBedeng,
   type HasilHapusBedeng,
   type HasilHapusMassal,
-} from "../../../bedeng/actions";
+} from "../../../blok/actions";
 import { Bidang, Isian, Pesan, Tombol } from "@/components/ui";
 import { useAksiKabar } from "@/components/kabar";
 import { FormAksi } from "@/components/form-aksi";

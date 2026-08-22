@@ -23,13 +23,21 @@ import {
  * supaya "urungkan" menyegarkan persis halaman yang tadi disegarkan aksinya.
  * Halaman detail bedeng ikut sebagai rute dinamis (kurung siku).
  */
-const JALUR = ["/bedeng", "/master/blok", "/master/blok/[id]", "/bedeng/[id]"];
+const JALUR = [
+  "/blok",
+  "/blok/[id]",
+  "/blok/[id]/[bedengId]",
+  "/master/blok",
+  "/master/blok/[id]",
+];
 
 function segarkanBedeng(bedengId?: number): void {
-  revalidatePath("/bedeng");
+  revalidatePath("/blok");
+  // Ringkasan blok ikut berubah setiap kali bedeng ditambah atau dihapus.
+  revalidatePath("/blok/[id]", "page");
   revalidatePath("/master/blok");
   revalidatePath("/master/blok/[id]", "page");
-  if (bedengId) revalidatePath(`/bedeng/${bedengId}`);
+  if (bedengId) revalidatePath("/blok/[id]/[bedengId]", "page");
 }
 
 /**

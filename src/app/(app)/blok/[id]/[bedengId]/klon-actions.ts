@@ -100,8 +100,9 @@ export async function gantiKlonBedeng(
    * catatan; memotret semuanya tidak terasa.
    */
   const rekam = perekam(`Ganti klon entres bedeng #${d.bedengId}`, [
-    `/bedeng/${d.bedengId}`,
-    "/bedeng",
+    "/blok",
+    "/blok/[id]",
+    "/blok/[id]/[bedengId]",
     "/laporan/rekonsiliasi",
   ])
     .lingkup("bedeng", sql`id = ${d.bedengId}`)
@@ -148,8 +149,9 @@ export async function gantiKlonBedeng(
     rekam,
   );
 
-  revalidatePath(`/bedeng/${d.bedengId}`);
-  revalidatePath("/bedeng");
+  revalidatePath("/blok/[id]/[bedengId]", "page");
+  revalidatePath("/blok/[id]", "page");
+  revalidatePath("/blok");
 
   return {
     urung,

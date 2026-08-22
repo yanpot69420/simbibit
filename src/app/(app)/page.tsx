@@ -76,7 +76,7 @@ export default async function Beranda() {
         ket="Yang menunggu tindakan tampil lebih dulu; ringkasan KPI menyusul di bawahnya."
         aksi={
           <>
-            <TautanTombol href="/bedeng" varian="utama">
+            <TautanTombol href="/blok" varian="utama">
               Input bedeng
             </TautanTombol>
             <TautanTombol href="/pemeliharaan" varian="biasa">

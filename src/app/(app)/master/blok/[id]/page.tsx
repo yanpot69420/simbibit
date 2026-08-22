@@ -174,7 +174,7 @@ export default async function DetailBlok({
                 <Tr key={b.id} className={b.aktif ? "" : "text-samar"}>
                   <Td label="Bedeng" className="font-medium">
                     <a
-                      href={`/bedeng/${b.id}`}
+                      href={`/blok/${bl.id}/${b.id}`}
                       className="hover:text-utama hover:underline"
                     >
                       {bl.kode}-{b.nomor}

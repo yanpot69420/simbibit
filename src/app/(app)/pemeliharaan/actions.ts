@@ -27,7 +27,7 @@ const logSkema = z.object({
 
 export type HasilLog = { galat?: string; sukses?: string; urung?: TokenUrung };
 
-const JALUR = ["/pemeliharaan", "/bedeng", "/bedeng/[id]"];
+const JALUR = ["/pemeliharaan", "/blok", "/blok/[id]", "/blok/[id]/[bedengId]"];
 
 export async function simpanLog(
   _prev: HasilLog,

@@ -116,9 +116,9 @@ export async function simpanMutasi(
    * meninggalkan bedeng tujuan berklon warisan yang tidak lagi punya asal.
    */
   const rekam = perekam(`Mutasi ${d.jumlah} bibit`, [
-    `/bedeng/${d.bedengAsalId}`,
-    `/bedeng/${d.bedengTujuanId}`,
-    "/bedeng",
+    "/blok",
+    "/blok/[id]",
+    "/blok/[id]/[bedengId]",
   ])
     .lingkup("perpindahan_bibit", sql`bedeng_asal_id = ${d.bedengAsalId}`)
     .lingkup("bedeng", sql`id in (${d.bedengAsalId}, ${d.bedengTujuanId})`);
@@ -166,8 +166,9 @@ export async function simpanMutasi(
     rekam,
   );
 
-  revalidatePath(`/bedeng/${d.bedengAsalId}`);
-  revalidatePath(`/bedeng/${d.bedengTujuanId}`);
+  // Kedua bedeng berubah; pola rute menyegarkan keduanya sekaligus.
+  revalidatePath("/blok/[id]/[bedengId]", "page");
+  revalidatePath("/blok/[id]", "page");
 
   return {
     urung,

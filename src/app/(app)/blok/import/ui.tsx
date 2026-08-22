@@ -38,7 +38,7 @@ export function ImportUI() {
             Unduh{" "}
             {/* Tautan unduhan berkas (route GET), bukan navigasi halaman. */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-            <a href="/bedeng/import/template" className="underline">template Excel</a>,
+            <a href="/blok/import/template" className="underline">template Excel</a>,
             isi sesuai papan bedeng, lalu unggah di sini. Data ditandai sebagai{" "}
             <b>baseline</b> — produksi yang sudah berjalan sebelum sistem ada.
           </p>

@@ -55,6 +55,8 @@ export type BarisBedeng = {
   klon: string | null;
   status: string;
   kodeBlok: string;
+  /** Dibutuhkan tautan: detail bedeng bersarang di `/blok/<blokId>/<id>`. */
+  blokId: number;
   tanggalSambung: string | null;
   aktif: boolean;
 
@@ -90,12 +92,19 @@ export function TabelBedeng({
   infoBlok,
   bolehTulis,
   blokAwal,
+  satuBlok = false,
 }: {
   baris: BarisBedeng[];
   infoBlok: InfoBlok[];
   /** Viewer tidak diberi tautan ke layar kelola — ia akan ditolak di sana. */
   bolehTulis: boolean;
   blokAwal: string | null;
+  /**
+   * Dipakai halaman satu blok (`/blok/<id>`). Pemilih blok dan tautan
+   * "Semua blok" disembunyikan: di sana bloknya sudah ditentukan alamat, dan
+   * menawarkan pindah blok lewat cip akan membuat URL dan layar berselisih.
+   */
+  satuBlok?: boolean;
 }) {
   const router = useRouter();
   const [cari, setCari] = useState("");
@@ -295,9 +304,8 @@ export function TabelBedeng({
                   key={b.kode}
                   className="flex flex-col rounded-lg border border-garis bg-kertas shadow-[0_1px_2px_rgba(16,24,40,.04)] transition-colors hover:border-utama"
                 >
-                <button
-                  type="button"
-                  onClick={() => setBlok(b.kode)}
+                <Link
+                  href={`/blok/${b.id}`}
                   className="flex-1 rounded-t-lg p-3.5 text-left transition-colors hover:bg-latar/40"
                 >
                   {/*
@@ -374,7 +382,7 @@ export function TabelBedeng({
                           .join(" · ")}
                     {keadaanTeratas.length > 2 && ` · +${keadaanTeratas.length - 2} lain`}
                   </div>
-                </button>
+                </Link>
 
                 {/*
                   Satu-satunya jalan dari layar Produksi ke tempat bedeng
@@ -392,7 +400,7 @@ export function TabelBedeng({
                       href={`/master/blok/${b.id}`}
                       className="text-xs font-medium text-utama hover:underline"
                     >
-                      Kelola bedeng →
+                      Kelola struktur →
                     </Link>
                   </div>
                 )}
@@ -410,7 +418,7 @@ export function TabelBedeng({
       <div className="space-y-3">
         {pencarian}
 
-        {blok && (
+        {blok && !satuBlok && (
           <button
             type="button"
             onClick={() => {
@@ -423,22 +431,24 @@ export function TabelBedeng({
           </button>
         )}
 
-        {/* Filter blok */}
-        <Kelompok judul="Blok">
-          <Cip aktif={!blok} onClick={() => setBlok(null)} jumlah={totalTampil}>
-            Semua
-          </Cip>
-          {infoBlok.map((b) => (
-            <Cip
-              key={b.kode}
-              aktif={blok === b.kode}
-              onClick={() => setBlok(blok === b.kode ? null : b.kode)}
-              jumlah={jumlahBlok.get(b.kode) ?? 0}
-            >
-              {b.kode}
+        {/* Filter blok — tidak ada gunanya saat bloknya sudah ditentukan URL. */}
+        {!satuBlok && (
+          <Kelompok judul="Blok">
+            <Cip aktif={!blok} onClick={() => setBlok(null)} jumlah={totalTampil}>
+              Semua
             </Cip>
-          ))}
-        </Kelompok>
+            {infoBlok.map((b) => (
+              <Cip
+                key={b.kode}
+                aktif={blok === b.kode}
+                onClick={() => setBlok(blok === b.kode ? null : b.kode)}
+                jumlah={jumlahBlok.get(b.kode) ?? 0}
+              >
+                {b.kode}
+              </Cip>
+            ))}
+          </Kelompok>
+        )}
 
         {/* Filter status — hanya status yang benar-benar ada datanya */}
         <Kelompok judul="Status">
@@ -498,7 +508,7 @@ export function TabelBedeng({
                 return (
                   <Tr
                     key={b.id}
-                    onClick={() => router.push(`/bedeng/${b.id}`)}
+                    onClick={() => router.push(`/blok/${b.blokId}/${b.id}`)}
                     className={cn(
                       "cursor-pointer",
                       // Bedeng kosong diredupkan: 42 dari 302 tidak perlu
@@ -510,7 +520,7 @@ export function TabelBedeng({
                       {/* Tetap tautan sungguhan demi keyboard & klik-kanan,
                           sementara seluruh baris ikut bisa diklik. */}
                       <Link
-                        href={`/bedeng/${b.id}`}
+                        href={`/blok/${b.blokId}/${b.id}`}
                         className="hover:text-utama hover:underline"
                         onClick={(e) => e.stopPropagation()}
                       >

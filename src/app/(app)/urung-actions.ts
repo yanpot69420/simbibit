@@ -41,7 +41,7 @@ export async function urungkan(
 /**
  * Menyegarkan satu path.
  *
- * Rute dinamis disimpan apa adanya dengan kurung siku (`/bedeng/[id]`) dan
+ * Rute dinamis disimpan apa adanya dengan kurung siku (`/blok/[id]`) dan
  * disegarkan sebagai tipe "page"; tanpa itu Next hanya menyegarkan path
  * harfiah yang tidak pernah cocok dengan halaman mana pun.
  */

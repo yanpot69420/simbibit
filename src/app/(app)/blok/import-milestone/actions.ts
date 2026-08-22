@@ -317,8 +317,9 @@ export async function commitMilestone(
     sql`, `,
   )})`;
   const rekam = perekam(`Import riwayat milestone ${rows.length} baris`, [
-    "/bedeng",
-    "/bedeng/[id]",
+    "/blok",
+    "/blok/[id]",
+    "/blok/[id]/[bedengId]",
     "/dashboard",
     "/laporan/rekonsiliasi",
   ])
@@ -567,7 +568,8 @@ export async function commitMilestone(
       `${idBedeng.length} bedeng terpengaruh, ${berselisih} baris berselisih`,
     rekam,
   );
-  revalidatePath("/bedeng");
+  revalidatePath("/blok");
+  revalidatePath("/blok/[id]", "page");
 
   const catatanUrung = urung
     ? undefined

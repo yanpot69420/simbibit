@@ -27,8 +27,15 @@ const koreksiSkema = z.object({
 
 export type HasilKoreksi = { galat?: string; sukses?: string; urung?: TokenUrung };
 
-const jalur = (bedengId: number) => [
-  `/bedeng/${bedengId}`,
+/*
+ * Jalur ditulis sebagai POLA rute, jadi tidak lagi bergantung pada id
+ * bedeng mana pun — dulu ia menerima `bedengId` untuk menyusun path
+ * harfiah. Menyegarkan seluruh halaman rute itu sama benarnya di sini dan
+ * menghemat satu kueri pencarian id blok.
+ */
+const JALUR = [
+  "/blok/[id]/[bedengId]",
+  "/blok/[id]",
   "/laporan/rekonsiliasi",
   "/laporan/audit",
 ];
@@ -86,7 +93,7 @@ export async function koreksiAngka(
 
   const rekam = perekam(
     `Koreksi ${KOLOM_KOREKSI[kolom as KolomKoreksi]} ${nilaiLama} → ${nilaiBaru}`,
-    jalur(rec.bedengId),
+    JALUR,
   );
   for (const [t, w] of lingkupKoreksi(catatanId)) rekam.lingkup(t, w);
   await rekam.awal();
@@ -111,7 +118,7 @@ export async function koreksiAngka(
     `Koreksi ${KOLOM_KOREKSI[kolom as KolomKoreksi]} ${nilaiLama} → ${nilaiBaru}: ${alasan}`,
     rekam,
   );
-  revalidatePath(`/bedeng/${rec.bedengId}`);
+  revalidatePath("/blok/[id]/[bedengId]", "page");
   return {
     urung,
     sukses: seimbang
@@ -152,7 +159,7 @@ export async function jelaskanSelisih(
   const [rec] = await db.select().from(catatanTahap).where(eq(catatanTahap.id, catatanId)).limit(1);
   if (!rec) return { galat: "Catatan tidak ditemukan." };
 
-  const rekam = perekam("Jelaskan selisih", jalur(rec.bedengId));
+  const rekam = perekam("Jelaskan selisih", JALUR);
   for (const [t, w] of lingkupKoreksi(catatanId)) rekam.lingkup(t, w);
   await rekam.awal();
 
@@ -171,7 +178,7 @@ export async function jelaskanSelisih(
   const urung = await catatDenganUrung(
     sesi, "koreksi", "catatan_tahap", catatanId, `Jelaskan selisih: ${alasan}`, rekam,
   );
-  revalidatePath(`/bedeng/${rec.bedengId}`);
+  revalidatePath("/blok/[id]/[bedengId]", "page");
   return {
     urung,
     sukses: "Selisih dijelaskan dan diakui. Flag dihapus; penjelasan tercatat di laporan rekonsiliasi.",
