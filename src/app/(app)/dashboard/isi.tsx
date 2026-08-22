@@ -10,7 +10,7 @@
 
 import { corong, successRate, survivalRate, realisasi, proyeksi } from "@/lib/kpi";
 import { komposisiPersemaian, rekapKlonPersemaian } from "@/lib/komposisi-bedeng";
-import { KEADAAN, LABEL_KEADAAN, KET_KEADAAN } from "@/lib/keadaan-bedeng";
+import { KEADAAN, LABEL_KEADAAN } from "@/lib/keadaan-bedeng";
 import { BarKomposisi, TitikKeadaan } from "@/components/komposisi";
 import { Kartu, Tabel, Td, Th, Tr, Lencana } from "@/components/ui";
 import { Statistik, CorongProduksi, fpersen, nadaCapaian } from "@/components/kpi-ui";
@@ -66,11 +66,18 @@ export async function IsiDashboard({ ringkas = false }: { ringkas?: boolean }) {
         />
       </div>
 
+      {/*
+        SATU kartu, dua ukuran yang disandingkan.
+        Sebelumnya corong dan komposisi berdiri sebagai dua kartu bertahap yang
+        bersebelahan — dan karena keduanya memakai label yang sama untuk angka
+        yang berselisih lima belas kali lipat ("Siap sambung" 721 rb kumulatif
+        vs 47 rb yang masih menunggu), keduanya terbaca sebagai satu widget
+        yang berulang. Disatukan begini, selisihnya berhenti jadi kebingungan
+        dan mulai jadi informasi.
+      */}
       <Kartu
-        judul="Corong produksi & proyeksi capaian"
-        // Tanpa `ket`: kotak proyeksi di dalam CorongProduksi sudah menyebut
-        // pembatasnya, dan sebelumnya kalimat itu muncul dua kali berturut-turut
-        // dalam satu kartu.
+        judul="Corong produksi"
+        ket="Dua cara menghitung yang keduanya perlu: “pernah dicapai” angka produksi kumulatif yang dilaporkan, “masih di sini” isi persemaian hari ini yang menentukan pekerjaan pekan depan."
         aksi={
           proy.selisihTarget < 0 ? (
             <Lencana nada="bahaya">
@@ -81,104 +88,76 @@ export async function IsiDashboard({ ringkas = false }: { ringkas?: boolean }) {
           )
         }
       >
-        <CorongProduksi
-          data={c}
-          proyeksi={{
-            proyeksiCapaian: proy.proyeksiCapaian,
-            target: proy.target,
-            tersambungProyeksi: proy.tersambungProyeksi,
-          }}
-        />
+        <div className="space-y-4">
+          {/*
+            Bar komposisi berdiri di ATAS corong karena ia gambaran yang utuh:
+            tiga keadaan — semai, belum siap sambung, perlu perawatan — tidak
+            punya baris di corong sama sekali, dan semai justru ember terbesar
+            (1,2 juta dari 1,87 juta). Tanpa bar ini, menggabungkan kedua kartu
+            akan menghilangkan dua pertiga isi persemaian dari layar.
+          */}
+          {totalKomposisi > 0 && (
+            <div className="space-y-2">
+              <BarKomposisi keadaan={komp.keadaan} tinggi="h-3" />
+              <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                {keadaanTerisi.map((k) => (
+                  <li key={k} className="flex items-center gap-1.5 text-xs">
+                    <TitikKeadaan keadaan={k} />
+                    <span className="text-redup">{LABEL_KEADAAN[k]}</span>
+                    <span className="tabular font-medium">
+                      {angkaRingkas(komp.keadaan[k])}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <CorongProduksi
+            data={c}
+            sekarang={{
+              populasi: komp.hidup,
+              siapSambung: komp.keadaan.siap_sambung,
+              disambung: komp.keadaan.tersambung,
+              berhasil: komp.keadaan.lolos_monitoring,
+              lolosSeleksi: komp.keadaan.siap_salur,
+            }}
+            proyeksi={{
+              proyeksiCapaian: proy.proyeksiCapaian,
+              target: proy.target,
+              tersambungProyeksi: proy.tersambungProyeksi,
+            }}
+          />
+
+          <p className="text-xs text-samar">
+            {angka(komp.bedengBercatatan)} bedeng bercatatan
+            {komp.bedengTanpaCatatan > 0 && (
+              <>
+                {" · "}
+                {angka(komp.bedengTanpaCatatan)} belum punya catatan sehingga tidak
+                ikut terhitung — belum diketahui, bukan nol (PRD §9)
+              </>
+            )}
+            {komp.bedengJanggal > 0 && (
+              <>
+                {" · "}
+                <b className="text-bahaya">
+                  {komp.bedengJanggal} bedeng berangka janggal
+                </b>
+              </>
+            )}
+            .
+          </p>
+        </div>
       </Kartu>
 
       {/*
-        Corong di atas KUMULATIF — berapa yang pernah melewati tiap tahap.
-        Kartu ini menjawab pertanyaan yang berbeda dan tidak terjawab di mana
-        pun sebelumnya: di mana bibitnya BERADA SEKARANG. Keduanya perlu, dan
-        keduanya mudah tertukar, jadi bedanya ditulis di keterangan kartu.
+        Rekap ini memakai SELURUH catatan sambung, termasuk bedeng yang belum
+        dimonitor. Tabel success rate di bawah menjoin sambung dengan
+        monitoring, jadi selama penyambungan masih berjalan sebagian besar
+        bedeng belum muncul di sana sama sekali.
       */}
       <div className={ringkas ? undefined : "grid items-start gap-4 xl:grid-cols-2"}>
-        <Kartu
-          judul="Komposisi persemaian saat ini"
-          ket="Di mana bibitnya berada hari ini — berbeda dari corong di atas, yang menghitung berapa yang pernah melewati tiap tahap."
-          aksi={
-            komp.bedengCampur > 0 ? (
-              <Lencana nada="netral">{komp.bedengCampur} bedeng campur</Lencana>
-            ) : undefined
-          }
-        >
-          {totalKomposisi === 0 ? (
-            <p className="text-sm text-samar italic">
-              Belum ada catatan tahap, jadi komposisinya belum diketahui.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              <BarKomposisi keadaan={komp.keadaan} tinggi="h-3" />
-              {/*
-                Di beranda operator kartu ini hanya boleh setinggi beberapa
-                baris: daftar tunggakan adalah satu-satunya jaring pengaman
-                (PRD §10.2) dan tidak boleh terdorong ke bawah layar oleh
-                angka yang sifatnya meninjau. Rinciannya ada di dashboard.
-              */}
-              <ul
-                className={
-                  ringkas
-                    ? "flex flex-wrap gap-x-4 gap-y-1"
-                    : "divide-y divide-garis"
-                }
-              >
-                {ringkas
-                  ? keadaanTerisi.map((k) => (
-                      <li key={k} className="flex items-center gap-1.5 text-xs">
-                        <TitikKeadaan keadaan={k} />
-                        <span className="text-redup">{LABEL_KEADAAN[k]}</span>
-                        <span className="tabular font-medium">
-                          {angkaRingkas(komp.keadaan[k])}
-                        </span>
-                      </li>
-                    ))
-                  : keadaanTerisi.map((k) => (
-                      <li key={k} className="flex items-baseline gap-2 py-1.5">
-                        <span className="mt-1.5 self-start">
-                          <TitikKeadaan keadaan={k} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="text-sm">{LABEL_KEADAAN[k]}</span>
-                          <span className="block text-[11px] leading-tight text-samar">
-                            {KET_KEADAAN[k]}
-                          </span>
-                        </span>
-                        <span className="tabular shrink-0 text-sm font-medium">
-                          {angka(komp.keadaan[k])}
-                        </span>
-                        <span className="tabular w-11 shrink-0 text-right text-xs text-redup">
-                          {Math.round((komp.keadaan[k] / totalKomposisi) * 100)}%
-                        </span>
-                      </li>
-                    ))}
-              </ul>
-              <p className="text-xs text-samar">
-                {angka(komp.bedengBercatatan)} bedeng bercatatan
-                {komp.bedengTanpaCatatan > 0 && (
-                  <>
-                    {" · "}
-                    {angka(komp.bedengTanpaCatatan)} belum punya catatan sehingga tidak
-                    ikut terhitung — belum diketahui, bukan nol (PRD §9)
-                  </>
-                )}
-                {komp.bedengJanggal > 0 && (
-                  <>
-                    {" · "}
-                    <b className="text-bahaya">
-                      {komp.bedengJanggal} bedeng berangka janggal
-                    </b>
-                  </>
-                )}
-                .
-              </p>
-            </div>
-          )}
-        </Kartu>
 
         {/*
           Rekap ini memakai SELURUH catatan sambung, termasuk bedeng yang belum

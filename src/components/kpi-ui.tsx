@@ -101,9 +101,20 @@ const NAMA_TAHAP_CORONG: [keyof Corong, string][] = [
 export function CorongProduksi({
   data,
   proyeksi,
+  sekarang,
 }: {
   data: Corong;
   proyeksi?: { proyeksiCapaian: number; target: number; tersambungProyeksi: number };
+  /**
+   * Berapa yang MASIH berada di tiap tahap hari ini.
+   *
+   * Corong bersifat kumulatif — ia menghitung berapa yang PERNAH melewati satu
+   * tahap sejak awal, dan angka itulah yang dilaporkan sebagai capaian
+   * produksi. Ia tidak menjawab berapa yang masih menunggu dikerjakan, padahal
+   * justru itu yang menentukan pekerjaan pekan depan. Kunci yang tidak diisi
+   * ditampilkan sebagai "—", bukan nol: tahapnya memang tidak menyimpan bibit.
+   */
+  sekarang?: Partial<Record<keyof Corong, number>>;
 }) {
   /*
    * Lebar batang memakai nilai TERBESAR di corong, bukan populasi.
@@ -123,6 +134,16 @@ export function CorongProduksi({
 
   return (
     <div className="space-y-2">
+      {sekarang && (
+        <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 sm:grid-cols-[9.5rem_1fr_auto]">
+          <span className="text-[11px] text-samar">Tahap</span>
+          <span className="hidden sm:block" />
+          <span className="flex items-baseline justify-end gap-3 text-[11px] text-samar">
+            <span className="w-20 text-right">Masih di sini</span>
+            <span className="text-right">Pernah dicapai</span>
+          </span>
+        </div>
+      )}
       {NAMA_TAHAP_CORONG.map(([kunci, nama], i) => {
         const n = data[kunci];
         const lebar = Math.min(100, Math.max(0.6, (n / maksBatang) * 100));
@@ -160,7 +181,33 @@ export function CorongProduksi({
                 }}
               />
             </div>
-            <span className="tabular whitespace-nowrap text-right text-xs font-medium">
+            {/*
+              Dua angka dalam SATU simpul grid. Gridnya tiga kolom; anak
+              keempat akan melompat ke baris berikutnya dan merusak barisnya.
+
+              Kolom kiri: berapa yang MASIH berada di tahap itu hari ini.
+              Sebelumnya angka itu tinggal di kartu terpisah, dan dua kartu
+              bertahap bersebelahan dengan label sama tetapi angka berselisih
+              lima belas kali lipat ("Siap sambung" 721 rb vs 47 rb) terbaca
+              sebagai satu widget yang berulang, bukan dua ukuran berbeda.
+              Disandingkan begini, selisihnya justru jadi isinya.
+            */}
+            <span className="flex items-baseline justify-end gap-3">
+              {sekarang && (
+                <span className="tabular w-20 shrink-0 text-right text-xs text-redup">
+                  {sekarang[kunci] === undefined ? (
+                    <span
+                      className="text-samar"
+                      title="Tahap ini tidak menyimpan bibit: yang tersalur sudah meninggalkan persemaian, dan stok siap salur sendiri sudah berupa angka sisa."
+                    >
+                      —
+                    </span>
+                  ) : (
+                    angka(sekarang[kunci]!)
+                  )}
+                </span>
+              )}
+              <span className="tabular whitespace-nowrap text-right text-xs font-medium">
               {angka(n)}
               <span
                 className={cn(
@@ -174,6 +221,7 @@ export function CorongProduksi({
                 }
               >
                 {bagian === null ? "—" : `${bagian.toFixed(0)}%`}
+              </span>
               </span>
             </span>
           </div>
