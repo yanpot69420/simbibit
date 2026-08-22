@@ -10,7 +10,7 @@
 
 import { corong, successRate, survivalRate, realisasi, proyeksi } from "@/lib/kpi";
 import { komposisiPersemaian, rekapKlonPersemaian } from "@/lib/komposisi-bedeng";
-import { KEADAAN, LABEL_KEADAAN } from "@/lib/keadaan-bedeng";
+import { KEADAAN, KET_KEADAAN, LABEL_KEADAAN } from "@/lib/keadaan-bedeng";
 import { BarKomposisi, TitikKeadaan } from "@/components/komposisi";
 import { Kartu, Tabel, Td, Th, Tr, Lencana } from "@/components/ui";
 import { Statistik, CorongProduksi, fpersen, nadaCapaian } from "@/components/kpi-ui";
@@ -99,17 +99,50 @@ export async function IsiDashboard({ ringkas = false }: { ringkas?: boolean }) {
           {totalKomposisi > 0 && (
             <div className="space-y-2">
               <BarKomposisi keadaan={komp.keadaan} tinggi="h-3" />
-              <ul className="flex flex-wrap gap-x-4 gap-y-1">
-                {keadaanTerisi.map((k) => (
-                  <li key={k} className="flex items-center gap-1.5 text-xs">
-                    <TitikKeadaan keadaan={k} />
-                    <span className="text-redup">{LABEL_KEADAAN[k]}</span>
-                    <span className="tabular font-medium">
-                      {angkaRingkas(komp.keadaan[k])}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              {/*
+                Dua bentuk legenda, bukan satu.
+                Beranda operator memakai chip sebaris: kartu ini di sana hanya
+                peninjau, dan yang dikerjakan ada di daftar tunggakan. Dashboard
+                memakai daftar berketerangan — di sanalah orang datang untuk
+                MEMBACA angkanya, dan "Perlu perawatan 4.438" tanpa kalimat
+                "lolos seleksi dengan catatan, belum boleh disalurkan" menuntut
+                pembacanya sudah hafal artinya.
+              */}
+              {ringkas ? (
+                <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                  {keadaanTerisi.map((k) => (
+                    <li key={k} className="flex items-center gap-1.5 text-xs">
+                      <TitikKeadaan keadaan={k} />
+                      <span className="text-redup">{LABEL_KEADAAN[k]}</span>
+                      <span className="tabular font-medium">
+                        {angkaRingkas(komp.keadaan[k])}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ul className="grid gap-x-6 sm:grid-cols-2">
+                  {keadaanTerisi.map((k) => (
+                    <li key={k} className="flex items-baseline gap-2 py-1">
+                      <span className="mt-1.5 self-start">
+                        <TitikKeadaan keadaan={k} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="text-sm">{LABEL_KEADAAN[k]}</span>
+                        <span className="block text-[11px] leading-tight text-samar">
+                          {KET_KEADAAN[k]}
+                        </span>
+                      </span>
+                      <span className="tabular shrink-0 text-sm font-medium">
+                        {angka(komp.keadaan[k])}
+                      </span>
+                      <span className="tabular w-11 shrink-0 text-right text-xs text-redup">
+                        {Math.round((komp.keadaan[k] / totalKomposisi) * 100)}%
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
 
@@ -151,14 +184,7 @@ export async function IsiDashboard({ ringkas = false }: { ringkas?: boolean }) {
         </div>
       </Kartu>
 
-      {/*
-        Rekap ini memakai SELURUH catatan sambung, termasuk bedeng yang belum
-        dimonitor. Tabel success rate di bawah menjoin sambung dengan
-        monitoring, jadi selama penyambungan masih berjalan sebagian besar
-        bedeng belum muncul di sana sama sekali.
-      */}
-      <div className={ringkas ? undefined : "grid items-start gap-4 xl:grid-cols-2"}>
-
+      <div>
         {/*
           Rekap ini memakai SELURUH catatan sambung, termasuk bedeng yang belum
           dimonitor. Tabel success rate di bawah menjoin sambung dengan

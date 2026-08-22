@@ -265,6 +265,56 @@ async function main() {
     sql`delete from audit_log where tabel = 'master_personel' and record_id = ${idAlur}`,
   );
 
+  console.log("\nH. Penjagaan yang lahir dari tinjauan kode");
+
+  /*
+   * Potret awal yang KOSONG dan yang TIDAK PERNAH DIAMBIL menghasilkan larik
+   * yang sama, tetapi artinya berlawanan. Tanpa penjagaan, pemanggil yang lupa
+   * `awal()` menghasilkan rekaman yang menyatakan seluruh baris dalam
+   * lingkupnya baru lahir — dan Urungkan akan menghapus semuanya.
+   */
+  const rekamLupa = perekam("uji lupa awal", JALUR).lingkup(
+    "master_personel",
+    sql`true`,
+  );
+  let dilempar = false;
+  try {
+    await rekamLupa.akhir();
+  } catch {
+    dilempar = true;
+  }
+  cek("akhir() tanpa awal() DITOLAK", dilempar);
+
+  /*
+   * Menyisipkan baris pada tabel ber-kolom rahasia harus ditolak: potretnya
+   * tidak memuat kolom itu, jadi barisnya akan lahir tanpa hash sandi.
+   */
+  const [uUji] = (await db.execute(
+    sql`select id::int id, to_jsonb(t.*) baris from users t order by id limit 1`,
+  )) as unknown as { id: number; baris: Record<string, unknown> }[];
+  const tanpaSandi = { ...uUji.baris };
+  delete tanpaSandi.password_hash;
+
+  let ditolakSisip = false;
+  try {
+    await pulihkan({
+      versi: 1,
+      label: "uji sisip rahasia",
+      jalur: JALUR,
+      // Berpura-pura barisnya sudah terhapus, sehingga pemulihan harus MENYISIPKAN.
+      sesudah: [{ tabel: "users", id: 999999, baris: null }],
+      sebelum: [{ tabel: "users", id: 999999, baris: tanpaSandi }],
+    });
+  } catch {
+    ditolakSisip = true;
+  }
+  cek("menyisipkan baris users DITOLAK", ditolakSisip);
+
+  const [masih] = (await db.execute(
+    sql`select count(*)::int n from users where id = 999999`,
+  )) as unknown as { n: number }[];
+  cek("tidak ada akun tanpa sandi yang tercipta", Number(masih.n) === 0);
+
   console.log(gagal === 0 ? "\nSEMUA LULUS.\n" : `\n${gagal} GAGAL.\n`);
   process.exit(gagal === 0 ? 0 : 1);
 }

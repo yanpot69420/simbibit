@@ -163,6 +163,7 @@ export class Perekam {
   private sebelum: Potret[] = [];
   private sesudah: Potret[] = [];
   private terlaluBesar = false;
+  private sudahAwal = false;
 
   constructor(
     readonly label: string,
@@ -176,10 +177,27 @@ export class Perekam {
 
   async awal(pelaksana: Pelaksana = db): Promise<void> {
     this.sebelum = await ambil(pelaksana, this.daftar);
+    this.sudahAwal = true;
     if (this.sebelum.length > BATAS_BARIS_POTRET) this.terlaluBesar = true;
   }
 
+  /**
+   * @throws bila `awal()` tidak pernah dipanggil.
+   *
+   * Potret awal yang KOSONG dan potret awal yang TIDAK PERNAH DIAMBIL
+   * menghasilkan larik yang sama persis, tetapi artinya berlawanan: yang
+   * pertama berarti "belum ada baris", yang kedua berarti kita tidak tahu.
+   * Tanpa penjagaan ini, satu pemanggil yang lupa memanggil `awal()` akan
+   * menghasilkan rekaman yang menyatakan seluruh baris dalam lingkupnya baru
+   * lahir — dan menekan Urungkan akan MENGHAPUS semuanya, misalnya seluruh
+   * catatan tahap satu bedeng. Lebih baik gagal saat aksinya berjalan.
+   */
   async akhir(pelaksana: Pelaksana = db): Promise<void> {
+    if (!this.sudahAwal) {
+      throw new Error(
+        "Perekam.akhir() dipanggil tanpa Perekam.awal() — potret sebelum tidak ada.",
+      );
+    }
     if (this.terlaluBesar) return;
     this.sesudah = await ambil(pelaksana, this.daftar);
     if (this.sesudah.length > BATAS_BARIS_POTRET) this.terlaluBesar = true;
@@ -302,11 +320,20 @@ export async function pulihkan(p: Perubahan): Promise<void> {
 
     // Induk ke anak: baris yang harus ada dikembalikan.
     const tersentuh = new Set<TabelUrung>();
+    const katalog = new Map<TabelUrung, Set<string>>();
     for (const s of naik) {
       if (s.baris === null) continue;
       tersentuh.add(s.tabel);
 
-      const kolomSah = await kolomTabel(tx as Pelaksana, s.tabel);
+      // Katalog kolom hanya bergantung pada NAMA tabel, jadi diingat sekali
+      // per tabel. Sebelumnya satu kueri information_schema per baris:
+      // pemulihan mendekati batas 3.000 baris berarti ribuan kueri tambahan
+      // di dalam transaksi yang sedang memegang kunci baris.
+      let kolomSah = katalog.get(s.tabel);
+      if (!kolomSah) {
+        kolomSah = await kolomTabel(tx as Pelaksana, s.tabel);
+        katalog.set(s.tabel, kolomSah);
+      }
       const kolom = Object.keys(s.baris).filter((c) => kolomSah.has(c));
       if (kolom.length === 0) throw new Error(`Potret ${s.tabel} tidak punya kolom sah.`);
 
@@ -324,6 +351,24 @@ export async function pulihkan(p: Perubahan): Promise<void> {
           where x.id = ${s.id}
         `);
       } else {
+        /*
+         * MENYISIPKAN baris pada tabel yang punya kolom rahasia ditolak.
+         *
+         * Potretnya sengaja tidak memuat kolom itu, jadi `jsonb_populate_record`
+         * akan mengisinya NULL — baris `users` yang kembali tanpa hash sandi.
+         * Bila kolomnya NOT NULL, yang muncul galat Postgres mentah di tengah
+         * transaksi; bila suatu saat dilonggarkan, yang lahir adalah akun tanpa
+         * sandi. Keduanya lebih buruk daripada menolak dengan kalimat yang
+         * menjelaskan sebabnya. Memperbarui baris yang MASIH ADA tetap boleh:
+         * kolom rahasianya tidak ikut disentuh.
+         */
+        if ((KOLOM_RAHASIA[s.tabel] ?? []).length > 0) {
+          throw new TabrakanUrung(
+            `Baris pada tabel "${s.tabel}" tidak bisa dikembalikan karena ` +
+              `sebagian kolomnya sengaja tidak direkam. Pulihkan lewat jalur ` +
+              `khusus tabel itu.`,
+          );
+        }
         await tx.execute(sql`
           insert into ${sql.raw(`"${s.tabel}"`)}
           select * from jsonb_populate_record(null::${sql.raw(`"${s.tabel}"`)}, ${json}::jsonb)

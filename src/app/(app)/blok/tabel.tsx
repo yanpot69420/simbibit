@@ -215,14 +215,24 @@ export function TabelBedeng({
   const totalTampil = denganNonaktif
     ? baris.length
     : baris.length - jumlahNonaktif;
-  const adaFilter = Boolean(cari || blok || status);
+  /*
+   * Pada halaman satu blok, filter bloknya BUKAN pilihan pemakai melainkan
+   * alamat halaman — jadi ia tidak dihitung sebagai "filter yang bisa
+   * dibersihkan". Tanpa pengecualian ini tombol Bersihkan filter selalu
+   * tampil di sana, dan menekannya melepas satu-satunya penahan yang membuat
+   * komponen ini merender tabel; layar lalu berganti jadi grid kartu blok di
+   * dalam halaman blok itu sendiri, tanpa jalan kembali selain memuat ulang.
+   */
+  const adaFilter = Boolean(cari || status || (!satuBlok && blok));
 
   /*
    * Kartu blok hanya jadi layar depan. Begitu operator mengetik atau memilih
    * blok, tampilannya berganti tabel — mengetik nomor kartu harus langsung
    * memberi hasil, bukan menuntut memilih blok lebih dulu.
    */
-  const modeKartu = !cari && !blok && !status;
+  // `satuBlok` tidak pernah boleh jatuh ke mode kartu: bloknya sudah dipilih
+  // oleh alamat halaman, dan kartunya akan menawarkan pindah ke dirinya sendiri.
+  const modeKartu = !satuBlok && !cari && !blok && !status;
 
   const pencarian = (
     <div className="flex flex-wrap items-center gap-2">
@@ -260,8 +270,8 @@ export function TabelBedeng({
           type="button"
           onClick={() => {
             setCari("");
-            setBlok(null);
             setStatus(null);
+            if (!satuBlok) setBlok(null);
           }}
           className="rounded-md px-2 py-1 text-xs text-redup hover:bg-latar hover:text-tinta"
         >
