@@ -37,7 +37,6 @@ import {
   Tr,
   TautanTombol,
   JudulHalaman,
-  Tombol,
   Pesan,
 } from "@/components/ui";
 import { ubahAktifBedeng } from "../actions";
@@ -639,13 +638,13 @@ export default async function DetailBedeng({
         }
         aksi={
           bolehTulis ? (
-            <FormAksi action={ubahAktifBedeng}>
-              <input type="hidden" name="id" value={bedengId} />
-              <input type="hidden" name="aktif" value={String(!b.aktif)} />
-              <Tombol varian={b.aktif ? "biasa" : "utama"} type="submit" className="text-xs">
-                {b.aktif ? "Nonaktifkan bedeng" : "Aktifkan kembali"}
-              </Tombol>
-            </FormAksi>
+            <FormAksi
+              action={ubahAktifBedeng}
+              nilai={{ id: bedengId, aktif: String(!b.aktif) }}
+              label={b.aktif ? "Nonaktifkan bedeng" : "Aktifkan kembali"}
+              varian={b.aktif ? "biasa" : "utama"}
+              kelasTombol="text-xs"
+            />
           ) : undefined
         }
       />

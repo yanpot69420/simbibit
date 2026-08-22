@@ -18,7 +18,6 @@ import {
   Td,
   Th,
   Tr,
-  Tombol,
   JudulHalaman,
   Pesan,
 } from "@/components/ui";
@@ -107,13 +106,12 @@ export default async function HalamanAkun() {
                       {/* Admin tidak boleh mengunci dirinya sendiri: tidak ada
                           jalur pemulihan lewat aplikasi. */}
                       {!diriSendiri && (
-                        <FormAksi action={ubahAktifAkun}>
-                          <input type="hidden" name="id" value={u.id} />
-                          <input type="hidden" name="aktif" value={String(!u.aktif)} />
-                          <Tombol varian="halus" type="submit" className="text-xs">
-                            {u.aktif ? "Nonaktifkan" : "Aktifkan"}
-                          </Tombol>
-                        </FormAksi>
+                        <FormAksi
+                          action={ubahAktifAkun}
+                          nilai={{ id: u.id, aktif: String(!u.aktif) }}
+                          label={u.aktif ? "Nonaktifkan" : "Aktifkan"}
+                          kelasTombol="text-xs"
+                        />
                       )}
                     </div>
                   </Td>

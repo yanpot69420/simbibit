@@ -11,7 +11,6 @@ import {
   Td,
   Th,
   Tr,
-  Tombol,
   TautanTombol,
   JudulHalaman,
 } from "@/components/ui";
@@ -122,13 +121,12 @@ export default async function HalamanBlok() {
                         >
                           Kelola
                         </TautanTombol>
-                        <FormAksi action={ubahAktifBlok}>
-                          <input type="hidden" name="id" value={b.id} />
-                          <input type="hidden" name="aktif" value={String(!b.aktif)} />
-                          <Tombol varian="halus" type="submit" className="text-xs">
-                            {b.aktif ? "Nonaktifkan" : "Aktifkan"}
-                          </Tombol>
-                        </FormAksi>
+                        <FormAksi
+                          action={ubahAktifBlok}
+                          nilai={{ id: b.id, aktif: String(!b.aktif) }}
+                          label={b.aktif ? "Nonaktifkan" : "Aktifkan"}
+                          kelasTombol="text-xs"
+                        />
                       </div>
                     </Td>
                   </Tr>

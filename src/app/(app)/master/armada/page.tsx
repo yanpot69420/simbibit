@@ -10,7 +10,6 @@ import {
   Td,
   Th,
   Tr,
-  Tombol,
   JudulHalaman,
 } from "@/components/ui";
 import { angka } from "@/lib/utils";
@@ -55,26 +54,19 @@ export default async function HalamanArmada() {
                   {angka(a.kapasitas)}
                 </Td>
                 <Td label="Nomor polisi">
-                  <FormAksi action={simpanNopol} className="flex items-center gap-2">
-                    {(sedang) => (
-                      <>
-                        <input type="hidden" name="id" value={a.id} />
-                        <Isian
-                          name="nomorPolisi"
-                          defaultValue={a.nomorPolisi ?? ""}
-                          placeholder="DT 1234 XX"
-                          className="max-w-[180px] font-sans"
-                        />
-                        <Tombol
-                          varian="halus"
-                          type="submit"
-                          disabled={sedang}
-                          className="text-xs"
-                        >
-                          Simpan
-                        </Tombol>
-                      </>
-                    )}
+                  <FormAksi
+                    action={simpanNopol}
+                    nilai={{ id: a.id }}
+                    label="Simpan"
+                    kelasTombol="text-xs"
+                    className="flex items-center gap-2"
+                  >
+                    <Isian
+                      name="nomorPolisi"
+                      defaultValue={a.nomorPolisi ?? ""}
+                      placeholder="DT 1234 XX"
+                      className="max-w-[180px] font-sans"
+                    />
                   </FormAksi>
                 </Td>
                 <Td label="Status">
@@ -82,22 +74,12 @@ export default async function HalamanArmada() {
                     <Lencana nada={a.aktif ? "baik" : "netral"}>
                       {a.aktif ? "aktif" : "nonaktif"}
                     </Lencana>
-                    <FormAksi action={ubahAktifArmada}>
-                      {(sedang) => (
-                        <>
-                          <input type="hidden" name="id" value={a.id} />
-                          <input type="hidden" name="aktif" value={String(!a.aktif)} />
-                          <Tombol
-                            varian="halus"
-                            type="submit"
-                            disabled={sedang}
-                            className="text-xs"
-                          >
-                            {a.aktif ? "Nonaktifkan" : "Aktifkan"}
-                          </Tombol>
-                        </>
-                      )}
-                    </FormAksi>
+                    <FormAksi
+                      action={ubahAktifArmada}
+                      nilai={{ id: a.id, aktif: String(!a.aktif) }}
+                      label={a.aktif ? "Nonaktifkan" : "Aktifkan"}
+                      kelasTombol="text-xs"
+                    />
                   </div>
                 </Td>
               </Tr>

@@ -21,7 +21,6 @@ import {
   Td,
   Th,
   Tr,
-  Tombol,
   JudulHalaman,
 } from "@/components/ui";
 import { angka, labelBlok } from "@/lib/utils";
@@ -126,13 +125,12 @@ export default async function DetailBlok({
         }
         ket={`Kode ${bl.kode} · ${angka(jumlahBedeng)} bedeng${jumlahNonaktif > 0 ? ` (${jumlahNonaktif} nonaktif)` : ""}`}
         aksi={
-          <FormAksi action={ubahAktifBlok}>
-            <input type="hidden" name="id" value={bl.id} />
-            <input type="hidden" name="aktif" value={String(!bl.aktif)} />
-            <Tombol varian="biasa" type="submit">
-              {bl.aktif ? "Nonaktifkan blok" : "Aktifkan blok"}
-            </Tombol>
-          </FormAksi>
+          <FormAksi
+            action={ubahAktifBlok}
+            nilai={{ id: bl.id, aktif: String(!bl.aktif) }}
+            label={bl.aktif ? "Nonaktifkan blok" : "Aktifkan blok"}
+            varian="biasa"
+          />
         }
       />
 

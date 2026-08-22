@@ -262,13 +262,13 @@ export function AksiBedeng({
             onClick={() => setBuka(false)}
           />
           <div className="absolute right-0 z-20 mt-1 flex min-w-[9rem] flex-col items-stretch gap-1 rounded-md border border-garis bg-kertas p-1 shadow-lg">
-            <FormAksi action={ubahAktifBedeng} onSubmit={() => setBuka(false)}>
-              <input type="hidden" name="id" value={id} />
-              <input type="hidden" name="aktif" value={String(!aktif)} />
-              <Tombol varian="halus" type="submit" className="w-full justify-start text-xs">
-                {aktif ? "Nonaktifkan" : "Aktifkan"}
-              </Tombol>
-            </FormAksi>
+            <FormAksi
+              action={ubahAktifBedeng}
+              onSubmit={() => setBuka(false)}
+              nilai={{ id, aktif: String(!aktif) }}
+              label={aktif ? "Nonaktifkan" : "Aktifkan"}
+              kelasTombol="w-full justify-start text-xs"
+            />
 
             {terpakai === 0 ? (
               <form

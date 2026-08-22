@@ -9,7 +9,6 @@ import {
   Td,
   Th,
   Tr,
-  Tombol,
   JudulHalaman,
 } from "@/components/ui";
 import { FormVarietas } from "./form";
@@ -68,22 +67,12 @@ export default async function HalamanVarietas() {
                     <Lencana nada={v.aktif ? "baik" : "netral"}>
                       {v.aktif ? "aktif" : "nonaktif"}
                     </Lencana>
-                    <FormAksi action={ubahAktifVarietas}>
-                      {(sedang) => (
-                        <>
-                          <input type="hidden" name="id" value={v.id} />
-                          <input type="hidden" name="aktif" value={String(!v.aktif)} />
-                          <Tombol
-                            varian="halus"
-                            type="submit"
-                            disabled={sedang}
-                            className="text-xs"
-                          >
-                            {v.aktif ? "Nonaktifkan" : "Aktifkan"}
-                          </Tombol>
-                        </>
-                      )}
-                    </FormAksi>
+                    <FormAksi
+                      action={ubahAktifVarietas}
+                      nilai={{ id: v.id, aktif: String(!v.aktif) }}
+                      label={v.aktif ? "Nonaktifkan" : "Aktifkan"}
+                      kelasTombol="text-xs"
+                    />
                   </div>
                 </Td>
                 <Td label="Aksi" className="min-w-[220px]">
