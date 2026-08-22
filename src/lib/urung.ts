@@ -413,3 +413,114 @@ export async function rekamAksi(
   const urung = await catatDenganUrung(sesi, o.aksi, o.tabel, recordId, o.label, rekam);
   return { recordId, urung };
 }
+
+/* -------------------------------------------------------------------- */
+/* Menjalankan urungkan                                                  */
+/* -------------------------------------------------------------------- */
+
+/**
+ * Batas usia entri yang boleh diurungkan.
+ *
+ * Tombolnya sendiri hanya hidup selama snackbar tampil (belasan detik), jadi
+ * batas ini bukan pengatur pengalaman melainkan pagar: ia menutup kemungkinan
+ * token lama dikirim ulang berjam-jam kemudian, saat keadaan database sudah
+ * jauh berbeda. Dilonggarkan ke lima belas menit supaya jaringan lambat atau
+ * tab yang sempat ditinggal tidak ikut tertolak.
+ */
+export const BATAS_MENIT_URUNG = 15;
+
+type EntriAudit = {
+  id: number;
+  tabel: string | null;
+  record_id: number | null;
+  ringkasan: string | null;
+  user_id: number | null;
+  detail: { perubahan?: Perubahan; diurungkanOleh?: number } | null;
+  umur_menit: number;
+};
+
+export type HasilUrung = {
+  galat?: string;
+  sukses?: string;
+  /** Path yang perlu disegarkan pemanggil; hanya terisi bila berhasil. */
+  jalur?: string[];
+};
+
+/**
+ * Inti "urungkan", tanpa sesi peramban dan tanpa `revalidatePath`.
+ *
+ * Dipisah dari server action-nya supaya seluruh penjagaan di sini — pemilik,
+ * usia, sudah pernah diurungkan, tabrakan — bisa diuji langsung oleh skrip
+ * tanpa memalsukan kuki. Yang tinggal di action hanyalah pengambilan sesi dan
+ * penyegaran halaman.
+ */
+export async function urungkanEntri(sesi: Sesi, auditId: number): Promise<HasilUrung> {
+  if (!Number.isInteger(auditId) || auditId <= 0) {
+    return { galat: "Tanda urungkan tidak sah." };
+  }
+
+  const [entri] = (await db.execute(sql`
+    select id, tabel, record_id, ringkasan, user_id, detail,
+           extract(epoch from (now() - created_at)) / 60 umur_menit
+    from audit_log where id = ${auditId}
+  `)) as unknown as EntriAudit[];
+
+  if (!entri) return { galat: "Entri yang mau diurungkan tidak ditemukan." };
+
+  /*
+   * Hanya pelakunya sendiri. Undo adalah "saya keliru barusan", bukan alat
+   * membatalkan pekerjaan orang lain — yang itu punya jalurnya sendiri
+   * (Koreksi angka, Batalkan BAST) dan menuntut alasan tertulis.
+   */
+  if (entri.user_id !== sesi.userId) {
+    return { galat: "Hanya yang melakukan perubahan yang bisa mengurungkannya." };
+  }
+  if (entri.detail?.diurungkanOleh) {
+    return { galat: "Perubahan ini sudah diurungkan sebelumnya." };
+  }
+  if (Number(entri.umur_menit) > BATAS_MENIT_URUNG) {
+    return {
+      galat:
+        `Perubahan ini sudah lewat ${BATAS_MENIT_URUNG} menit sehingga tidak bisa ` +
+        `diurungkan lagi. Betulkan lewat form.`,
+    };
+  }
+
+  const perubahan = entri.detail?.perubahan;
+  if (!perubahan) {
+    return {
+      galat: "Perubahan ini tidak merekam rupa-sebelumnya, jadi tidak bisa diurungkan.",
+    };
+  }
+
+  try {
+    await pulihkan(perubahan);
+  } catch (e) {
+    if (e instanceof TabrakanUrung) return { galat: e.message };
+    return {
+      galat: `Gagal mengurungkan: ${e instanceof Error ? e.message : "galat tidak dikenal"}.`,
+    };
+  }
+
+  const idBaru = await catatAudit(
+    sesi,
+    "koreksi",
+    entri.tabel ?? "audit_log",
+    entri.record_id,
+    `Urungkan: ${entri.ringkasan ?? perubahan.label}`,
+    { mengurungkan: entri.id },
+  );
+
+  /*
+   * Entri asli DITANDAI, bukan dihapus. Riwayat tetap memuat keduanya:
+   * perubahannya pernah terjadi, lalu ditarik kembali (PRD §14). Penandaan
+   * ini pula yang mencegah satu token dipakai dua kali.
+   */
+  await db.execute(sql`
+    update audit_log
+    set detail = jsonb_set(coalesce(detail, '{}'::jsonb), '{diurungkanOleh}', to_jsonb(${idBaru}::int))
+    where id = ${entri.id}
+  `);
+
+  return { sukses: `Diurungkan: ${perubahan.label}.`, jalur: perubahan.jalur };
+}

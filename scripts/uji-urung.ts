@@ -15,7 +15,14 @@
 import "dotenv/config";
 import { db } from "../src/db";
 import { sql } from "drizzle-orm";
-import { perekam, pulihkan, TabrakanUrung } from "../src/lib/urung";
+import {
+  catatDenganUrung,
+  perekam,
+  pulihkan,
+  TabrakanUrung,
+  urungkanEntri,
+} from "../src/lib/urung";
+import type { Sesi } from "../src/lib/auth";
 
 let gagal = 0;
 const cek = (nama: string, benar: boolean, ket = "") => {
@@ -191,6 +198,72 @@ async function main() {
     cek("batch hilang lagi", Number(sisa.batch) === 0, `${sisa.batch}`);
     cek("status bedeng kembali kosong", sisa.status === "kosong", sisa.status);
   }
+
+  console.log("\nG. Alur penuh: catat -> urungkan -> tolak pengulangan");
+
+  const [akun] = (await db.execute(
+    sql`select id::int id, nama, peran::text peran from users order by id limit 1`,
+  )) as unknown as { id: number; nama: string; peran: string }[];
+  const sesi = { userId: akun.id, nama: akun.nama, peran: akun.peran } as Sesi;
+
+  const [uji] = (await db.execute(sql`
+    insert into master_personel (nama, jabatan) values (${NAMA + "-alur"}, 'petugas_sambung')
+    returning id
+  `)) as unknown as { id: number }[];
+  const idAlur = Number(uji.id);
+
+  const rekamAlur = perekam("Hapus personel uji", JALUR).lingkup(
+    "master_personel",
+    sql`id = ${idAlur}`,
+  );
+  await rekamAlur.awal();
+  await db.execute(sql`delete from master_personel where id = ${idAlur}`);
+  await rekamAlur.akhir();
+
+  const token = await catatDenganUrung(
+    sesi,
+    "hapus",
+    "master_personel",
+    idAlur,
+    "Hapus personel uji",
+    rekamAlur,
+  );
+  cek("token urung diterbitkan", Boolean(token));
+  cek("label ikut di token", token?.label === "Hapus personel uji", token?.label);
+
+  const h1 = await urungkanEntri(sesi, token!.auditId);
+  cek("urungkan berhasil", Boolean(h1.sukses), h1.galat ?? "");
+  cek("jalur ikut dikembalikan", (h1.jalur ?? []).length > 0);
+  cek("barisnya kembali", (await hitungPersonel(NAMA + "-alur")) === 1);
+
+  const h2 = await urungkanEntri(sesi, token!.auditId);
+  cek("token yang sama DITOLAK kedua kali", Boolean(h2.galat), h2.galat ?? "(malah berhasil)");
+
+  const [jejak] = (await db.execute(sql`
+    select count(*)::int n from audit_log
+    where ringkasan like 'Urungkan: Hapus personel uji%'
+  `)) as unknown as { n: number }[];
+  cek("undo meninggalkan entri audit sendiri", Number(jejak.n) >= 1, `${jejak.n} entri`);
+
+  const orangLain = { ...sesi, userId: sesi.userId + 999 } as Sesi;
+  const rekamMilik = perekam("Ubah personel uji", JALUR).lingkup(
+    "master_personel",
+    sql`id = ${idAlur}`,
+  );
+  await rekamMilik.awal();
+  await db.execute(sql`update master_personel set jabatan = 'supervisor' where id = ${idAlur}`);
+  await rekamMilik.akhir();
+  const token2 = await catatDenganUrung(
+    sesi, "ubah", "master_personel", idAlur, "Ubah personel uji", rekamMilik,
+  );
+  const h3 = await urungkanEntri(orangLain, token2!.auditId);
+  cek("orang lain tidak boleh mengurungkan", Boolean(h3.galat), h3.galat ?? "(malah berhasil)");
+
+  // Bersihkan jejak uji alur.
+  await db.execute(sql`delete from master_personel where nama like '__uji-urung%'`);
+  await db.execute(
+    sql`delete from audit_log where tabel = 'master_personel' and record_id = ${idAlur}`,
+  );
 
   console.log(gagal === 0 ? "\nSEMUA LULUS.\n" : `\n${gagal} GAGAL.\n`);
   process.exit(gagal === 0 ? 0 : 1);
