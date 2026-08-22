@@ -1,13 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
 import { bedeng, blok } from "@/db/schema";
 import { count, desc, eq, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { rekamAksi } from "@/lib/urung";
+import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
 import { galatIndeksUnik } from "@/lib/galat-db";
 
 /**
@@ -64,6 +64,22 @@ function bacaKode(formData: FormData): string | undefined {
 }
 
 /** Halaman yang menampilkan daftar atau pilihan blok. */
+/**
+ * Jalur yang sama dengan `segarkan()`, dalam bentuk daftar.
+ *
+ * Disimpan bersama rekaman perubahan supaya "urungkan" menyegarkan persis
+ * halaman yang tadi disegarkan aksinya — undo yang benar di database tetapi
+ * meninggalkan layar lama sama membingungkannya dengan undo yang gagal.
+ * Rute dinamis ditulis dengan kurung siku dan dikenali `urung-actions.ts`.
+ */
+const JALUR = [
+  "/master/blok",
+  "/master/blok/[id]",
+  "/bedeng",
+  "/pemeliharaan",
+  "/master/personel",
+];
+
 function segarkan(): void {
   revalidatePath("/master/blok");
   // Seluruh halaman detail blok sekaligus — nama dan urutan tampil di sana.
@@ -85,7 +101,7 @@ async function hitungBedeng(blokId: number): Promise<number> {
 /* Tambah                                                              */
 /* ------------------------------------------------------------------ */
 
-export type HasilForm = { galat?: string; sukses?: boolean };
+export type HasilForm = { galat?: string; sukses?: string; urung?: TokenUrung };
 
 const skemaTambah = z.object({
   kode: zKode,
@@ -132,18 +148,20 @@ export async function tambahBlok(
     urutan = Math.min(MAKS_URUTAN, (terakhir?.urutan ?? 0) + 1);
   }
 
+  const label = `Tambah blok "${d.kode}"${d.nama ? ` (${d.nama})` : ""}`;
+  let urung;
   try {
-    const [baru] = await db
-      .insert(blok)
-      .values({ kode: d.kode, nama: d.nama || null, urutan })
-      .returning();
-    await catatAudit(
+    ({ urung } = await rekamAksi(
       sesi,
-      "buat",
-      "blok",
-      baru.id,
-      `Tambah blok "${d.kode}"${d.nama ? ` (${d.nama})` : ""}`,
-    );
+      { aksi: "buat", tabel: "blok", label, jalur: JALUR },
+      async () => {
+        const [baru] = await db
+          .insert(blok)
+          .values({ kode: d.kode, nama: d.nama || null, urutan })
+          .returning();
+        return baru.id;
+      },
+    ));
   } catch (e) {
     if (galatIndeksUnik(e, "blok_kode_idx")) {
       return { galat: `Blok dengan kode "${d.kode}" sudah ada.` };
@@ -152,14 +170,20 @@ export async function tambahBlok(
   }
 
   segarkan();
-  return { sukses: true };
+  return { sukses: `${label} tersimpan.`, urung };
 }
 
 /* ------------------------------------------------------------------ */
 /* Ubah                                                                */
 /* ------------------------------------------------------------------ */
 
-export type HasilUbah = { galat?: string; sukses?: string };
+export type HasilUbah = {
+  galat?: string;
+  sukses?: string;
+  urung?: TokenUrung;
+  /** Diisi bila layar ini sudah tidak punya isi setelah aksinya berhasil. */
+  alihkanKe?: string;
+};
 
 const skemaUbah = z.object({
   id: z.coerce.number().int().positive(),
@@ -242,8 +266,21 @@ export async function ubahBlok(
   };
   if (gantiKode && d.kode) ubahan.kode = d.kode;
 
+  let urung;
   try {
-    await db.update(blok).set(ubahan).where(eq(blok.id, d.id));
+    ({ urung } = await rekamAksi(
+      sesi,
+      {
+        aksi: "ubah",
+        tabel: "blok",
+        label: `Ubah blok ${lama.kode}: ${perubahan.join(", ")}`,
+        jalur: JALUR,
+      },
+      async () => {
+        await db.update(blok).set(ubahan).where(eq(blok.id, d.id));
+        return d.id;
+      },
+    ));
   } catch (e) {
     if (galatIndeksUnik(e, "blok_kode_idx")) {
       return { galat: `Blok dengan kode "${d.kode}" sudah ada.` };
@@ -251,15 +288,8 @@ export async function ubahBlok(
     throw e;
   }
 
-  await catatAudit(
-    sesi,
-    "ubah",
-    "blok",
-    d.id,
-    `Ubah blok ${lama.kode}: ${perubahan.join(", ")}`,
-  );
   segarkan();
-  return { sukses: `Blok ${gantiKode ? d.kode : lama.kode} diperbarui.` };
+  return { sukses: `Blok ${gantiKode ? d.kode : lama.kode} diperbarui.`, urung };
 }
 
 /* ------------------------------------------------------------------ */
@@ -272,28 +302,40 @@ export async function ubahBlok(
  * terbaca dan tetap dihitung di KPI — produksinya sungguh terjadi. Alasan yang
  * sama dengan bedeng nonaktif di `bedeng/actions.ts`.
  */
-export async function ubahAktifBlok(formData: FormData): Promise<void> {
-  const sesi = await sesiUntukAksi();
+export async function ubahAktifBlok(
+  _prev: HasilAksi,
+  formData: FormData,
+): Promise<HasilUbah> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
   const id = Number(formData.get("id"));
   const jadikanAktif = String(formData.get("aktif")) === "true";
-  if (!Number.isInteger(id)) return;
+  if (!Number.isInteger(id)) return { galat: "Blok tidak sah." };
 
   const [b] = await db
     .select({ kode: blok.kode })
     .from(blok)
     .where(eq(blok.id, id))
     .limit(1);
-  if (!b) return; // jangan mencatat audit atas blok fiktif
+  if (!b) return { galat: "Blok tidak ditemukan." }; // jangan mencatat audit atas blok fiktif
 
-  await db.update(blok).set({ aktif: jadikanAktif }).where(eq(blok.id, id));
-  await catatAudit(
+  const kerja = jadikanAktif ? "Aktifkan" : "Nonaktifkan";
+  const { urung } = await rekamAksi(
     sesi,
-    "ubah",
-    "blok",
-    id,
-    `${jadikanAktif ? "Aktifkan" : "Nonaktifkan"} blok "${b.kode}"`,
+    { aksi: "ubah", tabel: "blok", label: `${kerja} blok "${b.kode}"`, jalur: JALUR },
+    async () => {
+      await db.update(blok).set({ aktif: jadikanAktif }).where(eq(blok.id, id));
+      return id;
+    },
   );
+
   segarkan();
+  return { sukses: `Blok ${b.kode} di${kerja.toLowerCase()}.`, urung };
 }
 
 /* ------------------------------------------------------------------ */
@@ -343,17 +385,30 @@ export async function hapusBlok(
     };
   }
 
-  await db.delete(blok).where(eq(blok.id, id));
-  await catatAudit(sesi, "hapus", "blok", id, `Hapus blok "${b.kode}" (belum terpakai)`);
+  const { urung } = await rekamAksi(
+    sesi,
+    { aksi: "hapus", tabel: "blok", label: `Hapus blok "${b.kode}" (belum terpakai)`, jalur: JALUR },
+    async () => {
+      await db.delete(blok).where(eq(blok.id, id));
+      return id;
+    },
+  );
   segarkan();
 
   /*
-   * Alihkan dari SERVER, bukan lewat useEffect di klien.
+   * Pengalihan diserahkan ke KLIEN lewat `alihkanKe`, bukan `redirect()` di
+   * server seperti sebelumnya.
    *
-   * Halaman detail blok ini ikut disegarkan oleh segarkan() di atas, dan
-   * bloknya sudah tidak ada — jadi ia langsung merender notFound(). Pengalihan
-   * di sisi klien kalah cepat dan pengguna mendarat di halaman 404 alih-alih
-   * kembali ke daftar. Pola ini sama dengan hapusDraftBast.
+   * `redirect()` melempar, sehingga aksi ini tidak pernah mengembalikan apa
+   * pun — dan snackbar yang membawa tombol Urungkan tidak akan pernah muncul.
+   * Halaman detail blok ini memang sudah tidak punya isi (bloknya hilang),
+   * jadi pengalihannya tetap perlu; ia cuma dilakukan setelah kabarnya
+   * terkirim. Snackbar sendiri hidup di layout, jadi ia selamat melewati
+   * perpindahan halaman.
    */
-  redirect("/master/blok");
+  return {
+    sukses: `Blok ${b.kode} dihapus.`,
+    urung,
+    alihkanKe: "/master/blok",
+  };
 }

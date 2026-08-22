@@ -7,6 +7,7 @@ import {
   type HasilUbah,
 } from "./actions";
 import { AreaTeks, Bidang, Isian, Pesan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 
 const awal: HasilUbah = {};
 
@@ -29,15 +30,20 @@ export function BarisVarietasKontrol({
   keterangan: string | null;
 }) {
   const [mode, setMode] = useState<"tutup" | "ubah">("tutup");
-  const [hasilUbah, aksiUbah, kirimUbah] = useActionState(ubahVarietas, awal);
-  const [hasilHapus, aksiHapus, kirimHapus] = useActionState(hapusVarietas, awal);
-
-  if (hasilUbah.sukses) {
-    return <Pesan nada="baik" className="text-xs">{hasilUbah.sukses}</Pesan>;
-  }
-  if (hasilHapus.sukses) {
-    return <Pesan nada="baik" className="text-xs">{hasilHapus.sukses}</Pesan>;
-  }
+  /*
+   * Hasil berhasil kini lewat snackbar, bukan menggantikan isi sel ini.
+   * Sebelumnya sel berubah menjadi pesan dan kontrol Ubah/Hapus lenyap sampai
+   * halaman dimuat ulang — padahal setelah mengubah nama, hal berikutnya yang
+   * biasa dilakukan justru mengubah keterangannya.
+   */
+  const [hasilUbah, aksiUbah, kirimUbah] = useActionState(
+    useAksiKabar(ubahVarietas, { galatInline: true }),
+    awal,
+  );
+  const [hasilHapus, aksiHapus, kirimHapus] = useActionState(
+    useAksiKabar(hapusVarietas, { galatInline: true }),
+    awal,
+  );
 
   return (
     <div className="space-y-2">
@@ -53,9 +59,7 @@ export function BarisVarietasKontrol({
         <form
           action={aksiHapus}
           onSubmit={(e) => {
-            if (!confirm(`Hapus varietas "${nama}"? Tindakan ini tidak bisa dibatalkan.`)) {
-              e.preventDefault();
-            }
+            if (!confirm(`Hapus varietas "${nama}"?`)) e.preventDefault();
           }}
         >
           <input type="hidden" name="id" value={id} />

@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { simpanPenerimaan, type HasilForm } from "./actions";
 import { Bidang, Isian, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 import { angka } from "@/lib/utils";
 
 const awal: HasilForm = {};
@@ -10,7 +11,10 @@ const awal: HasilForm = {};
 type Varietas = { id: number; nama: string };
 
 export function FormPenerimaan({ varietasList }: { varietasList: Varietas[] }) {
-  const [hasil, aksi, kirim] = useActionState(simpanPenerimaan, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(simpanPenerimaan, { galatInline: true }),
+    awal,
+  );
   const [buka, setBuka] = useState(false);
   const [pesan, setPesan] = useState(0);
   const [refraksi, setRefraksi] = useState(0);
@@ -78,7 +82,6 @@ export function FormPenerimaan({ varietasList }: { varietasList: Varietas[] }) {
         </Pesan>
       )}
       {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-      {hasil.sukses && <Pesan nada="utama">Tersimpan.</Pesan>}
 
       <div className="flex gap-2">
         <Tombol varian="utama" type="submit" disabled={kirim}>

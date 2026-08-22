@@ -3,11 +3,15 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { tambahBlok, type HasilForm } from "./actions";
 import { Bidang, Isian, Pesan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 
 const awal: HasilForm = {};
 
 export function FormBlok() {
-  const [hasil, aksi, kirim] = useActionState(tambahBlok, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(tambahBlok, { galatInline: true }),
+    awal,
+  );
   const [buka, setBuka] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -49,11 +53,6 @@ export function FormBlok() {
       {hasil.galat && (
         <Pesan nada="bahaya" className="sm:col-span-3">
           {hasil.galat}
-        </Pesan>
-      )}
-      {hasil.sukses && (
-        <Pesan nada="utama" className="sm:col-span-3">
-          Tersimpan.
         </Pesan>
       )}
       <div className="flex gap-2 sm:col-span-3">

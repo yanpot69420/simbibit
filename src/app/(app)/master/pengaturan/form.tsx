@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { simpanPengaturan, type HasilPengaturan } from "./actions";
 import { KUNCI_DIIZINKAN } from "./kunci";
 import { Bidang, Isian, Pesan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 
 const awal: HasilPengaturan = {};
 
@@ -12,7 +13,10 @@ export function FormPengaturan({
 }: {
   nilai: Record<string, { nilai: string; keterangan: string | null }>;
 }) {
-  const [hasil, aksi, sedangKirim] = useActionState(simpanPengaturan, awal);
+  const [hasil, aksi, sedangKirim] = useActionState(
+    useAksiKabar(simpanPengaturan, { galatInline: true }),
+    awal,
+  );
 
   return (
     <form action={aksi} className="space-y-4">
@@ -41,7 +45,6 @@ export function FormPengaturan({
       </div>
 
       {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-      {hasil.sukses && <Pesan nada="baik">{hasil.sukses}</Pesan>}
 
       <Tombol varian="utama" type="submit" disabled={sedangKirim}>
         {sedangKirim ? "Menyimpan…" : "Simpan pengaturan"}

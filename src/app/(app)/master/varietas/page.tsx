@@ -15,6 +15,7 @@ import {
 import { FormVarietas } from "./form";
 import { BarisVarietasKontrol } from "./baris-ui";
 import { ubahAktifVarietas } from "./actions";
+import { FormAksi } from "@/components/form-aksi";
 
 export const metadata = { title: "Varietas — SIMBIBIT" };
 
@@ -67,13 +68,22 @@ export default async function HalamanVarietas() {
                     <Lencana nada={v.aktif ? "baik" : "netral"}>
                       {v.aktif ? "aktif" : "nonaktif"}
                     </Lencana>
-                    <form action={ubahAktifVarietas}>
-                      <input type="hidden" name="id" value={v.id} />
-                      <input type="hidden" name="aktif" value={String(!v.aktif)} />
-                      <Tombol varian="halus" type="submit" className="text-xs">
-                        {v.aktif ? "Nonaktifkan" : "Aktifkan"}
-                      </Tombol>
-                    </form>
+                    <FormAksi action={ubahAktifVarietas}>
+                      {(sedang) => (
+                        <>
+                          <input type="hidden" name="id" value={v.id} />
+                          <input type="hidden" name="aktif" value={String(!v.aktif)} />
+                          <Tombol
+                            varian="halus"
+                            type="submit"
+                            disabled={sedang}
+                            className="text-xs"
+                          >
+                            {v.aktif ? "Nonaktifkan" : "Aktifkan"}
+                          </Tombol>
+                        </>
+                      )}
+                    </FormAksi>
                   </div>
                 </Td>
                 <Td label="Aksi" className="min-w-[220px]">

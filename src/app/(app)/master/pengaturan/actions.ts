@@ -5,11 +5,18 @@ import { db } from "@/db";
 import { pengaturan } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { rekamAksi } from "@/lib/urung";
+import type { TokenUrung } from "@/lib/hasil-aksi";
 
 import { KUNCI_DIIZINKAN } from "./kunci";
 
-export type HasilPengaturan = { galat?: string; sukses?: string };
+export type HasilPengaturan = {
+  galat?: string;
+  sukses?: string;
+  urung?: TokenUrung;
+};
+
+const JALUR = ["/master/pengaturan", "/dashboard", "/"];
 
 function sah(kunci: string, nilai: string): string | null {
   const def = KUNCI_DIIZINKAN[kunci];
@@ -67,19 +74,28 @@ export async function simpanPengaturan(
 
   if (perubahan.length === 0) return { sukses: "Tidak ada perubahan." };
 
-  for (const p of perubahan) {
-    await db
-      .update(pengaturan)
-      .set({ nilai: p.ke, updatedAt: new Date() })
-      .where(eq(pengaturan.kunci, p.kunci));
-    await catatAudit(
-      sesi,
-      "ubah",
-      "pengaturan",
-      null,
-      `Ubah ${KUNCI_DIIZINKAN[p.kunci].label}: ${p.dari} → ${p.ke}`,
-    );
-  }
+  /*
+   * Seluruh perubahan masuk SATU rekaman, bukan satu per kunci. Operator
+   * menekan Simpan sekali dan menganggapnya satu tindakan; Undo yang hanya
+   * mengembalikan kunci terakhir akan meninggalkan setengah perubahan berdiri.
+   */
+  const daftar = perubahan
+    .map((p) => `${KUNCI_DIIZINKAN[p.kunci].label}: ${p.dari} → ${p.ke}`)
+    .join(", ");
+
+  const { urung } = await rekamAksi(
+    sesi,
+    { aksi: "ubah", tabel: "pengaturan", label: `Ubah pengaturan (${daftar})`, jalur: JALUR },
+    async () => {
+      for (const p of perubahan) {
+        await db
+          .update(pengaturan)
+          .set({ nilai: p.ke, updatedAt: new Date() })
+          .where(eq(pengaturan.kunci, p.kunci));
+      }
+      return null;
+    },
+  );
 
   revalidatePath("/master/pengaturan");
   revalidatePath("/dashboard");
@@ -88,5 +104,6 @@ export async function simpanPengaturan(
     sukses: `${perubahan.length} pengaturan diperbarui: ${perubahan
       .map((p) => KUNCI_DIIZINKAN[p.kunci].label)
       .join(", ")}.`,
+    urung,
   };
 }

@@ -6,7 +6,8 @@ import { db } from "@/db";
 import { kelompokTani } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { rekamAksi } from "@/lib/urung";
+import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
 
 const skema = z.object({
   nama: z.string().trim().min(1, "Nama kelompok wajib diisi"),
@@ -19,7 +20,9 @@ const skema = z.object({
   catatan: z.string().trim().optional(),
 });
 
-export type HasilForm = { galat?: string; sukses?: boolean };
+export type HasilForm = { galat?: string; sukses?: string; urung?: TokenUrung };
+
+const JALUR = ["/master/kelompok-tani"];
 
 function baca(formData: FormData) {
   return skema.safeParse({
@@ -54,25 +57,50 @@ export async function simpanKelompok(
   const id = idRaw ? Number(idRaw) : null;
   const nilai = parsed.data;
 
-  if (id) {
-    await db.update(kelompokTani).set(nilai).where(eq(kelompokTani.id, id));
-    await catatAudit(sesi, "ubah", "kelompok_tani", id, `Ubah kelompok "${nilai.nama}"`);
-  } else {
-    const [baru] = await db.insert(kelompokTani).values(nilai).returning();
-    await catatAudit(sesi, "buat", "kelompok_tani", baru.id, `Tambah kelompok "${nilai.nama}"`);
-  }
+  const label = `${id ? "Ubah" : "Tambah"} kelompok "${nilai.nama}"`;
+  const { urung } = await rekamAksi(
+    sesi,
+    { aksi: id ? "ubah" : "buat", tabel: "kelompok_tani", label, jalur: JALUR },
+    async () => {
+      if (id) {
+        await db.update(kelompokTani).set(nilai).where(eq(kelompokTani.id, id));
+        return id;
+      }
+      const [baru] = await db.insert(kelompokTani).values(nilai).returning();
+      return baru.id;
+    },
+  );
 
   revalidatePath("/master/kelompok-tani");
-  return { sukses: true };
+  return { sukses: `${label} tersimpan.`, urung };
 }
 
-export async function hapusKelompok(formData: FormData) {
-  const sesi = await sesiUntukAksi();
+export async function hapusKelompok(
+  _prev: HasilAksi,
+  formData: FormData,
+): Promise<HasilForm> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
   const id = Number(formData.get("id"));
-  if (!Number.isInteger(id)) return;
+  if (!Number.isInteger(id)) return { galat: "Kelompok tidak sah." };
 
   const [row] = await db.select().from(kelompokTani).where(eq(kelompokTani.id, id)).limit(1);
-  await db.delete(kelompokTani).where(eq(kelompokTani.id, id));
-  await catatAudit(sesi, "hapus", "kelompok_tani", id, `Hapus kelompok "${row?.nama ?? id}"`);
+  if (!row) return { galat: "Kelompok tidak ditemukan." };
+
+  const { urung } = await rekamAksi(
+    sesi,
+    { aksi: "hapus", tabel: "kelompok_tani", label: `Hapus kelompok "${row.nama}"`, jalur: JALUR },
+    async () => {
+      await db.delete(kelompokTani).where(eq(kelompokTani.id, id));
+      return id;
+    },
+  );
+
   revalidatePath("/master/kelompok-tani");
+  return { sukses: `Kelompok "${row.nama}" dihapus.`, urung };
 }

@@ -185,3 +185,21 @@ body {
     display: none !important;
   }
 }
+
+/*
+ * Kabar (snackbar) masuk dengan geser-naik pendek, bukan sekadar muncul:
+ * kotak yang tiba-tiba ada di sudut layar mudah terlewat sama sekali.
+ * Dibungkus `motion-safe` di komponennya, jadi yang meminta gerak minimal
+ * tetap mendapat kemunculan tanpa animasi.
+ */
+@keyframes kabar-masuk {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+

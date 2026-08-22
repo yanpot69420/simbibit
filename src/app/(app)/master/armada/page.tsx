@@ -15,6 +15,7 @@ import {
 } from "@/components/ui";
 import { angka } from "@/lib/utils";
 import { simpanNopol, ubahAktifArmada } from "./actions";
+import { FormAksi } from "@/components/form-aksi";
 import { TambahArmadaForm } from "./form";
 
 export const metadata = { title: "Armada — SIMBIBIT" };
@@ -54,31 +55,49 @@ export default async function HalamanArmada() {
                   {angka(a.kapasitas)}
                 </Td>
                 <Td label="Nomor polisi">
-                  <form action={simpanNopol} className="flex items-center gap-2">
-                    <input type="hidden" name="id" value={a.id} />
-                    <Isian
-                      name="nomorPolisi"
-                      defaultValue={a.nomorPolisi ?? ""}
-                      placeholder="DT 1234 XX"
-                      className="max-w-[180px] font-sans"
-                    />
-                    <Tombol varian="halus" type="submit" className="text-xs">
-                      Simpan
-                    </Tombol>
-                  </form>
+                  <FormAksi action={simpanNopol} className="flex items-center gap-2">
+                    {(sedang) => (
+                      <>
+                        <input type="hidden" name="id" value={a.id} />
+                        <Isian
+                          name="nomorPolisi"
+                          defaultValue={a.nomorPolisi ?? ""}
+                          placeholder="DT 1234 XX"
+                          className="max-w-[180px] font-sans"
+                        />
+                        <Tombol
+                          varian="halus"
+                          type="submit"
+                          disabled={sedang}
+                          className="text-xs"
+                        >
+                          Simpan
+                        </Tombol>
+                      </>
+                    )}
+                  </FormAksi>
                 </Td>
                 <Td label="Status">
                   <div className="flex items-center gap-2">
                     <Lencana nada={a.aktif ? "baik" : "netral"}>
                       {a.aktif ? "aktif" : "nonaktif"}
                     </Lencana>
-                    <form action={ubahAktifArmada}>
-                      <input type="hidden" name="id" value={a.id} />
-                      <input type="hidden" name="aktif" value={String(!a.aktif)} />
-                      <Tombol varian="halus" type="submit" className="text-xs">
-                        {a.aktif ? "Nonaktifkan" : "Aktifkan"}
-                      </Tombol>
-                    </form>
+                    <FormAksi action={ubahAktifArmada}>
+                      {(sedang) => (
+                        <>
+                          <input type="hidden" name="id" value={a.id} />
+                          <input type="hidden" name="aktif" value={String(!a.aktif)} />
+                          <Tombol
+                            varian="halus"
+                            type="submit"
+                            disabled={sedang}
+                            className="text-xs"
+                          >
+                            {a.aktif ? "Nonaktifkan" : "Aktifkan"}
+                          </Tombol>
+                        </>
+                      )}
+                    </FormAksi>
                   </div>
                 </Td>
               </Tr>

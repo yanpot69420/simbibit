@@ -4,11 +4,15 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { simpanKelompok, type HasilForm } from "./actions";
 import type { KelompokTani } from "@/db/schema";
 import { AreaTeks, Bidang, Isian, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 
 const awal: HasilForm = {};
 
 export function FormKelompok({ data }: { data?: KelompokTani }) {
-  const [hasil, aksi, kirim] = useActionState(simpanKelompok, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(simpanKelompok, { galatInline: true }),
+    awal,
+  );
   const [buka, setBuka] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -71,11 +75,6 @@ export function FormKelompok({ data }: { data?: KelompokTani }) {
       </label>
 
       {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-      {hasil.sukses && (
-        <Pesan nada="utama">
-          {sedangEdit ? "Perubahan tersimpan." : "Tersimpan. Silakan tambah lagi atau tutup."}
-        </Pesan>
-      )}
 
       <div className="flex gap-2">
         <Tombol varian="utama" type="submit" disabled={kirim}>

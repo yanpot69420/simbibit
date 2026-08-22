@@ -10,13 +10,17 @@ import {
   Pilihan,
   Tombol,
 } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 
 const awal: HasilAkun = {};
 
 export function TambahAkunForm() {
   const [buka, setBuka] = useState(false);
   const [peran, setPeran] = useState("viewer");
-  const [hasil, aksi, sedangKirim] = useActionState(tambahAkun, awal);
+  const [hasil, aksi, sedangKirim] = useActionState(
+    useAksiKabar(tambahAkun, { galatInline: true }),
+    awal,
+  );
 
   return (
     <Kartu
@@ -72,7 +76,6 @@ export function TambahAkunForm() {
           </div>
 
           {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-          {hasil.sukses && <Pesan nada="baik">{hasil.sukses}</Pesan>}
 
           <Tombol varian="utama" type="submit" disabled={sedangKirim}>
             {sedangKirim ? "Menyimpan…" : "Buat akun"}
@@ -85,6 +88,12 @@ export function TambahAkunForm() {
 
 export function ResetSandiKontrol({ id, username }: { id: number; username: string }) {
   const [buka, setBuka] = useState(false);
+  /*
+   * SENGAJA tidak lewat snackbar. Pesan berhasilnya bukan sekadar penanda
+   * "tersimpan" melainkan peringatan yang harus dibaca sampai habis: sesi
+   * yang sedang berjalan tidak ikut terputus. Kalimat itu tidak boleh
+   * menghilang sendiri setelah beberapa detik.
+   */
   const [hasil, aksi, sedangKirim] = useActionState(resetSandi, awal);
 
   if (hasil.sukses) {

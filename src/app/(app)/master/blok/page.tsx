@@ -18,6 +18,7 @@ import {
 import { angka } from "@/lib/utils";
 import { FormBlok } from "./form";
 import { ubahAktifBlok } from "./actions";
+import { FormAksi } from "@/components/form-aksi";
 
 export const metadata = { title: "Blok — SIMBIBIT" };
 
@@ -121,13 +122,13 @@ export default async function HalamanBlok() {
                         >
                           Kelola
                         </TautanTombol>
-                        <form action={ubahAktifBlok}>
+                        <FormAksi action={ubahAktifBlok}>
                           <input type="hidden" name="id" value={b.id} />
                           <input type="hidden" name="aktif" value={String(!b.aktif)} />
                           <Tombol varian="halus" type="submit" className="text-xs">
                             {b.aktif ? "Nonaktifkan" : "Aktifkan"}
                           </Tombol>
-                        </form>
+                        </FormAksi>
                       </div>
                     </Td>
                   </Tr>
