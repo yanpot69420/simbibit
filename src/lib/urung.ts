@@ -264,7 +264,21 @@ export async function pulihkan(p: Perubahan): Promise<void> {
       const [kini] = (await tx.execute(
         sql`select to_jsonb(t.*) baris from ${sql.raw(`"${s.tabel}"`)} t where t.id = ${s.id}`,
       )) as unknown as { baris: Record<string, unknown> }[];
-      const sekarang = kini?.baris ?? null;
+
+      /*
+       * Kolom rahasia dibuang dari baris hidup SEBELUM dibandingkan.
+       *
+       * Potret tidak pernah memuatnya (lihat KOLOM_RAHASIA), sedangkan
+       * `to_jsonb(t.*)` selalu memuat seluruh kolom. Tanpa penyamaan ini,
+       * tiap baris `users` selalu terlihat "sudah berubah" dan undo apa pun
+       * yang menyentuh tabel itu ditolak tanpa ada yang benar-benar berubah.
+       */
+      let sekarang: Record<string, unknown> | null = null;
+      if (kini?.baris) {
+        sekarang = { ...kini.baris };
+        for (const k of KOLOM_RAHASIA[s.tabel] ?? []) delete sekarang[k];
+      }
+
       if (JSON.stringify(sekarang) !== JSON.stringify(s.baris)) {
         throw new TabrakanUrung(
           "Data sudah berubah lagi setelah aksi ini, jadi tidak bisa diurungkan " +

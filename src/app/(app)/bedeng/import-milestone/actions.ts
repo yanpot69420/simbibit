@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { batch, bedeng, blok, catatanTahap, masterVarietas } from "@/db/schema";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { catatDenganUrung, perekam } from "@/lib/urung";
+import type { TokenUrung } from "@/lib/hasil-aksi";
 import { MAKS_JUMLAH } from "@/lib/validasi";
 import {
   bolehMajuTanggalSambung,
@@ -184,7 +185,12 @@ export async function pratinjauMilestone(
   };
 }
 
-export type HasilCommitMs = { galat?: string; sukses?: string; peringatan?: string };
+export type HasilCommitMs = {
+  galat?: string;
+  sukses?: string;
+  peringatan?: string;
+  urung?: TokenUrung;
+};
 
 const barisCommit = z.object({
   blok: z.string().trim().regex(/^[A-Z0-9]{1,8}$/),
@@ -294,6 +300,32 @@ export async function commitMilestone(
         `(PRD §7.1). Ulangi dari langkah unggah setelah berkasnya dibetulkan.`,
     };
   }
+
+  /*
+   * Potret diambil SEBELUM transaksi dibuka dan dibaca lagi SESUDAH ia
+   * di-commit. Keduanya lewat `db` biasa, bukan `tx`: yang perlu direkam
+   * adalah keadaan yang benar-benar terlihat sebelum dan sesudah, bukan
+   * keadaan sementara di dalam transaksi.
+   *
+   * Lingkupnya per bedeng yang tersentuh. Berkas 252 baris menyentuh ratusan
+   * bedeng dan potretnya bisa melewati batas; bila itu terjadi undo tidak
+   * ditawarkan dan alasannya disebut di layar.
+   */
+  const bedengTerlibat = [...new Set(rows.map((r) => r.bedengId))];
+  const daftarBedeng = sql`(${sql.join(
+    bedengTerlibat.map((i) => sql`${i}`),
+    sql`, `,
+  )})`;
+  const rekam = perekam(`Import riwayat milestone ${rows.length} baris`, [
+    "/bedeng",
+    "/bedeng/[id]",
+    "/dashboard",
+    "/laporan/rekonsiliasi",
+  ])
+    .lingkup("bedeng", sql`id in ${daftarBedeng}`)
+    .lingkup("batch", sql`bedeng_awal_id in ${daftarBedeng}`)
+    .lingkup("catatan_tahap", sql`bedeng_id in ${daftarBedeng}`);
+  await rekam.awal();
 
   /*
    * Diurutkan menurut tahap lalu tanggal supaya status bedeng berakhir pada
@@ -525,17 +557,24 @@ export async function commitMilestone(
     }
   });
 
-  await catatAudit(
+  await rekam.akhir();
+  const urung = await catatDenganUrung(
     sesi,
     "impor",
     "catatan_tahap",
     null,
     `Import riwayat milestone: ${ditulis} catatan baru, ${diperbarui} diperbarui, ` +
       `${idBedeng.length} bedeng terpengaruh, ${berselisih} baris berselisih`,
+    rekam,
   );
   revalidatePath("/bedeng");
 
+  const catatanUrung = urung
+    ? undefined
+    : "Berkas ini terlalu besar untuk direkam, jadi tidak bisa diurungkan sekali tekan.";
+
   return {
+    urung,
     sukses:
       `${ditulis} catatan baru ditulis` +
       (diperbarui > 0 ? `, ${diperbarui} catatan diperbarui` : "") +
@@ -546,10 +585,15 @@ export async function commitMilestone(
      * dianggap beres oleh operator kalau angkanya tidak pernah muncul.
      */
     peringatan:
-      berselisih > 0
-        ? `${berselisih} baris jumlahnya tidak balance dengan tahap sebelumnya dan ` +
-          `ditandai selisih. Data tetap tersimpan (PRD §7.2) — periksa di Laporan ` +
-          `rekonsiliasi atau lewat Daftar tunggakan.`
-        : undefined,
+      [
+        berselisih > 0
+          ? `${berselisih} baris jumlahnya tidak balance dengan tahap sebelumnya dan ` +
+            `ditandai selisih. Data tetap tersimpan (PRD §7.2) — periksa di Laporan ` +
+            `rekonsiliasi atau lewat Daftar tunggakan.`
+          : undefined,
+        catatanUrung,
+      ]
+        .filter(Boolean)
+        .join(" ") || undefined,
   };
 }

@@ -345,6 +345,28 @@ export async function bukaKunciSnapshot(
   };
 }
 
+/**
+ * Identitas snapshot sebuah periode, atau `null` bila memang belum terkunci.
+ *
+ * Dipisah dari `bukaKunciSnapshot` supaya pemanggil bisa MEMERIKSA lebih dulu
+ * tanpa ikut menghapus — dibutuhkan sejak pembukaan kunci direkam untuk
+ * "urungkan", yang perlu tahu apa yang akan hilang sebelum ia hilang.
+ */
+export async function snapshotPeriode(
+  nomor: string,
+): Promise<{ nomor: string; periodeMulai: string; periodeSelesai: string } | null> {
+  const [row] = await db
+    .select({
+      nomor: laporanSnapshot.nomorLaporan,
+      periodeMulai: laporanSnapshot.periodeMulai,
+      periodeSelesai: laporanSnapshot.periodeSelesai,
+    })
+    .from(laporanSnapshot)
+    .where(eq(laporanSnapshot.nomorLaporan, nomor))
+    .limit(1);
+  return row ?? null;
+}
+
 export function sudahAdaSnapshot(periodeSelesai: string) {
   const nomor = nomorLaporanMingguan(periodeSelesai);
   return db

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { AreaTeks, Pesan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 import { bukaKunciLaporan, type HasilBukaKunci } from "./actions";
 
 const awal: HasilBukaKunci = {};
@@ -22,7 +23,10 @@ export function BukaKunciLaporan({
   nomor: string;
 }) {
   const [buka, setBuka] = useState(false);
-  const [hasil, aksi, kirim] = useActionState(bukaKunciLaporan, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(bukaKunciLaporan, { galatInline: true }),
+    awal,
+  );
 
   return (
     <div className="rounded-lg border border-bahaya/30 bg-bahaya-terang/40 p-[var(--kartu-p)]">
@@ -46,7 +50,11 @@ export function BukaKunciLaporan({
         </Tombol>
       </div>
 
-      {hasil.sukses && <Pesan nada="baik" className="mt-2">{hasil.sukses}</Pesan>}
+      {/* Kabar pendeknya sudah muncul di snackbar bersama tombol Urungkan;
+          yang tinggal di sini akibatnya, yang harus terbaca sampai habis. */}
+      {hasil.peringatan && (
+        <Pesan nada="ingat" className="mt-2">{hasil.peringatan}</Pesan>
+      )}
 
       {buka && !hasil.sukses && (
         <form action={aksi} className="mt-3 space-y-2">

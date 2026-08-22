@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { batch, bedeng, blok, catatanTahap, masterVarietas } from "@/db/schema";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { catatDenganUrung, perekam } from "@/lib/urung";
+import type { TokenUrung } from "@/lib/hasil-aksi";
 import { MAKS_JUMLAH } from "@/lib/validasi";
 import { hariIni } from "@/lib/utils";
 import {
@@ -152,7 +153,12 @@ export async function pratinjauImport(
   };
 }
 
-export type HasilCommit = { galat?: string; sukses?: string };
+export type HasilCommit = {
+  galat?: string;
+  sukses?: string;
+  peringatan?: string;
+  urung?: TokenUrung;
+};
 
 /**
  * Payload commit pulang-pergi lewat browser antara pratinjau dan tulis —
@@ -243,6 +249,33 @@ export async function commitImport(
       };
     }
   }
+
+  /*
+   * Lingkup potret ditarik per BLOK, bukan per bedeng.
+   *
+   * Import ini melahirkan bedeng baru, dan id baris yang belum ada mustahil
+   * dipakai sebagai predikat potret awal. `blok_id` sudah diketahui dari
+   * berkasnya dan pasti mencakup baris-baris barunya. Batch dan catatan tahap
+   * mengikut lewat subkueri ke bedeng, supaya keduanya ikut terpotret walau
+   * bedengnya sendiri baru lahir di tengah proses.
+   *
+   * Berkas yang menyentuh banyak blok sekaligus akan melewati batas potret,
+   * dan undo tidak ditawarkan — lihat BATAS_BARIS_POTRET di lib/urung.ts.
+   */
+  const blokTerlibat = [...new Set(cocok.map((r) => r.blokId).filter(Boolean))] as number[];
+  const dalamBlok = sql`blok_id in (${sql.join(
+    blokTerlibat.map((i) => sql`${i}`),
+    sql`, `,
+  )})`;
+  const rekam = perekam(`Import baseline ${cocok.length} baris`, [
+    "/bedeng",
+    "/bedeng/[id]",
+    "/dashboard",
+  ])
+    .lingkup("bedeng", dalamBlok)
+    .lingkup("batch", sql`bedeng_awal_id in (select id from bedeng where ${dalamBlok})`)
+    .lingkup("catatan_tahap", sql`bedeng_id in (select id from bedeng where ${dalamBlok})`);
+  if (blokTerlibat.length > 0) await rekam.awal();
 
   // Buat lebih dulu bedeng yang belum ada, agar langkah berikutnya bisa
   // memperlakukan semua baris secara seragam.
@@ -422,17 +455,23 @@ export async function commitImport(
     ditulis++;
   }
 
-  await catatAudit(
+  if (blokTerlibat.length > 0) await rekam.akhir();
+  const urung = await catatDenganUrung(
     sesi,
     "impor",
     "bedeng",
     null,
     `Import baseline ${ditulis} bedeng (${dibuat} dibuat baru)`,
+    rekam,
   );
   revalidatePath("/bedeng");
   return {
+    urung,
     sukses:
       `${ditulis} bedeng berhasil diperbarui dari data baseline` +
       (dibuat > 0 ? `, termasuk ${dibuat} bedeng yang baru dibuat.` : "."),
+    peringatan: urung
+      ? undefined
+      : "Berkas ini terlalu besar untuk direkam, jadi tidak bisa diurungkan sekali tekan.",
   };
 }

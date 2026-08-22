@@ -9,6 +9,7 @@ import {
   type HasilCommitMs,
 } from "./actions";
 import { Kartu, Kosong, Lencana, Pesan, Tabel, Td, Th, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 import { angka } from "@/lib/utils";
 
 const awalP: HasilPratinjauMs = {};
@@ -72,7 +73,10 @@ function KartuPratinjau({
   pratinjau: HasilPratinjauMs;
   namaBerkas: string;
 }) {
-  const [commit, aksiCommit, sedangCommit] = useActionState(commitMilestone, awalC);
+  const [commit, aksiCommit, sedangCommit] = useActionState(
+    useAksiKabar(commitMilestone, { galatInline: true }),
+    awalC,
+  );
   const barisCocok = (pratinjau.baris ?? []).filter((b) => b.cocok);
   const ringkas = pratinjau.ringkas;
   if (!ringkas) return null;
