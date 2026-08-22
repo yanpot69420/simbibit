@@ -145,9 +145,19 @@ export function CorongProduksi({
                 `overflow-hidden` adalah jaring pengaman: sekali pun lebarnya
                 salah hitung lagi, ia terpotong di rel — tidak merusak halaman. */}
             <div className="col-span-2 h-5 overflow-hidden rounded bg-latar sm:col-span-1">
+              {/*
+                Warnanya dari tangga corong, bukan satu hijau merek yang
+                dipudarkan `opacity`. Cara lama membuat tujuh batang nyaris tak
+                terbedakan DAN menampilkan tahap terakhir paling pudar — padahal
+                "Tersalur" justru tujuan seluruh pekerjaan. Tangga ini menanjak
+                ke arah sebaliknya: makin hilir makin pekat.
+              */}
               <div
-                className="h-5 rounded bg-utama transition-[width]"
-                style={{ width: `${lebar}%`, opacity: 1 - i * 0.07 }}
+                className="bar-tahap h-5 rounded transition-[width]"
+                style={{
+                  width: `${lebar}%`,
+                  background: `var(--color-corong-${i + 1})`,
+                }}
               />
             </div>
             <span className="tabular whitespace-nowrap text-right text-xs font-medium">
