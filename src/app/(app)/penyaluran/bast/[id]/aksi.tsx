@@ -3,7 +3,6 @@
 import { useActionState, useState } from "react";
 import { AreaTeks, Pesan, Tombol } from "@/components/ui";
 import { useAksiKabar } from "@/components/kabar";
-import { useAlihkan } from "@/components/alihkan";
 import {
   batalkanBast,
   hapusDraftBast,
@@ -173,7 +172,6 @@ function FormHapusDraft({ id }: { id: number }) {
     useAksiKabar(hapusDraftBast, { galatInline: true }),
     awal,
   );
-  useAlihkan(hasil.alihkanKe);
   return (
     <form
       action={aksi}

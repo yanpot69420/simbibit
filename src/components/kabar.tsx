@@ -27,6 +27,7 @@
 
 import {
   createContext,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -34,9 +35,10 @@ import {
   useState,
   useTransition,
 } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
-import { urungkan } from "@/app/(app)/urung-actions";
+import { ambilKabarUrung, urungkan } from "@/app/(app)/urung-actions";
 
 type Nada = "baik" | "ingat" | "bahaya";
 
@@ -84,6 +86,13 @@ export function PenyediaKabar({ children }: { children: React.ReactNode }) {
   return (
     <KonteksKabar.Provider value={{ tampilkan, tutup }}>
       {children}
+
+      {/* Suspense wajib: `useSearchParams` membuat komponennya dirender
+          hanya di klien. */}
+      <Suspense fallback={null}>
+        <PembacaUrungUrl />
+      </Suspense>
+
       <div
         aria-live="polite"
         aria-relevant="additions"
@@ -305,4 +314,51 @@ export function useAksiKabar<S extends HasilAksi>(
 
     return hasil;
   };
+}
+
+/* -------------------------------------------------------------------- */
+/* Kabar yang dititipkan lewat URL                                       */
+/* -------------------------------------------------------------------- */
+
+/**
+ * Memunculkan snackbar untuk aksi yang mengalihkan halaman dari server.
+ *
+ * Hapus blok dan hapus draft BAST membuat halaman yang sedang dibuka lenyap,
+ * jadi keduanya WAJIB mengalihkan lewat `redirect()` di server — pengalihan
+ * dari klien selalu kalah cepat dari penyegaran dan pemakai mendarat di 404
+ * (lihat `kabarUrungTertunda`). Tetapi `redirect()` melempar, sehingga tidak
+ * ada hasil yang bisa dibaca `useActionState`.
+ *
+ * Jembatannya: aksi menitipkan nomor entri audit di URL tujuan, komponen ini
+ * menukarnya dengan kalimat dan token Undo yang sebenarnya, lalu MEMBERSIHKAN
+ * parameternya supaya menekan muat-ulang tidak memunculkan kabar yang sama
+ * berulang kali.
+ */
+function PembacaUrungUrl() {
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
+  const { tampilkan } = useKabar();
+  const sudahDitangani = useRef<string | null>(null);
+  const token = params.get("urung");
+
+  useEffect(() => {
+    if (!token || sudahDitangani.current === token) return;
+    sudahDitangani.current = token;
+
+    const sisa = new URLSearchParams(params.toString());
+    sisa.delete("urung");
+    const query = sisa.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+
+    let dibatalkan = false;
+    void ambilKabarUrung(Number(token)).then((k) => {
+      if (!dibatalkan && k) tampilkan({ nada: "baik", pesan: k.pesan, urung: k.urung });
+    });
+    return () => {
+      dibatalkan = true;
+    };
+  }, [token, params, pathname, router, tampilkan]);
+
+  return null;
 }

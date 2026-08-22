@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
 import { trip, tripMuatan } from "@/db/schema";
@@ -28,12 +29,7 @@ const buatSkema = z.object({
   muatan: z.array(muatanSkema).min(1, "Minimal satu baris muatan"),
 });
 
-export type HasilTrip = {
-  galat?: string;
-  sukses?: string;
-  urung?: TokenUrung;
-  alihkanKe?: string;
-};
+export type HasilTrip = { galat?: string; sukses?: string; urung?: TokenUrung };
 
 const JALUR = ["/penyaluran/trip", "/penyaluran/trip/[id]"];
 
@@ -136,12 +132,10 @@ export async function buatTrip(
   );
 
   revalidatePath("/penyaluran/trip");
-  // Pengalihan lewat klien, supaya snackbar ber-Undo sempat muncul.
-  return {
-    urung,
-    sukses: `Trip ${nomorBaru} dibuat.`,
-    alihkanKe: `/penyaluran/trip/${idBaru}`,
-  };
+  // Tombol Urungkan dititipkan lewat `?urung=` — lihat `PembacaUrungUrl`.
+  redirect(
+    urung ? `/penyaluran/trip/${idBaru}?urung=${urung.auditId}` : `/penyaluran/trip/${idBaru}`,
+  );
 }
 
 type StatusTrip = "rencana" | "berangkat" | "selesai" | "batal";

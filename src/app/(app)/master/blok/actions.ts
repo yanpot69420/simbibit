@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
 import { bedeng, blok } from "@/db/schema";
@@ -177,13 +178,7 @@ export async function tambahBlok(
 /* Ubah                                                                */
 /* ------------------------------------------------------------------ */
 
-export type HasilUbah = {
-  galat?: string;
-  sukses?: string;
-  urung?: TokenUrung;
-  /** Diisi bila layar ini sudah tidak punya isi setelah aksinya berhasil. */
-  alihkanKe?: string;
-};
+export type HasilUbah = { galat?: string; sukses?: string; urung?: TokenUrung };
 
 const skemaUbah = z.object({
   id: z.coerce.number().int().positive(),
@@ -396,19 +391,17 @@ export async function hapusBlok(
   segarkan();
 
   /*
-   * Pengalihan diserahkan ke KLIEN lewat `alihkanKe`, bukan `redirect()` di
-   * server seperti sebelumnya.
+   * Dialihkan dari SERVER, dan nomor entri auditnya dititipkan di URL.
    *
-   * `redirect()` melempar, sehingga aksi ini tidak pernah mengembalikan apa
-   * pun — dan snackbar yang membawa tombol Urungkan tidak akan pernah muncul.
-   * Halaman detail blok ini memang sudah tidak punya isi (bloknya hilang),
-   * jadi pengalihannya tetap perlu; ia cuma dilakukan setelah kabarnya
-   * terkirim. Snackbar sendiri hidup di layout, jadi ia selamat melewati
-   * perpindahan halaman.
+   * Halaman ini sudah tidak punya blok untuk ditampilkan; menyegarkannya
+   * berarti 404. Pengalihan dari klien pernah dicoba supaya hasilnya sempat
+   * dibaca dan snackbar muncul, tetapi selalu kalah cepat: setiap aksi yang
+   * menyegarkan apa pun membuat Next merender ulang halaman berjalan lebih
+   * dulu, dan komponennya dilepas sebelum sempat berpindah.
+   *
+   * `redirect()` melempar sehingga tidak ada hasil yang bisa dibaca, jadi
+   * tombol Urungkan-nya dibawa lewat `?urung=` dan dipungut `PembacaUrungUrl`
+   * di tujuan.
    */
-  return {
-    sukses: `Blok ${b.kode} dihapus.`,
-    urung,
-    alihkanKe: "/master/blok",
-  };
+  redirect(urung ? `/master/blok?urung=${urung.auditId}` : "/master/blok");
 }

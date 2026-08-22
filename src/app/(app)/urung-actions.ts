@@ -19,8 +19,8 @@
 
 import { revalidatePath } from "next/cache";
 import { sesiUntukAksi } from "@/lib/guard";
-import { urungkanEntri } from "@/lib/urung";
-import type { HasilAksi } from "@/lib/hasil-aksi";
+import { kabarUrungTertunda, urungkanEntri } from "@/lib/urung";
+import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
 
 export async function urungkan(
   _prev: HasilAksi,
@@ -48,4 +48,23 @@ export async function urungkan(
 function segarkan(jalur: string): void {
   if (jalur.includes("[")) revalidatePath(jalur, "page");
   else revalidatePath(jalur);
+}
+
+/**
+ * Mengambil kabar yang dititipkan aksi lewat parameter URL `?urung=<id>`.
+ *
+ * Dipakai aksi yang mengalihkan halaman dari server sehingga hasilnya tidak
+ * pernah sampai ke `useActionState` — lihat `kabarUrungTertunda`. Mengembalikan
+ * `null` bila tokennya bukan milik pemakai ini, sudah diurungkan, atau sudah
+ * kedaluwarsa; snackbar lalu tidak muncul sama sekali.
+ */
+export async function ambilKabarUrung(
+  auditId: number,
+): Promise<{ pesan: string; urung: TokenUrung } | null> {
+  try {
+    const sesi = await sesiUntukAksi();
+    return await kabarUrungTertunda(sesi, auditId);
+  } catch {
+    return null;
+  }
 }

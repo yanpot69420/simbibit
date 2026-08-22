@@ -524,3 +524,45 @@ export async function urungkanEntri(sesi: Sesi, auditId: number): Promise<HasilU
 
   return { sukses: `Diurungkan: ${perubahan.label}.`, jalur: perubahan.jalur };
 }
+
+/**
+ * Kabar tertunda untuk token yang dititipkan lewat URL.
+ *
+ * Aksi yang membuat halamannya sendiri lenyap — hapus blok, hapus draft BAST
+ * — harus mengalihkan halaman lewat `redirect()` di SERVER. Percobaan
+ * mengalihkannya dari klien (supaya hasilnya sempat dibaca dan snackbar
+ * muncul) gagal: setiap server action yang menyegarkan apa pun membuat Next
+ * merender ulang halaman berjalan, halaman itu tidak menemukan barisnya lalu
+ * menjadi 404, dan komponennya dilepas sebelum sempat berpindah. Yang tersisa
+ * di layar hanyalah 404 dengan snackbar melayang di atasnya.
+ *
+ * Jadi `redirect()` dipulihkan, dan nomor entri auditnya dititipkan sebagai
+ * parameter URL di tujuan. Yang lewat URL hanya ANGKA; kalimatnya diambil di
+ * sini dari audit log. Membiarkan teksnya ikut di URL berarti satu tautan
+ * kiriman bisa memunculkan snackbar palsu berbunyi apa saja.
+ */
+export async function kabarUrungTertunda(
+  sesi: Sesi,
+  auditId: number,
+): Promise<{ pesan: string; urung: TokenUrung } | null> {
+  if (!Number.isInteger(auditId) || auditId <= 0) return null;
+
+  const [entri] = (await db.execute(sql`
+    select id, user_id, detail,
+           extract(epoch from (now() - created_at)) / 60 umur_menit
+    from audit_log where id = ${auditId}
+  `)) as unknown as EntriAudit[];
+
+  if (!entri) return null;
+  if (entri.user_id !== sesi.userId) return null;
+  if (entri.detail?.diurungkanOleh) return null;
+  if (Number(entri.umur_menit) > BATAS_MENIT_URUNG) return null;
+
+  const perubahan = entri.detail?.perubahan;
+  if (!perubahan) return null;
+
+  return {
+    pesan: `${perubahan.label}.`,
+    urung: { auditId: entri.id, label: perubahan.label },
+  };
+}

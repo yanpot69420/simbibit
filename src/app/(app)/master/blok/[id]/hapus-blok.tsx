@@ -4,7 +4,6 @@ import { useActionState } from "react";
 import { hapusBlok, type HasilUbah } from "../actions";
 import { Pesan, Tombol } from "@/components/ui";
 import { useAksiKabar } from "@/components/kabar";
-import { useAlihkan } from "@/components/alihkan";
 
 const awal: HasilUbah = {};
 
@@ -32,9 +31,6 @@ export function ZonaHapusBlok({
   );
   const bisaDihapus = penahan.length === 0;
 
-  // Bloknya sudah tidak ada, jadi halaman ini harus ditinggalkan — tetapi
-  // setelah kabarnya sempat terkirim. Lihat `useAlihkan`.
-  useAlihkan(hasil.alihkanKe);
 
   return (
     <div className="rounded-lg border border-bahaya/30 bg-bahaya-terang/40 p-[var(--kartu-p)]">

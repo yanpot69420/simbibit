@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
 import { alokasiBast, bast } from "@/db/schema";
@@ -41,7 +42,7 @@ const buatSkema = z.object({
   alokasi: z.array(alokasiSkema).min(1, "Minimal satu baris rincian"),
 });
 
-export type HasilBast = { galat?: string; sukses?: string; urung?: TokenUrung; alihkanKe?: string };
+export type HasilBast = { galat?: string; sukses?: string; urung?: TokenUrung };
 
 const JALUR = ["/penyaluran/bast", "/penyaluran/bast/[id]", "/dashboard"];
 
@@ -155,16 +156,12 @@ export async function buatBast(
   );
 
   revalidatePath("/penyaluran/bast");
-  /*
-   * Pengalihan diserahkan ke klien (`alihkanKe`), bukan `redirect()` di
-   * server: `redirect()` melempar, sehingga aksinya tidak pernah
-   * mengembalikan hasil dan snackbar tidak akan pernah muncul.
-   */
-  return {
-    urung,
-    sukses: `Draft BAST ${nomorBaru} dibuat.`,
-    alihkanKe: `/penyaluran/bast/${idBaru}`,
-  };
+  // Tombol Urungkan dititipkan lewat `?urung=` — lihat `PembacaUrungUrl`.
+  redirect(
+    urung
+      ? `/penyaluran/bast/${idBaru}?urung=${urung.auditId}`
+      : `/penyaluran/bast/${idBaru}`,
+  );
 }
 
 /**
@@ -178,12 +175,7 @@ export async function buatBast(
  * blokir keras stok BAST (PRD §7.2), justru yang paling buruk cara
  * menyampaikannya. Sekarang penolakan dikembalikan sebagai nilai.
  */
-export type HasilAksiBast = {
-  galat?: string;
-  sukses?: string;
-  urung?: TokenUrung;
-  alihkanKe?: string;
-};
+export type HasilAksiBast = { galat?: string; sukses?: string; urung?: TokenUrung };
 
 export async function terbitkanBast(
   _prev: HasilAksiBast,
@@ -318,11 +310,7 @@ export async function hapusDraftBast(
   );
 
   revalidatePath("/penyaluran/bast");
-  // Halamannya sudah tidak punya BAST untuk ditampilkan, jadi tetap harus
-  // ditinggalkan — tetapi lewat klien, supaya snackbar ber-Undo sempat muncul.
-  return {
-    urung,
-    sukses: `Draft BAST ${b.nomor} dihapus.`,
-    alihkanKe: "/penyaluran/bast",
-  };
+  // Halamannya sudah tidak punya BAST untuk ditampilkan. Dialihkan dari
+  // server; tombol Urungkan dititipkan lewat `?urung=`.
+  redirect(urung ? `/penyaluran/bast?urung=${urung.auditId}` : "/penyaluran/bast");
 }
