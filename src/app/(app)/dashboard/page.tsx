@@ -1,34 +1,22 @@
+import { permanentRedirect } from "next/navigation";
+
 /**
- * Dashboard KPI + corong proyeksi (#12).
- * Isinya ada di ./isi.tsx supaya beranda bisa memakainya ulang.
- * Kepadatan PADAT: operator mengejar input harian < 45 menit, jadi lebih
- * banyak baris terlihat lebih berharga daripada kelegaan.
+ * Alamat lama Dashboard KPI.
+ *
+ * Isinya menyatu ke beranda. Bagi operator — satu-satunya peran yang dulu
+ * melihat kedua entri di menu — isi beranda adalah himpunan bagian halaman
+ * ini: kartu KPI dan corong yang sama persis, ditambah daftar tunggakan yang
+ * tidak ada di sini. Dua halaman untuk itu berarti operator harus berpindah
+ * hanya untuk melihat sisanya.
+ *
+ * Pemisahannya dulu terlihat seperti menjaga beranda tetap ringan, padahal
+ * tidak: prop `ringkas` hanya menyembunyikan render sementara keenam
+ * agregatnya tetap dijalankan. Sekarang beranda mengalirkan bagian beratnya,
+ * jadi ia menampilkan segalanya tanpa menunggu.
+ *
+ * Pengalihan dipertahankan permanen: tautan yang sudah beredar dan penanda
+ * buku peramban tidak boleh patah.
  */
-
-import { wajibSesi } from "@/lib/guard";
-import { JudulHalaman } from "@/components/ui";
-import { IsiDashboard } from "./isi";
-
-export const metadata = { title: "Dashboard — SIMBIBIT" };
-
-export default async function Dashboard() {
-  await wajibSesi();
-
-  return (
-    <div className="padat space-y-4">
-      <JudulHalaman
-        judul="Dashboard KPI"
-        ket={
-          <>
-            Angka langsung tanpa cutoff. Untuk laporan resmi ber-snapshot, gunakan{" "}
-            <a className="text-utama underline" href="/laporan/mingguan">
-              Laporan mingguan
-            </a>
-            .
-          </>
-        }
-      />
-      <IsiDashboard />
-    </div>
-  );
+export default function DashboardLama() {
+  permanentRedirect("/");
 }

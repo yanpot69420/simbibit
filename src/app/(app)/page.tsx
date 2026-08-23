@@ -14,11 +14,12 @@
  * boleh tergeser oleh KPI, yang sifatnya meninjau, bukan mengerjakan.
  */
 
+import { Suspense } from "react";
 import { wajibSesi } from "@/lib/guard";
 import { Kartu, Lencana, TautanTombol, JudulHalaman } from "@/components/ui";
 import { ambilTunggakan } from "@/lib/tunggakan";
 import { DaftarTunggakan } from "./tunggakan";
-import { IsiDashboard } from "./dashboard/isi";
+import { RingkasanKpi, RincianKpi, KerangkaRincian } from "./dashboard/isi";
 import { IsiPemeriksa } from "./pemeriksa/isi";
 
 export default async function Beranda() {
@@ -60,7 +61,10 @@ export default async function Beranda() {
             </TautanTombol>
           }
         />
-        <IsiDashboard />
+        <RingkasanKpi />
+        <Suspense fallback={<KerangkaRincian />}>
+          <RincianKpi />
+        </Suspense>
       </div>
     );
   }
@@ -105,14 +109,20 @@ export default async function Beranda() {
         <DaftarTunggakan butir={tunggakan} />
       </Kartu>
 
-      <div className="flex items-baseline justify-between gap-3 pt-1">
-        <h2 className="text-sm font-semibold tracking-tight">Ringkasan KPI</h2>
-        <TautanTombol href="/dashboard" varian="halus" className="text-xs">
-          Lihat dashboard lengkap →
-        </TautanTombol>
-      </div>
+      <h2 className="pt-1 text-sm font-semibold tracking-tight">Ringkasan KPI</h2>
+      <RingkasanKpi />
 
-      <IsiDashboard ringkas />
+      {/*
+        Rincian yang lebih berat DIALIRKAN, bukan ditahan.
+        Beranda dan Dashboard KPI dulu dua halaman dengan isi bertindih hampir
+        seluruhnya — yang khas beranda hanyalah daftar tunggakan di atas ini.
+        Setelah disatukan, bagian atas layar tetap tampil secepat dulu karena
+        ia tidak menunggu tabel klon, komposisi per blok, success rate, dan
+        realisasi selesai dihitung.
+      */}
+      <Suspense fallback={<KerangkaRincian />}>
+        <RincianKpi />
+      </Suspense>
     </div>
   );
 }
