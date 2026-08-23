@@ -18,12 +18,12 @@ import {
   Td,
   Th,
   Tr,
-  Tombol,
   JudulHalaman,
   Pesan,
 } from "@/components/ui";
 import { tanggalPanjang } from "@/lib/utils";
 import { ubahAktifAkun } from "./actions";
+import { FormAksi } from "@/components/form-aksi";
 import { TambahAkunForm, ResetSandiKontrol } from "./form";
 
 export const metadata = { title: "Akun — SIMBIBIT" };
@@ -106,13 +106,12 @@ export default async function HalamanAkun() {
                       {/* Admin tidak boleh mengunci dirinya sendiri: tidak ada
                           jalur pemulihan lewat aplikasi. */}
                       {!diriSendiri && (
-                        <form action={ubahAktifAkun}>
-                          <input type="hidden" name="id" value={u.id} />
-                          <input type="hidden" name="aktif" value={String(!u.aktif)} />
-                          <Tombol varian="halus" type="submit" className="text-xs">
-                            {u.aktif ? "Nonaktifkan" : "Aktifkan"}
-                          </Tombol>
-                        </form>
+                        <FormAksi
+                          action={ubahAktifAkun}
+                          nilai={{ id: u.id, aktif: String(!u.aktif) }}
+                          label={u.aktif ? "Nonaktifkan" : "Aktifkan"}
+                          kelasTombol="text-xs"
+                        />
                       )}
                     </div>
                   </Td>

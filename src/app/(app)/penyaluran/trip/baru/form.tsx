@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { buatTrip, type HasilTrip } from "../actions";
 import { Bidang, Isian, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 import { angka, hariIni } from "@/lib/utils";
 
 type Kelompok = { id: number; nama: string; kabupaten: string };
@@ -28,7 +29,10 @@ export function FormTrip({
   armadaList: Armada[];
   entresList: Varietas[];
 }) {
-  const [hasil, aksi, kirim] = useActionState(buatTrip, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(buatTrip, { galatInline: true }),
+    awal,
+  );
   const [koridor, setKoridor] = useState("amolengu_labuan");
   const [baris, setBaris] = useState<Baris[]>([
     { klonEntresId: "", jumlah: "", keterangan: "" },

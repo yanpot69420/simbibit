@@ -1,7 +1,7 @@
 "use client";
 
-import { Tombol } from "@/components/ui";
 import { ubahStatusTrip } from "../actions";
+import { FormAksi } from "@/components/form-aksi";
 
 /** Tombol transisi status trip: rencana → berangkat → selesai, atau batal. */
 export function AksiStatus({ id, status }: { id: number; status: string }) {
@@ -14,23 +14,21 @@ export function AksiStatus({ id, status }: { id: number; status: string }) {
   return (
     <div className="flex flex-wrap gap-2">
       {next && (
-        <form action={ubahStatusTrip}>
-          <input type="hidden" name="id" value={id} />
-          <input type="hidden" name="status" value={next.ke} />
-          <Tombol varian="utama" type="submit">{next.label}</Tombol>
-        </form>
+        <FormAksi
+          action={ubahStatusTrip}
+          nilai={{ id, status: next.ke }}
+          label={next.label}
+          varian="utama"
+        />
       )}
       {status !== "batal" && status !== "selesai" && (
-        <form
+        <FormAksi
           action={ubahStatusTrip}
-          onSubmit={(e) => {
-            if (!confirm("Batalkan trip ini?")) e.preventDefault();
-          }}
-        >
-          <input type="hidden" name="id" value={id} />
-          <input type="hidden" name="status" value="batal" />
-          <Tombol varian="halus" type="submit" className="text-bahaya">Batalkan trip</Tombol>
-        </form>
+          konfirmasi="Batalkan trip ini?"
+          nilai={{ id, status: "batal" }}
+          label="Batalkan trip"
+          kelasTombol="text-bahaya"
+        />
       )}
     </div>
   );

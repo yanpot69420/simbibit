@@ -6,7 +6,8 @@ import { db } from "@/db";
 import { masterPersonel } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { rekamAksi } from "@/lib/urung";
+import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
 
 const skema = z.object({
   nama: z.string().trim().min(1, "Nama wajib diisi"),
@@ -14,7 +15,9 @@ const skema = z.object({
   blokId: z.coerce.number().int().optional(),
 });
 
-export type HasilForm = { galat?: string; sukses?: boolean };
+export type HasilForm = { galat?: string; sukses?: string; urung?: TokenUrung };
+
+const JALUR = ["/master/personel"];
 
 export async function simpanPersonel(
   _prev: HasilForm,
@@ -44,24 +47,62 @@ export async function simpanPersonel(
   };
 
   const id = formData.get("id") ? Number(formData.get("id")) : null;
-  if (id) {
-    await db.update(masterPersonel).set(nilai).where(eq(masterPersonel.id, id));
-    await catatAudit(sesi, "ubah", "master_personel", id, `Ubah personel "${nilai.nama}"`);
-  } else {
-    const [baru] = await db.insert(masterPersonel).values(nilai).returning();
-    await catatAudit(sesi, "buat", "master_personel", baru.id, `Tambah personel "${nilai.nama}"`);
-  }
+  const label = `${id ? "Ubah" : "Tambah"} personel "${nilai.nama}"`;
+
+  /*
+   * Lingkup potretnya SELURUH tabel, bukan `id = ...` (itu bawaan
+   * `rekamAksi`). Untuk baris baru idnya belum ada saat potret pertama
+   * diambil, sehingga predikat ber-id tidak akan pernah menangkapnya. Tabel
+   * personel hanya berisi puluhan baris, jadi memotretnya utuh jauh lebih
+   * murah daripada mesin yang harus menebak.
+   */
+  const { urung } = await rekamAksi(
+    sesi,
+    { aksi: id ? "ubah" : "buat", tabel: "master_personel", label, jalur: JALUR },
+    async () => {
+      if (id) {
+        await db.update(masterPersonel).set(nilai).where(eq(masterPersonel.id, id));
+        return id;
+      }
+      const [baru] = await db.insert(masterPersonel).values(nilai).returning();
+      return baru.id;
+    },
+  );
 
   revalidatePath("/master/personel");
-  return { sukses: true };
+  return { sukses: `${label} tersimpan.`, urung };
 }
 
-export async function hapusPersonel(formData: FormData) {
-  const sesi = await sesiUntukAksi();
+export async function hapusPersonel(
+  _prev: HasilAksi,
+  formData: FormData,
+): Promise<HasilForm> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
   const id = Number(formData.get("id"));
-  if (!Number.isInteger(id)) return;
-  const [row] = await db.select().from(masterPersonel).where(eq(masterPersonel.id, id)).limit(1);
-  await db.delete(masterPersonel).where(eq(masterPersonel.id, id));
-  await catatAudit(sesi, "hapus", "master_personel", id, `Hapus personel "${row?.nama ?? id}"`);
+  if (!Number.isInteger(id)) return { galat: "Personel tidak sah." };
+
+  const [row] = await db
+    .select()
+    .from(masterPersonel)
+    .where(eq(masterPersonel.id, id))
+    .limit(1);
+  if (!row) return { galat: "Personel tidak ditemukan." };
+
+  const { urung } = await rekamAksi(
+    sesi,
+    { aksi: "hapus", tabel: "master_personel", label: `Hapus personel "${row.nama}"`, jalur: JALUR },
+    async () => {
+      await db.delete(masterPersonel).where(eq(masterPersonel.id, id));
+      return id;
+    },
+  );
+
   revalidatePath("/master/personel");
+  return { sukses: `Personel "${row.nama}" dihapus.`, urung };
 }

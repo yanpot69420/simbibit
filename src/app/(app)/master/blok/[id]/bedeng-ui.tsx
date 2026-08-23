@@ -9,8 +9,10 @@ import {
   type HasilTambahBedeng,
   type HasilHapusBedeng,
   type HasilHapusMassal,
-} from "../../../bedeng/actions";
+} from "../../../blok/actions";
 import { Bidang, Isian, Pesan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
+import { FormAksi } from "@/components/form-aksi";
 
 const awalTambah: HasilTambahBedeng = {};
 const awalHapus: HasilHapusBedeng = {};
@@ -29,7 +31,10 @@ export function FormTambahBedeng({
   blokId: number;
   kodeBlok: string;
 }) {
-  const [hasil, aksi, kirim] = useActionState(tambahBedeng, awalTambah);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(tambahBedeng, { galatInline: true }),
+    awalTambah,
+  );
   const [rentang, setRentang] = useState(false);
 
   return (
@@ -62,7 +67,6 @@ export function FormTambahBedeng({
       </p>
 
       {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-      {hasil.sukses && <Pesan nada="baik">{hasil.sukses}</Pesan>}
       {hasil.peringatan && <Pesan nada="ingat">{hasil.peringatan}</Pesan>}
 
       <Tombol varian="utama" type="submit" disabled={kirim}>
@@ -119,7 +123,10 @@ export function FormHapusBedengMassal({
   /** Nomor bedeng di blok ini yang belum menyentuh data apa pun. */
   nomorBolehHapus: string[];
 }) {
-  const [hasil, aksi, kirim] = useActionState(hapusBedengMassal, awalMassal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(hapusBedengMassal, { galatInline: true }),
+    awalMassal,
+  );
 
   /*
    * Pesan hasil dirender di KEDUA cabang, bukan hanya di dalam form.
@@ -134,7 +141,6 @@ export function FormHapusBedengMassal({
   const pesanHasil = (
     <>
       {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-      {hasil.sukses && <Pesan nada="baik">{hasil.sukses}</Pesan>}
       {hasil.peringatan && <Pesan nada="ingat">{hasil.peringatan}</Pesan>}
     </>
   );
@@ -225,7 +231,10 @@ export function AksiBedeng({
   aktif: boolean;
   terpakai: number;
 }) {
-  const [hasil, aksi, kirim] = useActionState(hapusBedeng, awalHapus);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(hapusBedeng, { galatInline: true }),
+    awalHapus,
+  );
   const [buka, setBuka] = useState(false);
 
   return (
@@ -253,19 +262,19 @@ export function AksiBedeng({
             onClick={() => setBuka(false)}
           />
           <div className="absolute right-0 z-20 mt-1 flex min-w-[9rem] flex-col items-stretch gap-1 rounded-md border border-garis bg-kertas p-1 shadow-lg">
-            <form action={ubahAktifBedeng} onSubmit={() => setBuka(false)}>
-              <input type="hidden" name="id" value={id} />
-              <input type="hidden" name="aktif" value={String(!aktif)} />
-              <Tombol varian="halus" type="submit" className="w-full justify-start text-xs">
-                {aktif ? "Nonaktifkan" : "Aktifkan"}
-              </Tombol>
-            </form>
+            <FormAksi
+              action={ubahAktifBedeng}
+              onSubmit={() => setBuka(false)}
+              nilai={{ id, aktif: String(!aktif) }}
+              label={aktif ? "Nonaktifkan" : "Aktifkan"}
+              kelasTombol="w-full justify-start text-xs"
+            />
 
             {terpakai === 0 ? (
               <form
                 action={aksi}
                 onSubmit={(e) => {
-                  if (!confirm(`Hapus bedeng ${label}? Tindakan ini tidak bisa dibatalkan.`)) {
+                  if (!confirm(`Hapus bedeng ${label}?`)) {
                     e.preventDefault();
                     return;
                   }

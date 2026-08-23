@@ -12,7 +12,9 @@ import {
   KEADAAN,
   LABEL_KEADAAN,
   VAR_KEADAAN,
+  VAR_KEADAAN_TERANG,
   WARNA_KEADAAN,
+  WARNA_KEADAAN_TERANG,
   type Keadaan,
 } from "@/lib/keadaan-bedeng";
 
@@ -47,8 +49,21 @@ export function BarKomposisi({
   const terisi = KEADAAN.filter((k) => keadaan[k] > 0);
 
   return (
+    /*
+     * CELAH 2 px memisahkan potongan, bukan garis tepi.
+     *
+     * Inilah pembeda yang sebenarnya. Tujuh keadaan ini tahap corong, jadi
+     * warnanya wajib satu rona menanjak — dan enam langkah satu rona mustahil
+     * berjarak cukup untuk dibedakan dari warnanya saja (terukur ~ΔE 8, ambang
+     * 15). Celah sewarna permukaan menutup selisih itu tanpa mengorbankan
+     * urutannya. Garis tepi tidak dipakai: ia menambah tinta yang bukan data.
+     *
+     * Lebarnya lewat `flex-grow`, bukan `width: %`. Dengan basis nol, celah
+     * memakan ruang lebih dulu lalu sisanya dibagi menurut proporsi — kalau
+     * memakai persen, jumlahnya melewati 100% dan potongan terakhir terpotong.
+     */
     <div
-      className={cn("bar-tahap flex w-full overflow-hidden rounded-full", tinggi, className)}
+      className={cn("flex w-full gap-[2px] overflow-hidden rounded-full", tinggi, className)}
       role="img"
       aria-label={terisi
         .map((k) => `${LABEL_KEADAAN[k]} ${angka(keadaan[k])}`)
@@ -57,8 +72,8 @@ export function BarKomposisi({
       {terisi.map((k) => (
         <div
           key={k}
-          className={WARNA_KEADAAN[k]}
-          style={{ width: `${(keadaan[k] / total) * 100}%` }}
+          className={cn("bar-tahap min-w-px", WARNA_KEADAAN[k])}
+          style={{ flex: `${keadaan[k]} 1 0%` }}
           title={`${LABEL_KEADAAN[k]}: ${angka(keadaan[k])} (${Math.round(
             (keadaan[k] / total) * 100,
           )}%)`}
@@ -128,12 +143,19 @@ export function BatangKeadaan({
 }
 
 /** Titik warna + label, dipakai di legenda dan rincian. */
-export function TitikKeadaan({ keadaan }: { keadaan: Keadaan }) {
+export function TitikKeadaan({
+  keadaan,
+  nada = "gelap",
+}: {
+  keadaan: Keadaan;
+  /** `terang` = titik berdiri di atas permukaan GELAP, bukan titiknya yang terang. */
+  nada?: "terang" | "gelap";
+}) {
   return (
     <span
       className={cn(
         "bar-tahap inline-block size-2.5 shrink-0 rounded-[3px]",
-        WARNA_KEADAAN[keadaan],
+        (nada === "terang" ? WARNA_KEADAAN_TERANG : WARNA_KEADAAN)[keadaan],
       )}
       aria-hidden
     />
@@ -220,7 +242,7 @@ export function DonatKeadaan({
           <circle
             key={p.k}
             cx="60" cy="60" r={R} fill="none" strokeWidth="15" strokeLinecap="butt"
-            stroke={VAR_KEADAAN[p.k]}
+            stroke={(terang ? VAR_KEADAAN_TERANG : VAR_KEADAAN)[p.k]}
             strokeDasharray={`${p.panjang} ${KELILING - p.panjang}`}
             strokeDashoffset={p.offset}
             transform="rotate(-90 60 60)"
@@ -270,7 +292,7 @@ export function LegendaKeadaan({
       {terisi.map((k) => (
         <li key={k} className="flex items-baseline gap-2 text-xs">
           <span className="mt-0.5 self-start">
-            <TitikKeadaan keadaan={k} />
+            <TitikKeadaan keadaan={k} nada={nada} />
           </span>
           <span className={cn("min-w-0 flex-1 truncate", terang ? "text-rimba-teks" : "text-redup")}>
             {LABEL_KEADAAN[k]}

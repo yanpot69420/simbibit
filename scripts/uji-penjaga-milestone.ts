@@ -14,7 +14,7 @@
  */
 
 import "dotenv/config";
-import { skemaMilestone } from "../src/app/(app)/bedeng/[id]/skema-milestone";
+import { skemaMilestone } from "../src/app/(app)/blok/[id]/[bedengId]/skema-milestone";
 import { hariIni } from "../src/lib/utils";
 import { bolehMajuTanggalSambung } from "../src/lib/milestone";
 

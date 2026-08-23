@@ -21,7 +21,6 @@ import {
   Td,
   Th,
   Tr,
-  Tombol,
   JudulHalaman,
 } from "@/components/ui";
 import { angka, labelBlok } from "@/lib/utils";
@@ -29,6 +28,7 @@ import { LABEL_STATUS, NADA_STATUS } from "@/lib/status-bedeng";
 import { ringkasSemuaBedeng } from "@/lib/ringkas-bedeng";
 import { BarKomposisi } from "@/components/komposisi";
 import { ubahAktifBlok } from "../actions";
+import { FormAksi } from "@/components/form-aksi";
 import { FormUbahBlok } from "./ubah-form";
 import { ZonaHapusBlok } from "./hapus-blok";
 import { Panel } from "./panel";
@@ -125,13 +125,12 @@ export default async function DetailBlok({
         }
         ket={`Kode ${bl.kode} · ${angka(jumlahBedeng)} bedeng${jumlahNonaktif > 0 ? ` (${jumlahNonaktif} nonaktif)` : ""}`}
         aksi={
-          <form action={ubahAktifBlok}>
-            <input type="hidden" name="id" value={bl.id} />
-            <input type="hidden" name="aktif" value={String(!bl.aktif)} />
-            <Tombol varian="biasa" type="submit">
-              {bl.aktif ? "Nonaktifkan blok" : "Aktifkan blok"}
-            </Tombol>
-          </form>
+          <FormAksi
+            action={ubahAktifBlok}
+            nilai={{ id: bl.id, aktif: String(!bl.aktif) }}
+            label={bl.aktif ? "Nonaktifkan blok" : "Aktifkan blok"}
+            varian="biasa"
+          />
         }
       />
 
@@ -175,7 +174,7 @@ export default async function DetailBlok({
                 <Tr key={b.id} className={b.aktif ? "" : "text-samar"}>
                   <Td label="Bedeng" className="font-medium">
                     <a
-                      href={`/bedeng/${b.id}`}
+                      href={`/blok/${bl.id}/${b.id}`}
                       className="hover:text-utama hover:underline"
                     >
                       {bl.kode}-{b.nomor}

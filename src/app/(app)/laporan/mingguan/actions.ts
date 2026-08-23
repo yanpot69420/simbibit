@@ -3,10 +3,22 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { wajibPeran } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
-import { bukaKunciSnapshot, POLA_ISO } from "@/lib/laporan-mingguan";
+import { rekamAksi } from "@/lib/urung";
+import { sql } from "drizzle-orm";
+import type { TokenUrung } from "@/lib/hasil-aksi";
+import {
+  bukaKunciSnapshot,
+  nomorLaporanMingguan,
+  snapshotPeriode,
+  POLA_ISO,
+} from "@/lib/laporan-mingguan";
 
-export type HasilBukaKunci = { galat?: string; sukses?: string };
+export type HasilBukaKunci = {
+  galat?: string;
+  sukses?: string;
+  peringatan?: string;
+  urung?: TokenUrung;
+};
 
 const skema = z.object({
   selesai: z.string().regex(POLA_ISO, "Periode tidak sah"),
@@ -45,23 +57,48 @@ export async function bukaKunciLaporan(
     return { galat: parsed.error.issues[0]?.message ?? "Isian tidak sah" };
   }
 
-  const lama = await bukaKunciSnapshot(parsed.data.selesai);
-  if (!lama) return { galat: "Periode ini memang belum terkunci." };
+  /*
+   * Snapshot yang dibuka kunci DIHAPUS barisnya, jadi undo di sini berarti
+   * mengembalikan angka beku yang sudah pernah diserahkan ke PPK — persis
+   * yang dibutuhkan bila kuncinya terbuka karena salah pilih periode.
+   */
+  const nomor = nomorLaporanMingguan(parsed.data.selesai);
 
-  await catatAudit(
+  // Keberadaannya diperiksa LEBIH DULU. Dulu diketahui dari nilai kembalian
+  // `bukaKunciSnapshot`, tetapi kini pemanggilannya berada di dalam callback
+  // perekam — dan periode yang memang belum terkunci tidak perlu direkam
+  // sebagai perubahan sama sekali.
+  const beku = await snapshotPeriode(nomor);
+  if (!beku) return { galat: "Periode ini memang belum terkunci." };
+
+  const { urung } = await rekamAksi(
     sesi,
-    "ubah",
-    "laporan_snapshot",
-    null,
-    `Buka kunci laporan ${lama.nomor} (${lama.periodeMulai}..${lama.periodeSelesai}): ${parsed.data.alasan}`,
+    {
+      aksi: "ubah",
+      tabel: "laporan_snapshot",
+      label: `Buka kunci laporan ${nomor}`,
+      jalur: ["/laporan/mingguan", "/laporan", "/"],
+      lingkup: [["laporan_snapshot", sql`nomor_laporan = ${nomor}`]],
+    },
+    async () => {
+      await bukaKunciSnapshot(parsed.data.selesai);
+      return null;
+    },
   );
 
   revalidatePath("/laporan/mingguan");
   revalidatePath("/laporan");
+  /*
+   * Kalimatnya dipecah: yang pendek untuk snackbar, akibatnya untuk layar.
+   * Konsekuensi "angka bisa berbeda dari cetakan sebelumnya" terlalu penting
+   * untuk kotak yang menghilang sendiri setelah beberapa detik.
+   */
   return {
-    sukses:
-      `Kunci ${lama.nomor} dibuka. Angkanya kini live lagi dan akan dibekukan ` +
-      `ulang saat dicetak berikutnya — hasilnya bisa berbeda dari cetakan ` +
-      `sebelumnya. Pembukaan ini tercatat permanen di audit log.`,
+    urung,
+    sukses: `Kunci ${beku.nomor} dibuka.`,
+    peringatan:
+      `Angkanya kini live lagi dan akan dibekukan ulang saat dicetak ` +
+      `berikutnya — hasilnya bisa berbeda dari cetakan sebelumnya. ` +
+      `Pembukaan ini tercatat permanen di audit log.`,
   };
 }

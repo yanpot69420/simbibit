@@ -3,12 +3,16 @@
 import { useActionState, useState } from "react";
 import { tambahArmada, type HasilArmada } from "./actions";
 import { Bidang, Isian, Kartu, Pesan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 
 const awal: HasilArmada = {};
 
 export function TambahArmadaForm() {
   const [buka, setBuka] = useState(false);
-  const [hasil, aksi, sedangKirim] = useActionState(tambahArmada, awal);
+  const [hasil, aksi, sedangKirim] = useActionState(
+    useAksiKabar(tambahArmada, { galatInline: true }),
+    awal,
+  );
 
   return (
     <Kartu
@@ -44,8 +48,7 @@ export function TambahArmadaForm() {
           </div>
 
           {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-          {hasil.sukses && <Pesan nada="baik">{hasil.sukses}</Pesan>}
-
+    
           <Tombol varian="utama" type="submit" disabled={sedangKirim}>
             {sedangKirim ? "Menyimpan…" : "Simpan armada"}
           </Tombol>

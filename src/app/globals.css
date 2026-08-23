@@ -60,21 +60,77 @@
 
   /*
    * --- tangga tahap, untuk bar komposisi bedeng ---
-   * Satu bedeng berisi bibit di beberapa keadaan sekaligus, jadi proporsinya
-   * digambar sebagai bar bertumpuk. Warnanya menanjak dari muda (hulu) ke
-   * pekat (hilir) supaya kemajuan terbaca tanpa membaca legenda.
+   *
+   * Tujuh keadaan ini adalah TAHAP CORONG: menukar urutannya mengubah artinya.
+   * Karena itu warnanya satu rona dengan kecerahan menanjak — bukan pelangi.
+   * Rona yang berganti-ganti memang lebih mudah dibedakan, tetapi ia menghapus
+   * satu-satunya isyarat bahwa tahapnya berurutan.
+   *
+   * DIUKUR, BUKAN DIKIRA. Tangga lama berjalan dari #d7e3db yang hanya 1,29:1
+   * terhadap kertas putih — di bawah ambang 2:1, sehingga ember TERBESAR
+   * (semai, 1,23 juta dari 1,87 juta bibit) praktis tak terlihat. Tangga ini
+   * dibangun di ruang OKLCH pada rona 155° dengan langkah kecerahan rata, lalu
+   * diuji: kecerahan menanjak monoton, tiap langkah berjarak >= 0,06, dan
+   * ujung teringan 2,07:1.
+   *
+   * Yang TIDAK bisa dicapai bentuk ini, dan sengaja tidak dikejar: enam
+   * langkah satu rona mustahil berjarak ΔE >= 15 antar tetangga — rentang
+   * kecerahan yang tersedia hanya cukup untuk sekitar ΔE 8. Pembedanya karena
+   * itu bukan warna sendirian melainkan CELAH 2 px antar potongan pada bar,
+   * plus legenda berangka di sebelahnya. Menaikkan jumlah rona akan lulus
+   * angka itu sambil merusak urutannya.
    *
    * `perlu-perawatan` sengaja KELUAR dari tangga dan memakai kuning: ia bukan
-   * "lebih maju", melainkan tertahan dan menuntut tindakan. Menaruhnya di
-   * gradasi hijau akan membuatnya terbaca seperti kemajuan.
+   * "lebih maju", melainkan tertahan dan menuntut tindakan. Kuningnya dipilih
+   * terukur pula — #c08a2e berjarak ΔE 15,6 dari hijau tetangganya di bawah
+   * simulasi protanopia, sementara token `ingat` (#92580a) runtuh di ΔE 4,2.
    */
-  --color-tahap-1: #d7e3db;
-  --color-tahap-2: #bcd0c2;
-  --color-tahap-3: #94b8a1;
-  --color-tahap-4: #5f9d7d;
-  --color-tahap-5: #2f7d54;
+  --color-tahap-1: #63c88b;
+  --color-tahap-2: #47ad71;
+  --color-tahap-3: #279259;
+  --color-tahap-4: #017843;
+  --color-tahap-5: #005d32;
   --color-tahap-6: #c08a2e;
-  --color-tahap-7: #15653a;
+  --color-tahap-7: #014323;
+
+  /*
+   * --- tangga tahap di atas PERMUKAAN GELAP (panel hijau halaman login) ---
+   *
+   * Bukan pembalikan otomatis dari tangga di atas, melainkan langkah sendiri
+   * yang diuji terhadap latarnya. Tangga terang dipakai apa adanya di sana
+   * membuat dua tahap terakhir lenyap: #014323 hanya 1,17:1 di atas #0c3620.
+   * Langkah ini berjalan pada rona yang sama, dan yang paling pekat pun masih
+   * 3,07:1. Kuningnya ikut naik ke #f0b64a supaya tetap berjarak dari hijau
+   * (ΔE 12,8 protanopia; #c08a2e hanya 6,1 di latar segelap ini).
+   */
+  --color-tahap-1-terang: #b7ffcf;
+  --color-tahap-2-terang: #87ecad;
+  --color-tahap-3-terang: #6ed295;
+  --color-tahap-4-terang: #55ba7e;
+  --color-tahap-5-terang: #3aa267;
+  --color-tahap-6-terang: #f0b64a;
+  --color-tahap-7-terang: #1a8a51;
+
+  /*
+   * --- tangga corong (dashboard KPI & laporan) ---
+   *
+   * Batang corong dulu memakai SATU hijau merek dengan `opacity` menurun 7%
+   * per tahap. Dua akibatnya: tujuh batang nyaris tak terbedakan, dan tahap
+   * TERAKHIR — "Tersalur", yang justru tujuan seluruh pekerjaan — tampil
+   * paling pudar, seolah paling tidak penting.
+   *
+   * Tangga ini berjalan ke arah sebaliknya: makin hilir makin pekat. Diuji
+   * sama seperti tangga tahap — monoton, tiap langkah >= 0,06, ujung teringan
+   * 2,07:1 terhadap kertas.
+   */
+  --color-corong-1: #63c88b;
+  --color-corong-2: #4cb176;
+  --color-corong-3: #329b61;
+  --color-corong-4: #10854d;
+  --color-corong-5: #006f3d;
+  --color-corong-6: #005830;
+  --color-corong-7: #014323;
+
 }
 
 html {
@@ -185,3 +241,21 @@ body {
     display: none !important;
   }
 }
+
+/*
+ * Kabar (snackbar) masuk dengan geser-naik pendek, bukan sekadar muncul:
+ * kotak yang tiba-tiba ada di sudut layar mudah terlewat sama sekali.
+ * Dibungkus `motion-safe` di komponennya, jadi yang meminta gerak minimal
+ * tetap mendapat kemunculan tanpa animasi.
+ */
+@keyframes kabar-masuk {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+

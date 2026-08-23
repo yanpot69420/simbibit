@@ -73,3 +73,30 @@ export const VAR_KEADAAN: Record<Keadaan, string> = {
   perlu_perawatan: "var(--color-tahap-6)",
   siap_salur: "var(--color-tahap-7)",
 };
+
+/**
+ * Padanan di atas PERMUKAAN GELAP — panel hijau halaman login.
+ *
+ * Bukan versi lebih terang yang dihitung di tempat, melainkan tangga tersendiri
+ * yang diuji terhadap latarnya (lihat globals.css). Memakai tangga terang apa
+ * adanya di sana membuat dua tahap terakhir lenyap ke dalam latar.
+ */
+export const WARNA_KEADAAN_TERANG: Record<Keadaan, string> = {
+  semai: "bg-tahap-1-terang",
+  belum_siap: "bg-tahap-2-terang",
+  siap_sambung: "bg-tahap-3-terang",
+  tersambung: "bg-tahap-4-terang",
+  lolos_monitoring: "bg-tahap-5-terang",
+  perlu_perawatan: "bg-tahap-6-terang",
+  siap_salur: "bg-tahap-7-terang",
+};
+
+export const VAR_KEADAAN_TERANG: Record<Keadaan, string> = {
+  semai: "var(--color-tahap-1-terang)",
+  belum_siap: "var(--color-tahap-2-terang)",
+  siap_sambung: "var(--color-tahap-3-terang)",
+  tersambung: "var(--color-tahap-4-terang)",
+  lolos_monitoring: "var(--color-tahap-5-terang)",
+  perlu_perawatan: "var(--color-tahap-6-terang)",
+  siap_salur: "var(--color-tahap-7-terang)",
+};

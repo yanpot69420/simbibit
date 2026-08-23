@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { AreaTeks, Pesan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 import {
   batalkanBast,
   hapusDraftBast,
@@ -21,11 +22,15 @@ export type RingkasStok = {
   tersedia: number | null;
 };
 
+/**
+ * Hanya GALAT yang tinggal di sini. Alasannya panjang dan menuntun — mis.
+ * "kurang 1.200 bibit; catat dulu milestone Seleksi" — dan tidak boleh hilang
+ * sendiri selagi dibaca. Kabar berhasil naik ke snackbar bersama Undo.
+ */
 function PesanHasil({ hasil }: { hasil: HasilAksiBast }) {
   return (
     <>
       {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-      {hasil.sukses && <Pesan nada="baik">{hasil.sukses}</Pesan>}
     </>
   );
 }
@@ -54,7 +59,10 @@ function KonfirmasiTerbit({
   info: RingkasStok;
   onBatal: () => void;
 }) {
-  const [hasil, aksi, kirim] = useActionState(terbitkanBast, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(terbitkanBast, { galatInline: true }),
+    awal,
+  );
 
   const cukup = info.tersedia === null || info.total <= info.tersedia;
   const sisa = info.tersedia === null ? null : info.tersedia - info.total;
@@ -125,7 +133,10 @@ function KonfirmasiTerbit({
 
 /** Form pembatalan — dipakai baik oleh draft maupun BAST yang sudah terbit. */
 function FormBatal({ id, sudahTerbit }: { id: number; sudahTerbit: boolean }) {
-  const [hasil, aksi, kirim] = useActionState(batalkanBast, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(batalkanBast, { galatInline: true }),
+    awal,
+  );
 
   return (
     <form action={aksi} className="space-y-2 rounded border border-garis p-3">
@@ -157,7 +168,10 @@ function FormBatal({ id, sudahTerbit }: { id: number; sudahTerbit: boolean }) {
 }
 
 function FormHapusDraft({ id }: { id: number }) {
-  const [hasil, aksi, kirim] = useActionState(hapusDraftBast, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(hapusDraftBast, { galatInline: true }),
+    awal,
+  );
   return (
     <form
       action={aksi}

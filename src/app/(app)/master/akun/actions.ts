@@ -8,6 +8,8 @@ import { eq } from "drizzle-orm";
 import { wajibPeran } from "@/lib/guard";
 import { hashPassword } from "@/lib/auth";
 import { catatAudit } from "@/lib/audit";
+import { rekamAksi } from "@/lib/urung";
+import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
 
 /**
  * Pengelolaan akun — hanya admin (PRD §5.1: "Admin teknis: kelola akun").
@@ -34,7 +36,9 @@ const skemaTambah = z.object({
   sandi: z.string().min(8, "Kata sandi minimal 8 karakter").max(200),
 });
 
-export type HasilAkun = { galat?: string; sukses?: string };
+export type HasilAkun = { galat?: string; sukses?: string; urung?: TokenUrung };
+
+const JALUR = ["/master/akun"];
 
 export async function tambahAkun(
   _prev: HasilAkun,
@@ -70,26 +74,35 @@ export async function tambahAkun(
     .limit(1);
   if (ada) return { galat: `Nama pengguna "${d.username}" sudah dipakai.` };
 
-  const [rec] = await db
-    .insert(users)
-    .values({
-      username: d.username,
-      passwordHash: await hashPassword(d.sandi),
-      nama: d.nama,
-      peran: d.peran,
-      instansi: d.peran === "viewer" ? d.instansi : null,
-    })
-    .returning({ id: users.id });
-
-  await catatAudit(
+  const sandiHash = await hashPassword(d.sandi);
+  const { urung } = await rekamAksi(
     sesi,
-    "buat",
-    "users",
-    rec.id,
-    `Tambah akun ${d.username} (${d.peran}${d.instansi ? `/${d.instansi}` : ""})`,
+    {
+      aksi: "buat",
+      tabel: "users",
+      label: `Tambah akun ${d.username} (${d.peran}${d.instansi ? `/${d.instansi}` : ""})`,
+      jalur: JALUR,
+    },
+    async () => {
+      const [rec] = await db
+        .insert(users)
+        .values({
+          username: d.username,
+          passwordHash: sandiHash,
+          nama: d.nama,
+          peran: d.peran,
+          instansi: d.peran === "viewer" ? d.instansi : null,
+        })
+        .returning({ id: users.id });
+      return rec.id;
+    },
   );
+
   revalidatePath("/master/akun");
-  return { sukses: `Akun "${d.username}" dibuat. Sampaikan sandinya lewat kanal aman.` };
+  return {
+    sukses: `Akun "${d.username}" dibuat. Sampaikan sandinya lewat kanal aman.`,
+    urung,
+  };
 }
 
 /** Reset kata sandi. Sandi lama tidak pernah bisa dibaca — hanya diganti. */
@@ -131,6 +144,12 @@ export async function resetSandi(
 
   await catatAudit(sesi, "ubah", "users", parsed.data.id, `Reset sandi akun ${u.username}`);
   revalidatePath("/master/akun");
+  /*
+   * SENGAJA tanpa `urung`. Hash sandi tidak ikut dipotret (lihat
+   * KOLOM_RAHASIA di lib/urung.ts), jadi tidak ada yang bisa dikembalikan —
+   * dan tombol Urungkan yang mengaku memulihkan sandi lama padahal tidak
+   * lebih berbahaya daripada tidak ada tombol sama sekali.
+   */
   return {
     sukses: `Sandi "${u.username}" diganti. Sesi yang sedang berjalan BELUM terputus — lihat catatan di halaman ini.`,
   };
@@ -143,27 +162,47 @@ export async function resetSandi(
  * aplikasi, sehingga satu klik keliru bisa mengunci seluruh pengelolaan akun
  * dan hanya bisa dibuka lewat SQL langsung ke database.
  */
-export async function ubahAktifAkun(formData: FormData): Promise<void> {
-  const sesi = await wajibAdmin();
+export async function ubahAktifAkun(
+  _prev: HasilAksi,
+  formData: FormData,
+): Promise<HasilAkun> {
+  let sesi;
+  try {
+    sesi = await wajibAdmin();
+  } catch {
+    return { galat: "Hanya admin yang boleh mengelola akun." };
+  }
+
   const id = Number(formData.get("id"));
   const jadikanAktif = String(formData.get("aktif")) === "true";
-  if (!Number.isInteger(id)) return;
-  if (id === sesi.userId && !jadikanAktif) return;
+  if (!Number.isInteger(id)) return { galat: "Akun tidak sah." };
+  if (id === sesi.userId && !jadikanAktif) {
+    // Dulu berhenti diam-diam; kini alasannya disebut, sebab dari layar
+    // tindakan yang gagal senyap tidak bisa dibedakan dari yang berhasil.
+    return {
+      galat:
+        "Akun sendiri tidak boleh dinonaktifkan — tidak ada jalur pemulihan " +
+        "lewat aplikasi bila pengelolaan akun ikut terkunci.",
+    };
+  }
 
   const [u] = await db
     .select({ username: users.username })
     .from(users)
     .where(eq(users.id, id))
     .limit(1);
-  if (!u) return;
+  if (!u) return { galat: "Akun tidak ditemukan." };
 
-  await db.update(users).set({ aktif: jadikanAktif }).where(eq(users.id, id));
-  await catatAudit(
+  const kerja = jadikanAktif ? "Aktifkan" : "Nonaktifkan";
+  const { urung } = await rekamAksi(
     sesi,
-    "ubah",
-    "users",
-    id,
-    `${jadikanAktif ? "Aktifkan" : "Nonaktifkan"} akun ${u.username}`,
+    { aksi: "ubah", tabel: "users", label: `${kerja} akun ${u.username}`, jalur: JALUR },
+    async () => {
+      await db.update(users).set({ aktif: jadikanAktif }).where(eq(users.id, id));
+      return id;
+    },
   );
+
   revalidatePath("/master/akun");
+  return { sukses: `Akun ${u.username} di${kerja.toLowerCase()}.`, urung };
 }

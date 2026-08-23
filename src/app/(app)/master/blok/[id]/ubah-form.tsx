@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { ubahBlok, type HasilUbah } from "../actions";
 import { Bidang, Isian, Pesan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 
 const awal: HasilUbah = {};
 
@@ -28,7 +29,10 @@ export function FormUbahBlok({
   urutan: number;
   jumlahBedeng: number;
 }) {
-  const [hasil, aksi, kirim] = useActionState(ubahBlok, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(ubahBlok, { galatInline: true }),
+    awal,
+  );
   const kodeTerkunci = jumlahBedeng > 0;
 
   return (
@@ -67,7 +71,6 @@ export function FormUbahBlok({
       </div>
 
       {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-      {hasil.sukses && <Pesan nada="baik">{hasil.sukses}</Pesan>}
 
       <Tombol varian="utama" type="submit" disabled={kirim}>
         {kirim ? "Menyimpan…" : "Simpan perubahan"}

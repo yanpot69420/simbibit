@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { bedeng, blok, kematianBibit, logPemeliharaan, masterPersonel } from "@/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { rekamAksi } from "@/lib/urung";
+import type { TokenUrung } from "@/lib/hasil-aksi";
 import { populasiTerkini } from "@/lib/milestone";
 import { MAKS_JUMLAH, PESAN_MAKS, zTanggalLampau } from "@/lib/validasi";
 
@@ -24,7 +25,9 @@ const logSkema = z.object({
   nomorForm: z.string().trim().optional(),
 });
 
-export type HasilLog = { galat?: string; sukses?: string };
+export type HasilLog = { galat?: string; sukses?: string; urung?: TokenUrung };
+
+const JALUR = ["/pemeliharaan", "/blok", "/blok/[id]", "/blok/[id]/[bedengId]"];
 
 export async function simpanLog(
   _prev: HasilLog,
@@ -80,18 +83,41 @@ export async function simpanLog(
     createdBy: sesi.userId,
   };
 
-  // Satu log per blok per hari — perbarui bila sudah ada (idempoten harian).
-  await db
-    .insert(logPemeliharaan)
-    .values(nilai)
-    .onConflictDoUpdate({
-      target: [logPemeliharaan.blokId, logPemeliharaan.tanggalAktivitas],
-      set: nilai,
-    });
+  /*
+   * Aksinya UPSERT, jadi lingkupnya harus blok+tanggal — bukan id baris, yang
+   * belum tentu ada sebelumnya. Undo karenanya bekerja dua arah dengan
+   * sendirinya: mengembalikan isi lama bila log hari itu sudah ada, dan
+   * membuang barisnya bila memang baru lahir.
+   */
+  const { urung } = await rekamAksi(
+    sesi,
+    {
+      aksi: "buat",
+      tabel: "log_pemeliharaan",
+      label: `Log kegiatan blok #${d.blokId} ${d.tanggalAktivitas}`,
+      jalur: JALUR,
+      lingkup: [
+        [
+          "log_pemeliharaan",
+          sql`blok_id = ${d.blokId} and tanggal_aktivitas = ${d.tanggalAktivitas}`,
+        ],
+      ],
+    },
+    async () => {
+      // Satu log per blok per hari — perbarui bila sudah ada (idempoten harian).
+      await db
+        .insert(logPemeliharaan)
+        .values(nilai)
+        .onConflictDoUpdate({
+          target: [logPemeliharaan.blokId, logPemeliharaan.tanggalAktivitas],
+          set: nilai,
+        });
+      return null;
+    },
+  );
 
-  await catatAudit(sesi, "buat", "log_pemeliharaan", null, `Log kegiatan blok #${d.blokId} ${d.tanggalAktivitas}`);
   revalidatePath("/pemeliharaan");
-  return { sukses: "Log kegiatan tersimpan." };
+  return { sukses: "Log kegiatan tersimpan.", urung };
 }
 
 /* ---------- Bagian B: kematian per bedeng (grid) ---------- */
@@ -108,7 +134,12 @@ const kematianSkema = z.object({
   ),
 });
 
-export type HasilKematian = { galat?: string; sukses?: string; peringatan?: string };
+export type HasilKematian = {
+  galat?: string;
+  sukses?: string;
+  peringatan?: string;
+  urung?: TokenUrung;
+};
 
 export async function simpanKematian(
   _prev: HasilKematian,
@@ -196,23 +227,50 @@ export async function simpanKematian(
     }
   }
 
-  await db.insert(kematianBibit).values(
-    d.baris.map((b) => ({
-      bedengId: b.bedengId,
-      tanggalAktivitas: d.tanggalAktivitas,
-      jumlah: b.jumlah,
-      penyebab: b.penyebab,
-      createdBy: sesi.userId,
-    })),
+  const total = d.baris.reduce((s, b) => s + b.jumlah, 0);
+
+  /*
+   * Satu rekaman untuk seluruh grid, bukan satu per bedeng. Operator menekan
+   * Simpan sekali dan menganggapnya satu tindakan; Undo yang hanya membatalkan
+   * baris terakhir akan meninggalkan sisanya berdiri.
+   */
+  const { urung } = await rekamAksi(
+    sesi,
+    {
+      aksi: "buat",
+      tabel: "kematian_bibit",
+      label: `Catat kematian ${total} bibit di ${d.baris.length} bedeng`,
+      jalur: JALUR,
+      lingkup: [
+        [
+          "kematian_bibit",
+          // Daftar id dirangkai satu per satu, bukan disisipkan sebagai array:
+          // postgres.js mengikat array JS sebagai array Postgres, dan `in (...)`
+          // menuntut daftar nilai.
+          sql`bedeng_id in (${sql.join(
+            ids.map((i) => sql`${i}`),
+            sql`, `,
+          )}) and tanggal_aktivitas = ${d.tanggalAktivitas}`,
+        ],
+      ],
+    },
+    async () => {
+      await db.insert(kematianBibit).values(
+        d.baris.map((b) => ({
+          bedengId: b.bedengId,
+          tanggalAktivitas: d.tanggalAktivitas,
+          jumlah: b.jumlah,
+          penyebab: b.penyebab,
+          createdBy: sesi.userId,
+        })),
+      );
+      return null;
+    },
   );
 
-  const total = d.baris.reduce((s, b) => s + b.jumlah, 0);
-  await catatAudit(
-    sesi, "buat", "kematian_bibit", null,
-    `Catat kematian ${total} bibit di ${d.baris.length} bedeng (blok #${d.blokId}) ${d.tanggalAktivitas}`,
-  );
   revalidatePath("/pemeliharaan");
   return {
+    urung,
     sukses: `${total} kematian tercatat di ${d.baris.length} bedeng. Otomatis diperhitungkan saat rekonsiliasi tahap berikutnya.`,
     peringatan:
       janggal.length > 0

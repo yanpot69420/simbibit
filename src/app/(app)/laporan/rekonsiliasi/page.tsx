@@ -15,6 +15,7 @@ export default async function LaporanRekonsiliasi() {
     .select({
       id: catatanTahap.id,
       bedengId: catatanTahap.bedengId,
+      blokId: bedeng.blokId,
       tahap: catatanTahap.tahap,
       tanggal: catatanTahap.tanggalAktivitas,
       masuk: catatanTahap.jumlahMasuk,
@@ -87,7 +88,7 @@ export default async function LaporanRekonsiliasi() {
                   <Td className="tabular text-right">{angka(s.masuk)}</Td>
                   <Td className="tabular text-right">{angka(s.keluar)}</Td>
                   <Td>
-                    <TautanTombol href={`/bedeng/${s.bedengId}`} varian="halus" className="text-xs">
+                    <TautanTombol href={`/blok/${s.blokId}/${s.bedengId}`} varian="halus" className="text-xs">
                       Tinjau
                     </TautanTombol>
                   </Td>

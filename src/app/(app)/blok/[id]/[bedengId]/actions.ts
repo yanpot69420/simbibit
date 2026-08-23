@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { batch, bedeng, catatanTahap, masterPersonel, masterVarietas } from "@/db/schema";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { catatDenganUrung, perekam } from "@/lib/urung";
+import type { TokenUrung } from "@/lib/hasil-aksi";
 import { unggahFotoDariForm } from "@/lib/foto";
 import {
   bolehMajuTanggalSambung, hitungKeluar, hitungRekonsiliasi, LABEL_TAHAP,
@@ -14,7 +15,12 @@ import {
 import { skemaMilestone, ambilIsianMilestone } from "./skema-milestone";
 import type { Tahap } from "@/db/schema";
 
-export type HasilMilestone = { galat?: string; sukses?: string; peringatan?: string };
+export type HasilMilestone = {
+  galat?: string;
+  sukses?: string;
+  peringatan?: string;
+  urung?: TokenUrung;
+};
 
 export async function simpanMilestone(
   _prev: HasilMilestone,
@@ -144,6 +150,33 @@ export async function simpanMilestone(
   } catch (e) {
     return { galat: (e as Error).message };
   }
+
+  /*
+   * Mulai merekam SEBELUM tulisan pertama.
+   *
+   * Lingkupnya seluruh catatan tahap, batch, dan baris bedeng milik bedeng
+   * ini — bukan hanya baris yang akan disisipkan. Menyimpan satu milestone
+   * juga menaikkan `bedeng.status`, menggeser `tanggal_sambung_selesai`, dan
+   * kadang mengisi `batch.jumlah_awal`; undo yang hanya menghapus catatannya
+   * akan meninggalkan bedeng berstatus "tersambung" tanpa satu pun catatan
+   * sambung.
+   *
+   * Foto yang terlanjur terunggah TIDAK ikut dihapus saat diurungkan. Berkasnya
+   * menjadi yatim di penyimpanan, dan itu disengaja: menghapus berkas jauh
+   * lebih sulit dibatalkan daripada baris database, sementara berkas yatim
+   * tidak merusak satu angka pun.
+   */
+  const rekam = perekam(`Catat ${LABEL_TAHAP[tahap]} bedeng #${d.bedengId}`, [
+    "/blok",
+    "/blok/[id]",
+    "/blok/[id]/[bedengId]",
+    "/pemeliharaan",
+    "/dashboard",
+  ])
+    .lingkup("catatan_tahap", sql`bedeng_id = ${d.bedengId}`)
+    .lingkup("batch", sql`bedeng_awal_id = ${d.bedengId}`)
+    .lingkup("bedeng", sql`id = ${d.bedengId}`);
+  await rekam.awal();
 
   // Tentukan jumlahMasuk sesuai tahap (untuk rekonsiliasi & snapshot).
   const jumlahMasuk =
@@ -339,7 +372,8 @@ export async function simpanMilestone(
     await db.update(bedeng).set(patch).where(eq(bedeng.id, d.bedengId));
   }
 
-  await catatAudit(
+  await rekam.akhir();
+  const urung = await catatDenganUrung(
     sesi,
     "buat",
     "catatan_tahap",
@@ -352,8 +386,18 @@ export async function simpanMilestone(
       (jumlahAwalDiisi
         ? `; jumlah awal batch ${bt.kode} diisi ${jumlahMasuk} dari catatan semai ini`
         : ""),
+    rekam,
   );
-  revalidatePath(`/bedeng/${d.bedengId}`);
+  /*
+   * Disegarkan lewat POLA rute, bukan path harfiah.
+   *
+   * Sejak detail bedeng bersarang di bawah bloknya, path harfiahnya butuh id
+   * blok — yang tidak diketahui aksi ini tanpa satu kueri tambahan. Pola
+   * menyegarkan seluruh halaman rute itu sekaligus, jadi keduanya sama benar
+   * tanpa penggandengan baru.
+   */
+  revalidatePath("/blok/[id]/[bedengId]", "page");
+  revalidatePath("/blok/[id]", "page");
 
   const catatanRekon =
     !rekon.seimbang && rekon.diharapkan !== null
@@ -378,5 +422,6 @@ export async function simpanMilestone(
       `Milestone ${tahap} tersimpan.` +
       (peringatanMundur ? ` ${peringatanMundur}` : ""),
     peringatan: peringatan || undefined,
+    urung,
   };
 }

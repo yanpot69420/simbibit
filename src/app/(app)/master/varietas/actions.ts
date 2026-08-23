@@ -6,7 +6,8 @@ import { db } from "@/db";
 import { masterVarietas } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
-import { catatAudit } from "@/lib/audit";
+import { rekamAksi } from "@/lib/urung";
+import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
 import { galatIndeksUnik } from "@/lib/galat-db";
 
 const skema = z.object({
@@ -15,7 +16,9 @@ const skema = z.object({
   keterangan: z.string().trim().optional(),
 });
 
-export type HasilForm = { galat?: string; sukses?: boolean };
+export type HasilForm = { galat?: string; sukses?: string; urung?: TokenUrung };
+
+const JALUR = ["/master/varietas"];
 
 export async function tambahVarietas(
   _prev: HasilForm,
@@ -37,9 +40,17 @@ export async function tambahVarietas(
     return { galat: parsed.error.issues[0]?.message ?? "Isian tidak sah" };
   }
 
+  const label = `Tambah varietas "${parsed.data.nama}"`;
+  let urung;
   try {
-    const [baru] = await db.insert(masterVarietas).values(parsed.data).returning();
-    await catatAudit(sesi, "buat", "master_varietas", baru.id, `Tambah varietas "${parsed.data.nama}"`);
+    ({ urung } = await rekamAksi(
+      sesi,
+      { aksi: "buat", tabel: "master_varietas", label, jalur: JALUR },
+      async () => {
+        const [baru] = await db.insert(masterVarietas).values(parsed.data).returning();
+        return baru.id;
+      },
+    ));
   } catch (e) {
     if (galatIndeksUnik(e, "varietas_nama_idx")) {
       return { galat: `Varietas "${parsed.data.nama}" sudah ada.` };
@@ -48,14 +59,14 @@ export async function tambahVarietas(
   }
 
   revalidatePath("/master/varietas");
-  return { sukses: true };
+  return { sukses: `${label} tersimpan.`, urung };
 }
 
 /* ------------------------------------------------------------------ */
 /* Ubah, nonaktifkan, hapus                                            */
 /* ------------------------------------------------------------------ */
 
-export type HasilUbah = { galat?: string; sukses?: string };
+export type HasilUbah = { galat?: string; sukses?: string; urung?: TokenUrung };
 
 const skemaUbah = z.object({
   id: z.coerce.number().int().positive(),
@@ -100,11 +111,24 @@ export async function ubahVarietas(
     .limit(1);
   if (!lama) return { galat: "Varietas tidak ditemukan." };
 
+  let urung;
   try {
-    await db
-      .update(masterVarietas)
-      .set({ nama: d.nama, keterangan: d.keterangan ?? null })
-      .where(eq(masterVarietas.id, d.id));
+    ({ urung } = await rekamAksi(
+      sesi,
+      {
+        aksi: "ubah",
+        tabel: "master_varietas",
+        label: `Ubah varietas "${lama.nama}" → "${d.nama}"`,
+        jalur: JALUR,
+      },
+      async () => {
+        await db
+          .update(masterVarietas)
+          .set({ nama: d.nama, keterangan: d.keterangan ?? null })
+          .where(eq(masterVarietas.id, d.id));
+        return d.id;
+      },
+    ));
   } catch (e) {
     if (galatIndeksUnik(e, "varietas_nama_idx")) {
       return { galat: `Varietas "${d.nama}" sudah ada.` };
@@ -112,39 +136,47 @@ export async function ubahVarietas(
     throw e;
   }
 
-  await catatAudit(
-    sesi,
-    "ubah",
-    "master_varietas",
-    d.id,
-    `Ubah varietas "${lama.nama}" → "${d.nama}"`,
-  );
   revalidatePath("/master/varietas");
-  return { sukses: `Varietas "${d.nama}" diperbarui.` };
+  return { sukses: `Varietas "${d.nama}" diperbarui.`, urung };
 }
 
-export async function ubahAktifVarietas(formData: FormData): Promise<void> {
-  const sesi = await sesiUntukAksi();
+export async function ubahAktifVarietas(
+  _prev: HasilAksi,
+  formData: FormData,
+): Promise<HasilUbah> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
   const id = Number(formData.get("id"));
   const jadikanAktif = String(formData.get("aktif")) === "true";
-  if (!Number.isInteger(id)) return;
+  if (!Number.isInteger(id)) return { galat: "Varietas tidak sah." };
 
   const [v] = await db
     .select({ nama: masterVarietas.nama })
     .from(masterVarietas)
     .where(eq(masterVarietas.id, id))
     .limit(1);
-  if (!v) return;
+  if (!v) return { galat: "Varietas tidak ditemukan." };
 
-  await db.update(masterVarietas).set({ aktif: jadikanAktif }).where(eq(masterVarietas.id, id));
-  await catatAudit(
+  const kerja = jadikanAktif ? "Aktifkan" : "Nonaktifkan";
+  const { urung } = await rekamAksi(
     sesi,
-    "ubah",
-    "master_varietas",
-    id,
-    `${jadikanAktif ? "Aktifkan" : "Nonaktifkan"} varietas "${v.nama}"`,
+    { aksi: "ubah", tabel: "master_varietas", label: `${kerja} varietas "${v.nama}"`, jalur: JALUR },
+    async () => {
+      await db
+        .update(masterVarietas)
+        .set({ aktif: jadikanAktif })
+        .where(eq(masterVarietas.id, id));
+      return id;
+    },
   );
+
   revalidatePath("/master/varietas");
+  return { sukses: `Varietas "${v.nama}" di${kerja.toLowerCase()}.`, urung };
 }
 
 /**
@@ -197,8 +229,20 @@ export async function hapusVarietas(
     };
   }
 
-  await db.delete(masterVarietas).where(eq(masterVarietas.id, id));
-  await catatAudit(sesi, "hapus", "master_varietas", id, `Hapus varietas "${v.nama}" (belum terpakai)`);
+  const { urung } = await rekamAksi(
+    sesi,
+    {
+      aksi: "hapus",
+      tabel: "master_varietas",
+      label: `Hapus varietas "${v.nama}" (belum terpakai)`,
+      jalur: JALUR,
+    },
+    async () => {
+      await db.delete(masterVarietas).where(eq(masterVarietas.id, id));
+      return id;
+    },
+  );
+
   revalidatePath("/master/varietas");
-  return { sukses: `Varietas "${v.nama}" dihapus.` };
+  return { sukses: `Varietas "${v.nama}" dihapus.`, urung };
 }

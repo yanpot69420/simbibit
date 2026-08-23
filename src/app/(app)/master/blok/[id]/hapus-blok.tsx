@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { hapusBlok, type HasilUbah } from "../actions";
 import { Pesan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 
 const awal: HasilUbah = {};
 
@@ -24,11 +25,12 @@ export function ZonaHapusBlok({
   /** Rincian data yang menahan penghapusan; kosong berarti boleh dihapus. */
   penahan: { label: string; jumlah: number }[];
 }) {
-  const [hasil, aksi, kirim] = useActionState(hapusBlok, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(hapusBlok, { galatInline: true }),
+    awal,
+  );
   const bisaDihapus = penahan.length === 0;
 
-  // Setelah berhasil, aksi di server mengalihkan ke daftar blok — halaman ini
-  // sudah tidak punya blok untuk ditampilkan.
 
   return (
     <div className="rounded-lg border border-bahaya/30 bg-bahaya-terang/40 p-[var(--kartu-p)]">
@@ -37,7 +39,7 @@ export function ZonaHapusBlok({
       {bisaDihapus ? (
         <p className="mt-1 text-xs text-redup">
           Blok <b>{kode}</b> belum menyentuh data apa pun, jadi boleh dihapus.
-          Tindakan ini tidak bisa dibatalkan.
+          Sesaat setelahnya masih bisa diurungkan lewat kabar di sudut layar.
         </p>
       ) : (
         <p className="mt-1 text-xs text-redup">
@@ -58,9 +60,7 @@ export function ZonaHapusBlok({
           action={aksi}
           className="mt-3"
           onSubmit={(e) => {
-            if (!confirm(`Hapus blok "${kode}"? Tindakan ini tidak bisa dibatalkan.`)) {
-              e.preventDefault();
-            }
+            if (!confirm(`Hapus blok "${kode}"?`)) e.preventDefault();
           }}
         >
           <input type="hidden" name="id" value={id} />

@@ -32,6 +32,7 @@ export async function ambilTunggakan(): Promise<Tunggakan[]> {
     .select({
       id: bedeng.id,
       nomor: bedeng.nomor,
+      blokId: bedeng.blokId,
       kodeBlok: blok.kode,
       tanggalSambung: bedeng.tanggalSambungSelesai,
     })
@@ -55,7 +56,7 @@ export async function ambilTunggakan(): Promise<Tunggakan[]> {
       keterangan: lewat
         ? `Sudah lewat H+21 (sambung ${b.tanggalSambung}). Jendela penilaian terlampaui.`
         : `Jendela H+14 s.d. H+21 sudah dibuka (sambung ${b.tanggalSambung}).`,
-      href: `/bedeng/${b.id}`,
+      href: `/blok/${b.blokId}/${b.id}`,
       mendesak: lewat,
     });
   }
@@ -65,6 +66,7 @@ export async function ambilTunggakan(): Promise<Tunggakan[]> {
     .select({
       id: catatanTahap.id,
       bedengId: catatanTahap.bedengId,
+      blokId: bedeng.blokId,
       tahap: catatanTahap.tahap,
       tanggal: catatanTahap.tanggalAktivitas,
       nomor: bedeng.nomor,
@@ -81,7 +83,7 @@ export async function ambilTunggakan(): Promise<Tunggakan[]> {
       jenis: "selisih",
       judul: `Selisih jumlah pada ${s.kodeBlok}-${s.nomor} (${s.tahap})`,
       keterangan: `Catatan ${s.tanggal} tidak balance dan belum dijelaskan. Data tetap tersimpan.`,
-      href: `/bedeng/${s.bedengId}`,
+      href: `/blok/${s.blokId}/${s.bedengId}`,
       mendesak: false,
     });
   }

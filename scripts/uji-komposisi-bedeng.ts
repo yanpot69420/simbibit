@@ -122,6 +122,53 @@ async function bagianA() {
   cek("sambung tanpa kesiapan: tidak janggal", sambungSaja.janggal.length === 0);
   cek("sambung tanpa kesiapan: hidup 800", sambungSaja.hidup === 800);
 
+  /* 6c. TAHAP ANTARA YANG BOLONG.
+     Berkas riwayat boleh mencatat semai lalu langsung sambung tanpa kesiapan
+     batang bawah. Bila ember hanya dikurangi tahap tepat sesudahnya, ember
+     semai tidak pernah terkurangi — yang 100 disambung duduk di ember
+     tersambung SEKALIGUS masih terhitung di ember semai, dan bedeng berisi
+     5.000 dilaporkan berpopulasi 5.100. */
+  const bolong = susunKomposisi(baris({ semai_masuk: 5_000, disambung: 100 }));
+  cek("bolong semai->sambung: ember semai 4.900", bolong.keadaan?.semai === 4_900,
+    `dapat ${bolong.keadaan?.semai}`);
+  cek("bolong semai->sambung: tersambung 100", bolong.keadaan?.tersambung === 100);
+  cek("bolong semai->sambung: hidup 5.000 (bukan 5.100)", bolong.hidup === 5_000,
+    `dapat ${bolong.hidup}`);
+  cek("bolong semai->sambung: tidak janggal", bolong.janggal.length === 0,
+    bolong.janggal.join(" | "));
+
+  /* Bolong dua tahap sekaligus: semai lalu langsung monitoring. Yang gagal
+     memang hilang dari populasi, yang berhasil pindah ke embernya sendiri. */
+  const bolong2 = susunKomposisi(
+    baris({ semai_masuk: 5_000, jumlah_berhasil: 4_000, jumlah_gagal: 200 }),
+  );
+  cek("bolong semai->monitoring: ember semai 800", bolong2.keadaan?.semai === 800,
+    `dapat ${bolong2.keadaan?.semai}`);
+  cek("bolong semai->monitoring: hidup 4.800", bolong2.hidup === 4_800,
+    `dapat ${bolong2.hidup}`);
+
+  /* Bolong di tengah: kesiapan lalu langsung seleksi. */
+  const bolong3 = susunKomposisi(
+    baris({
+      jumlah_siap: 6_000,
+      jumlah_layak: 5_000,
+      jumlah_perlu_perawatan: 300,
+      jumlah_reject: 200,
+    }),
+  );
+  cek("bolong kesiapan->seleksi: siap sambung 500",
+    bolong3.keadaan?.siap_sambung === 500, `dapat ${bolong3.keadaan?.siap_sambung}`);
+  cek("bolong kesiapan->seleksi: hidup 5.800", bolong3.hidup === 5_800,
+    `dapat ${bolong3.hidup}`);
+
+  /* Rantai yang LENGKAP tidak boleh berubah oleh perbaikan di atas. */
+  const lengkap = susunKomposisi(
+    baris({ semai_masuk: 10_000, jumlah_siap: 9_000, jumlah_belum_siap: 500, disambung: 8_000 }),
+  );
+  cek("rantai lengkap tetap: semai 500", lengkap.keadaan?.semai === 500);
+  cek("rantai lengkap tetap: siap sambung 1.000",
+    lengkap.keadaan?.siap_sambung === 1_000);
+
   /* 7. Angka mustahil dilaporkan, bukan disembunyikan. */
   const janggal = susunKomposisi(baris({ jumlah_siap: 100, disambung: 500 }));
   cek("janggal: dijepit ke nol", janggal.keadaan?.siap_sambung === 0);

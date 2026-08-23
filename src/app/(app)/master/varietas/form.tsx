@@ -3,11 +3,15 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { tambahVarietas, type HasilForm } from "./actions";
 import { Bidang, Isian, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 
 const awal: HasilForm = {};
 
 export function FormVarietas() {
-  const [hasil, aksi, kirim] = useActionState(tambahVarietas, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(tambahVarietas, { galatInline: true }),
+    awal,
+  );
   const [buka, setBuka] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -34,7 +38,6 @@ export function FormVarietas() {
         <Isian name="keterangan" className="font-sans" />
       </Bidang>
       {hasil.galat && <Pesan nada="bahaya" className="sm:col-span-3">{hasil.galat}</Pesan>}
-      {hasil.sukses && <Pesan nada="utama" className="sm:col-span-3">Tersimpan.</Pesan>}
       <div className="flex gap-2 sm:col-span-3">
         <Tombol varian="utama" type="submit" disabled={kirim}>{kirim ? "Menyimpan…" : "Tambah"}</Tombol>
         <Tombol varian="halus" type="button" onClick={() => setBuka(false)}>Tutup</Tombol>

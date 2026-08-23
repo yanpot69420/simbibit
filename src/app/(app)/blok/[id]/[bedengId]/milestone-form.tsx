@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { simpanMilestone, type HasilMilestone } from "./actions";
 import { AreaTeks, Bidang, Isian, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 import { IsianFoto } from "@/components/isian-foto";
 import { MAKS_FOTO } from "@/lib/foto-batas";
 import { usePenandaPerubahan } from "@/components/penjaga-navigasi";
@@ -44,7 +45,10 @@ export function MilestoneForm({
   /** false bila variabel S3_* belum diisi — isian foto disembunyikan. */
   fotoAktif: boolean;
 }) {
-  const [hasil, aksi, kirim] = useActionState(simpanMilestone, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(simpanMilestone, { galatInline: true }),
+    awal,
+  );
   const [tahap, setTahap] = useState<Tahap>(tahapDefault);
 
   /*
@@ -246,14 +250,14 @@ export function MilestoneForm({
       )}
 
       {hasil.galat && <Pesan nada="bahaya">{hasil.galat}</Pesan>}
-      {hasil.sukses && (
-        <Pesan nada={hasil.peringatan ? "ingat" : "utama"}>
-          {hasil.sukses}
-          {hasil.peringatan && (
-            <span className="mt-1 block">
-              <b>Selisih tercatat (tidak diblokir):</b> {hasil.peringatan} Muncul di daftar tunggakan sampai dijelaskan.
-            </span>
-          )}
+      {/* Kabar "tersimpan" naik ke snackbar bersama tombol Urungkan. Yang
+          tinggal di sini hanya rincian selisihnya: kalimatnya panjang, perlu
+          dicocokkan dengan angka di layar, dan tidak boleh menghilang sendiri
+          setelah beberapa detik. */}
+      {hasil.sukses && hasil.peringatan && (
+        <Pesan nada="ingat">
+          <b>Selisih tercatat (tidak diblokir):</b> {hasil.peringatan} Muncul di
+          daftar tunggakan sampai dijelaskan.
         </Pesan>
       )}
 

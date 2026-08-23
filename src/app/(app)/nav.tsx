@@ -9,7 +9,6 @@ import {
   Droplets,
   FileText,
   House,
-  LayoutDashboard,
   Menu,
   PanelLeft,
   ShieldCheck,
@@ -36,7 +35,7 @@ const GRUP: Grup[] = [
   {
     judul: "Produksi",
     butir: [
-      { href: "/bedeng", label: "Blok", ikon: Sprout },
+      { href: "/blok", label: "Blok", ikon: Sprout },
       { href: "/pemeliharaan", label: "Pemeliharaan", ikon: Droplets, peran: ["admin", "operator"] },
     ],
   },
@@ -50,16 +49,17 @@ const GRUP: Grup[] = [
       // Laporan didahulukan: ia keluaran yang tidak ada di tempat lain.
       { href: "/laporan", label: "Laporan", ikon: FileText },
 
-      // Dua entri di bawah SENGAJA disembunyikan dari peran yang berandanya
-      // sudah menampilkan isi yang sama persis, supaya menu tidak menjanjikan
-      // halaman baru yang ternyata kembar:
-      //   - Beranda admin    = Dashboard KPI penuh -> admin tak perlu entrinya.
-      //   - Beranda pemeriksa = isi halaman Pemeriksa -> viewer tak perlu entrinya.
-      // Operator tetap melihat keduanya karena baginya memang berbeda:
-      // berandanya ringkas, /dashboard penuh, dan /pemeriksa berguna untuk
-      // meninjau tampilan yang dilihat pemeriksa menjelang kunjungan.
-      // Rutenya sendiri tetap hidup untuk semua peran.
-      { href: "/dashboard", label: "Dashboard KPI", ikon: LayoutDashboard, peran: ["operator"] },
+      // "Dashboard KPI" TIDAK ADA lagi di sini: isinya menyatu ke beranda.
+      // Dulu ia hanya tampil untuk operator, karena beranda admin sudah berupa
+      // dashboard penuh dan beranda pemeriksa sudah berupa halaman Pemeriksa.
+      // Bagi operator pun isinya bertindih hampir seluruhnya — yang khas
+      // beranda cuma daftar tunggakan — jadi dua entri berarti satu perpindahan
+      // halaman hanya untuk melihat sisanya. Rutenya dipertahankan sebagai
+      // pengalihan.
+      //
+      // "Pemeriksa" tetap disembunyikan dari viewer yang berandanya memang isi
+      // halaman itu; bagi admin dan operator ia berguna untuk meninjau tampilan
+      // yang dilihat pemeriksa menjelang kunjungan.
       { href: "/pemeriksa", label: "Pemeriksa", ikon: ShieldCheck, peran: ["admin", "operator"] },
     ],
   },

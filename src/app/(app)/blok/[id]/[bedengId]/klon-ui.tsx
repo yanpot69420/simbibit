@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { AreaTeks, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 import { gantiKlonBedeng, type HasilGantiKlon } from "./klon-actions";
 
 const awal: HasilGantiKlon = {};
@@ -31,7 +32,10 @@ export function GantiKlonKontrol({
   catatanSambung: number;
 }) {
   const [buka, setBuka] = useState(false);
-  const [hasil, aksi, kirim] = useActionState(gantiKlonBedeng, awal);
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(gantiKlonBedeng, { galatInline: true }),
+    awal,
+  );
 
   return (
     <div className="border-t border-garis p-[var(--kartu-p)]">
@@ -50,12 +54,6 @@ export function GantiKlonKontrol({
           {buka ? "Batal" : "Ganti klon entres"}
         </Tombol>
       </div>
-
-      {hasil.sukses && (
-        <Pesan nada="baik" className="mt-2 text-xs">
-          {hasil.sukses}
-        </Pesan>
-      )}
 
       {buka && !hasil.sukses && (
         <form action={aksi} className="mt-3 space-y-2">

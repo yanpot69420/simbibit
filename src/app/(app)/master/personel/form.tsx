@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { simpanPersonel, type HasilForm } from "./actions";
 import { Bidang, Isian, Pesan, Pilihan, Tombol } from "@/components/ui";
+import { useAksiKabar } from "@/components/kabar";
 import { labelBlok } from "@/lib/utils";
 
 const awal: HasilForm = {};
@@ -10,7 +11,12 @@ const awal: HasilForm = {};
 type Blok = { id: number; kode: string; nama: string | null };
 
 export function FormPersonel({ blokList }: { blokList: Blok[] }) {
-  const [hasil, aksi, kirim] = useActionState(simpanPersonel, awal);
+  // Galat tetap inline di bawah isian; sukses naik ke snackbar bersama
+  // tombol Urungkan.
+  const [hasil, aksi, kirim] = useActionState(
+    useAksiKabar(simpanPersonel, { galatInline: true }),
+    awal,
+  );
   const [buka, setBuka] = useState(false);
   const [jabatan, setJabatan] = useState("supervisor");
   const formRef = useRef<HTMLFormElement>(null);
@@ -54,7 +60,6 @@ export function FormPersonel({ blokList }: { blokList: Blok[] }) {
       </Bidang>
 
       {hasil.galat && <Pesan nada="bahaya" className="sm:col-span-3">{hasil.galat}</Pesan>}
-      {hasil.sukses && <Pesan nada="utama" className="sm:col-span-3">Tersimpan.</Pesan>}
 
       <div className="flex gap-2 sm:col-span-3">
         <Tombol varian="utama" type="submit" disabled={kirim}>

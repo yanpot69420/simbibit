@@ -26,6 +26,22 @@ export const PESAN_MAKS = `Angka melebihi batas wajar (${MAKS_JUMLAH.toLocaleStr
 
 const POLA_TANGGAL = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * Alasan tanggal ditolak, atau `null` bila sah.
+ *
+ * Diekspor supaya jalur IMPORT memakai pemeriksa yang sama dengan form. Import
+ * riwayat milestone dulu hanya mencocokkan polanya, sehingga "2026-02-31" lolos
+ * lalu ditolak Postgres dengan galat mentah di tengah proses, dan tanggal di
+ * masa depan lolos sepenuhnya. Aturan yang ditulis dua kali adalah aturan yang
+ * akan menyimpang; satu definisi menutup kemungkinan itu.
+ */
+export function alasanTanggalTidakSah(s: string): string | null {
+  if (!POLA_TANGGAL.test(s)) return "bukan format YYYY-MM-DD";
+  if (!tanggalNyata(s)) return "bukan tanggal yang nyata";
+  if (s > hariIni()) return "di masa depan";
+  return null;
+}
+
 function tanggalNyata(s: string): boolean {
   const [th, bl, tg] = s.split("-").map(Number);
   const d = new Date(th, bl - 1, tg);

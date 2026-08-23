@@ -106,6 +106,21 @@ export function bolehMajuTanggalSambung(
   return !tanggalSekarang || tanggalBaru > tanggalSekarang;
 }
 
+/**
+ * Yang boleh menjalankan kueri: `db` biasa, atau `tx` di dalam transaksi.
+ *
+ * Import riwayat milestone menulis seluruh barisnya dalam satu transaksi, lalu
+ * menghitung rekonsiliasi atas baris-baris itu. Perhitungan itu HARUS membaca
+ * lewat `tx` yang sama — dari luar transaksi, baris yang belum di-commit tidak
+ * terlihat, dan hasilnya akan menghitung keadaan sebelum import.
+ *
+ * Tipenya diambil dari tanda tangan `db.transaction` sendiri, bukan ditulis
+ * ulang, supaya ia tidak bisa menyimpang saat drizzle berubah versi.
+ */
+export type Pelaksana =
+  | typeof db
+  | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 export type Rekonsiliasi = {
   /** Jumlah yang diharapkan: keluar sebelumnya − kematian − pindah bersih. */
   diharapkan: number | null;
@@ -128,8 +143,9 @@ export async function pindahBersih(
   bedengId: number,
   dariTanggalEksklusif: string,
   sampaiTanggalInklusif: string,
+  pelaksana: Pelaksana = db,
 ): Promise<number> {
-  const [row] = await db
+  const [row] = await pelaksana
     .select({
       keluar: sql<number>`coalesce(sum(${perpindahanBibit.jumlah}) filter (where ${perpindahanBibit.bedengAsalId} = ${bedengId}), 0)::int`,
       masuk: sql<number>`coalesce(sum(${perpindahanBibit.jumlah}) filter (where ${perpindahanBibit.bedengTujuanId} = ${bedengId}), 0)::int`,
@@ -157,6 +173,7 @@ export async function hitungRekonsiliasi(
   tahapBaru: Tahap,
   jumlahMasuk: number | null,
   tanggalBaru: string,
+  pelaksana: Pelaksana = db,
 ): Promise<Rekonsiliasi> {
   const kosong: Rekonsiliasi = {
     diharapkan: null, keluarSebelumnya: null, kematianAntara: 0,
@@ -168,7 +185,7 @@ export async function hitungRekonsiliasi(
   const idxBaru = TAHAP_URUT.indexOf(tahapBaru);
 
   // Cari milestone sebelumnya yang paling dekat (tahap lebih awal) di bedeng ini.
-  const sebelum = await db
+  const sebelum = await pelaksana
     .select()
     .from(catatanTahap)
     .where(eq(catatanTahap.bedengId, bedengId))
@@ -194,7 +211,7 @@ export async function hitungRekonsiliasi(
 
   // Jumlahkan kematian di log pemeliharaan antara tanggal milestone sebelumnya
   // dan tanggal milestone baru.
-  const [mati] = await db
+  const [mati] = await pelaksana
     .select({ total: sql<number>`coalesce(sum(${kematianBibit.jumlah}), 0)::int` })
     .from(kematianBibit)
     .where(
@@ -212,6 +229,7 @@ export async function hitungRekonsiliasi(
     bedengId,
     prev.tanggalAktivitas,
     tanggalBaru,
+    pelaksana,
   );
 
   const diharapkan = keluarSebelumnya - kematianAntara - pindahBersihAntara;

@@ -6,7 +6,8 @@ import { sesiUntukAksi } from "@/lib/guard";
 import { db } from "@/db";
 import { armada } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { catatAudit } from "@/lib/audit";
+import { rekamAksi } from "@/lib/urung";
+import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
 
 /**
  * Tambah armada. PRD S1 menyebut 5 truk, tetapi jumlah armada bisa berubah
@@ -18,7 +19,9 @@ const skemaTambah = z.object({
   kapasitas: z.coerce.number().int().positive("Kapasitas harus lebih dari nol"),
 });
 
-export type HasilArmada = { galat?: string; sukses?: string };
+export type HasilArmada = { galat?: string; sukses?: string; urung?: TokenUrung };
+
+const JALUR = ["/master/armada"];
 
 export async function tambahArmada(
   _prev: HasilArmada,
@@ -48,47 +51,95 @@ export async function tambahArmada(
     .limit(1);
   if (ada) return { galat: `Armada dengan kode "${d.kode}" sudah ada.` };
 
-  const [rec] = await db
-    .insert(armada)
-    .values({
-      kode: d.kode,
-      nomorPolisi: d.nomorPolisi || null,
-      kapasitas: d.kapasitas,
-    })
-    .returning({ id: armada.id });
+  const { urung } = await rekamAksi(
+    sesi,
+    { aksi: "buat", tabel: "armada", label: `Tambah armada ${d.kode}`, jalur: JALUR },
+    async () => {
+      const [rec] = await db
+        .insert(armada)
+        .values({
+          kode: d.kode,
+          nomorPolisi: d.nomorPolisi || null,
+          kapasitas: d.kapasitas,
+        })
+        .returning({ id: armada.id });
+      return rec.id;
+    },
+  );
 
-  await catatAudit(sesi, "buat", "armada", rec.id, `Tambah armada ${d.kode}`);
   revalidatePath("/master/armada");
-  return { sukses: `Armada ${d.kode} ditambahkan.` };
+  return { sukses: `Armada ${d.kode} ditambahkan.`, urung };
 }
 
 /**
  * Nonaktifkan / aktifkan armada. Bukan penghapusan: trip merujuk `armadaId`,
  * dan surat jalan yang sudah tercetak harus tetap bisa ditelusuri.
  */
-export async function ubahAktifArmada(formData: FormData): Promise<void> {
-  const sesi = await sesiUntukAksi();
+export async function ubahAktifArmada(
+  _prev: HasilAksi,
+  formData: FormData,
+): Promise<HasilArmada> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
   const id = Number(formData.get("id"));
   const jadikanAktif = String(formData.get("aktif")) === "true";
-  if (!Number.isInteger(id)) return;
+  if (!Number.isInteger(id)) return { galat: "Armada tidak sah." };
 
-  await db.update(armada).set({ aktif: jadikanAktif }).where(eq(armada.id, id));
-  await catatAudit(
+  const [row] = await db.select().from(armada).where(eq(armada.id, id)).limit(1);
+  if (!row) return { galat: "Armada tidak ditemukan." };
+
+  const kerja = jadikanAktif ? "Aktifkan" : "Nonaktifkan";
+  const { urung } = await rekamAksi(
     sesi,
-    "ubah",
-    "armada",
-    id,
-    `${jadikanAktif ? "Aktifkan" : "Nonaktifkan"} armada #${id}`,
+    { aksi: "ubah", tabel: "armada", label: `${kerja} armada ${row.kode}`, jalur: JALUR },
+    async () => {
+      await db.update(armada).set({ aktif: jadikanAktif }).where(eq(armada.id, id));
+      return id;
+    },
   );
+
   revalidatePath("/master/armada");
+  return { sukses: `Armada ${row.kode} di${kerja.toLowerCase()}.`, urung };
 }
 
-export async function simpanNopol(formData: FormData) {
-  const sesi = await sesiUntukAksi();
+export async function simpanNopol(
+  _prev: HasilAksi,
+  formData: FormData,
+): Promise<HasilArmada> {
+  let sesi;
+  try {
+    sesi = await sesiUntukAksi();
+  } catch (e) {
+    return { galat: (e as Error).message };
+  }
+
   const id = Number(formData.get("id"));
   const nomorPolisi = String(formData.get("nomorPolisi") ?? "").trim();
-  if (!Number.isInteger(id)) return;
-  await db.update(armada).set({ nomorPolisi: nomorPolisi || null }).where(eq(armada.id, id));
-  await catatAudit(sesi, "ubah", "armada", id, `Ubah nomor polisi armada #${id}`);
+  if (!Number.isInteger(id)) return { galat: "Armada tidak sah." };
+
+  const [row] = await db.select().from(armada).where(eq(armada.id, id)).limit(1);
+  if (!row) return { galat: "Armada tidak ditemukan." };
+  if ((row.nomorPolisi ?? "") === nomorPolisi) {
+    return { sukses: `Nomor polisi ${row.kode} tidak berubah.` };
+  }
+
+  const { urung } = await rekamAksi(
+    sesi,
+    { aksi: "ubah", tabel: "armada", label: `Ubah nomor polisi armada ${row.kode}`, jalur: JALUR },
+    async () => {
+      await db
+        .update(armada)
+        .set({ nomorPolisi: nomorPolisi || null })
+        .where(eq(armada.id, id));
+      return id;
+    },
+  );
+
   revalidatePath("/master/armada");
+  return { sukses: `Nomor polisi ${row.kode} disimpan.`, urung };
 }
