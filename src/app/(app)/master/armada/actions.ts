@@ -8,6 +8,8 @@ import { armada } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { rekamAksi } from "@/lib/urung";
 import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
+import { idSah } from "@/lib/validasi";
+import { galatIndeksUnik } from "@/lib/galat-db";
 
 /**
  * Tambah armada. PRD S1 menyebut 5 truk, tetapi jumlah armada bisa berubah
@@ -51,21 +53,30 @@ export async function tambahArmada(
     .limit(1);
   if (ada) return { galat: `Armada dengan kode "${d.kode}" sudah ada.` };
 
-  const { urung } = await rekamAksi(
-    sesi,
-    { aksi: "buat", tabel: "armada", label: `Tambah armada ${d.kode}`, jalur: JALUR },
-    async () => {
-      const [rec] = await db
-        .insert(armada)
-        .values({
-          kode: d.kode,
-          nomorPolisi: d.nomorPolisi || null,
-          kapasitas: d.kapasitas,
-        })
-        .returning({ id: armada.id });
-      return rec.id;
-    },
-  );
+  let urung: TokenUrung | undefined;
+  try {
+    ({ urung } = await rekamAksi(
+      sesi,
+      { aksi: "buat", tabel: "armada", label: `Tambah armada ${d.kode}`, jalur: JALUR },
+      async () => {
+        const [rec] = await db
+          .insert(armada)
+          .values({
+            kode: d.kode,
+            nomorPolisi: d.nomorPolisi || null,
+            kapasitas: d.kapasitas,
+          })
+          .returning({ id: armada.id });
+        return rec.id;
+      },
+    ));
+  } catch (e) {
+    // Kiriman bersamaan lolos pemeriksaan di atas lalu menabrak indeks unik.
+    if (galatIndeksUnik(e, "armada_kode_idx")) {
+      return { galat: `Armada dengan kode "${d.kode}" sudah ada.` };
+    }
+    throw e;
+  }
 
   revalidatePath("/master/armada");
   return { sukses: `Armada ${d.kode} ditambahkan.`, urung };
@@ -86,7 +97,7 @@ export async function ubahAktifArmada(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   const jadikanAktif = String(formData.get("aktif")) === "true";
   if (!Number.isInteger(id)) return { galat: "Armada tidak sah." };
 
@@ -118,7 +129,7 @@ export async function simpanNopol(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   const nomorPolisi = String(formData.get("nomorPolisi") ?? "").trim();
   if (!Number.isInteger(id)) return { galat: "Armada tidak sah." };
 

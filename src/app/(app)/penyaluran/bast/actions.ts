@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { alokasiBast, bast } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { alokasiBast, bast, kelompokTani, masterVarietas } from "@/db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { rekamAksi, type TabelUrung } from "@/lib/urung";
 import type { TokenUrung } from "@/lib/hasil-aksi";
@@ -13,10 +13,10 @@ import { galatIndeksUnik } from "@/lib/galat-db";
 import { nomorBastBerikutnya } from "@/lib/dokumen/nomor";
 import { stokSiapSalur } from "@/lib/stok";
 import { angka as angkaId, terbilang } from "@/lib/utils";
-import { MAKS_JUMLAH, PESAN_MAKS } from "@/lib/validasi";
+import { MAKS_ID, MAKS_JUMLAH, PESAN_MAKS, idSah, zTanggal } from "@/lib/validasi";
 
 const alokasiSkema = z.object({
-  klonEntresId: z.coerce.number().int().optional(),
+  klonEntresId: z.coerce.number().int().positive().max(MAKS_ID).optional(),
   /**
    * Dibatasi seperti isian jumlah di milestone. Sebelumnya hanya `positive()`,
    * sehingga salah ketik 9.000.000 masuk ke draft tanpa keluhan dan baru
@@ -32,8 +32,13 @@ const alokasiSkema = z.object({
 });
 
 const buatSkema = z.object({
-  kelompokTaniId: z.coerce.number().int().positive("Kelompok tani wajib dipilih"),
-  tanggal: z.string().min(1, "Tanggal wajib diisi"),
+  kelompokTaniId: z.coerce
+    .number()
+    .int()
+    .positive("Kelompok tani wajib dipilih")
+    .max(MAKS_ID, "Kelompok tani tidak sah"),
+  // Boleh di masa depan: draft BAST kerap disiapkan sebelum hari serah terima.
+  tanggal: z.string().min(1, "Tanggal wajib diisi").pipe(zTanggal("Tanggal BAST")),
   pihakPertamaNama: z.string().trim().min(1, "Nama pihak pertama wajib diisi"),
   pihakPertamaJabatan: z.string().trim().optional(),
   ketuaPenerima: z.string().trim().optional(),
@@ -43,6 +48,18 @@ const buatSkema = z.object({
 });
 
 export type HasilBast = { galat?: string; sukses?: string; urung?: TokenUrung };
+
+/** Panjang maksimum alasan pembatalan — ia ikut tercetak di label audit. */
+const MAKS_ALASAN = 500;
+
+/**
+ * BAST berganti status di sela pembacaan dan penulisan: kiriman ganda (tombol
+ * ditekan dua kali) atau dua operator pada BAST yang sama. Penulisannya
+ * memakai status yang terbaca sebagai syarat, jadi yang kalah tidak menimpa.
+ */
+class StatusBastBerubah extends Error {}
+const pesanBerubah = (nomor: string) =>
+  `BAST ${nomor} baru saja diubah dari tempat lain. Muat ulang halaman lalu periksa statusnya.`;
 
 const JALUR = ["/penyaluran/bast", "/penyaluran/bast/[id]", "/dashboard"];
 
@@ -87,6 +104,31 @@ export async function buatBast(
 
   const d = parsed.data;
   const total = d.alokasi.reduce((s, a) => s + a.jumlah, 0);
+
+  /*
+   * Rujukan diperiksa SEBELUM header ditulis. Dulu kelompok tani atau klon
+   * yang sudah terhapus (form lama yang masih terbuka) baru ditolak kunci asing
+   * di tengah penulisan: halamannya berganti galat 500, atau — bila yang gagal
+   * rinciannya — header draft tertinggal tanpa satu baris alokasi pun.
+   */
+  const [kt] = await db
+    .select({ id: kelompokTani.id })
+    .from(kelompokTani)
+    .where(eq(kelompokTani.id, d.kelompokTaniId))
+    .limit(1);
+  if (!kt) return { galat: "Kelompok tani tidak dikenal. Muat ulang halaman lalu pilih lagi." };
+  const idKlon = [
+    ...new Set(d.alokasi.map((a) => a.klonEntresId).filter((x): x is number => x != null)),
+  ];
+  if (idKlon.length > 0) {
+    const adaKlon = await db
+      .select({ id: masterVarietas.id })
+      .from(masterVarietas)
+      .where(inArray(masterVarietas.id, idKlon));
+    if (adaKlon.length !== idKlon.length) {
+      return { galat: "Klon pada rincian tidak dikenal. Muat ulang halaman lalu pilih lagi." };
+    }
+  }
 
   // Nomor dibuat saat penyimpanan; keunikan dijamin indeks unik di database.
   // Bila terjadi tabrakan (mustahil pada operator tunggal, tapi dijaga),
@@ -133,27 +175,37 @@ export async function buatBast(
    * "urungkan" mengembalikan tepat ke keadaan itu, lalu membuang barisnya
    * karena tidak ada alokasi yang tersisa — cukup untuk draft kosong.
    */
-  const { urung } = await rekamAksi(
-    sesi,
-    {
-      aksi: "buat",
-      tabel: "bast",
-      label: `Buat draft BAST ${nomorBaru ?? `#${idBaru}`}`,
-      jalur: JALUR,
-      lingkup: [["alokasi_bast", sql`bast_id = ${idBaru}`]],
-    },
-    async () => {
-      await db.insert(alokasiBast).values(
-        d.alokasi.map((a) => ({
-          bastId: idBaru!,
-          klonEntresId: a.klonEntresId ?? null,
-          jumlah: a.jumlah,
-          keterangan: a.keterangan,
-        })),
-      );
-      return idBaru;
-    },
-  );
+  let urung: TokenUrung | undefined;
+  try {
+    ({ urung } = await rekamAksi(
+      sesi,
+      {
+        aksi: "buat",
+        tabel: "bast",
+        label: `Buat draft BAST ${nomorBaru ?? `#${idBaru}`}`,
+        jalur: JALUR,
+        lingkup: [["alokasi_bast", sql`bast_id = ${idBaru}`]],
+      },
+      async () => {
+        await db.insert(alokasiBast).values(
+          d.alokasi.map((a) => ({
+            bastId: idBaru!,
+            klonEntresId: a.klonEntresId ?? null,
+            jumlah: a.jumlah,
+            keterangan: a.keterangan,
+          })),
+        );
+        return idBaru;
+      },
+    ));
+  } catch (e) {
+    // Rincian gagal ditulis (sisipan banyak baris bersifat atomik, jadi tidak
+    // ada yang setengah masuk): header-nya dibuang supaya tidak tertinggal
+    // draft bertotal tanpa rincian.
+    await db.delete(bast).where(eq(bast.id, idBaru));
+    console.error("Rincian BAST gagal ditulis", e);
+    return { galat: "Rincian BAST gagal disimpan, jadi draft tidak dibuat. Coba lagi." };
+  }
 
   revalidatePath("/penyaluran/bast");
   // Tombol Urungkan dititipkan lewat `?urung=` — lihat `PembacaUrungUrl`.
@@ -188,7 +240,7 @@ export async function terbitkanBast(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   if (!Number.isInteger(id)) return { galat: "BAST tidak sah." };
 
   const [b] = await db.select().from(bast).where(eq(bast.id, id)).limit(1);
@@ -218,14 +270,25 @@ export async function terbitkanBast(
     };
   }
 
-  const { urung } = await rekamAksi(
-    sesi,
-    { aksi: "ubah", tabel: "bast", label: `Terbitkan BAST ${b.nomor}`, jalur: JALUR, lingkup: lingkupBast(id) },
-    async () => {
-      await db.update(bast).set({ status: "terbit" }).where(eq(bast.id, id));
-      return id;
-    },
-  );
+  let urung: TokenUrung | undefined;
+  try {
+    ({ urung } = await rekamAksi(
+      sesi,
+      { aksi: "ubah", tabel: "bast", label: `Terbitkan BAST ${b.nomor}`, jalur: JALUR, lingkup: lingkupBast(id) },
+      async () => {
+        const berubah = await db
+          .update(bast)
+          .set({ status: "terbit" })
+          .where(and(eq(bast.id, id), eq(bast.status, "draft")))
+          .returning({ id: bast.id });
+        if (berubah.length === 0) throw new StatusBastBerubah();
+        return id;
+      },
+    ));
+  } catch (e) {
+    if (e instanceof StatusBastBerubah) return { galat: pesanBerubah(b.nomor) };
+    throw e;
+  }
 
   revalidatePath(`/penyaluran/bast/${id}`);
   revalidatePath("/penyaluran/bast");
@@ -243,30 +306,44 @@ export async function batalkanBast(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   const alasan = String(formData.get("alasan") ?? "").trim();
   if (!Number.isInteger(id)) return { galat: "BAST tidak sah." };
   if (!alasan) return { galat: "Alasan pembatalan wajib diisi." };
+  if (alasan.length > MAKS_ALASAN) {
+    return { galat: `Alasan pembatalan maksimal ${MAKS_ALASAN} karakter.` };
+  }
 
   const [b] = await db.select().from(bast).where(eq(bast.id, id)).limit(1);
   if (!b) return { galat: "BAST tidak ditemukan." };
   if (b.status === "batal") return { galat: `BAST ${b.nomor} sudah dibatalkan.` };
 
-  const { urung } = await rekamAksi(
-    sesi,
-    {
-      aksi: "ubah",
-      tabel: "bast",
-      label: `Batalkan BAST ${b.nomor}: ${alasan}`,
-      jalur: JALUR,
-      lingkup: lingkupBast(id),
-    },
-    async () => {
-      // Status batal, BUKAN penghapusan — nomor tidak didaur ulang (PRD B8).
-      await db.update(bast).set({ status: "batal", alasanBatal: alasan }).where(eq(bast.id, id));
-      return id;
-    },
-  );
+  let urung: TokenUrung | undefined;
+  try {
+    ({ urung } = await rekamAksi(
+      sesi,
+      {
+        aksi: "ubah",
+        tabel: "bast",
+        label: `Batalkan BAST ${b.nomor}: ${alasan}`,
+        jalur: JALUR,
+        lingkup: lingkupBast(id),
+      },
+      async () => {
+        // Status batal, BUKAN penghapusan — nomor tidak didaur ulang (PRD B8).
+        const berubah = await db
+          .update(bast)
+          .set({ status: "batal", alasanBatal: alasan })
+          .where(and(eq(bast.id, id), eq(bast.status, b.status)))
+          .returning({ id: bast.id });
+        if (berubah.length === 0) throw new StatusBastBerubah();
+        return id;
+      },
+    ));
+  } catch (e) {
+    if (e instanceof StatusBastBerubah) return { galat: pesanBerubah(b.nomor) };
+    throw e;
+  }
 
   revalidatePath(`/penyaluran/bast/${id}`);
   revalidatePath("/penyaluran/bast");
@@ -285,7 +362,7 @@ export async function hapusDraftBast(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   if (!Number.isInteger(id)) return { galat: "BAST tidak sah." };
 
   const [b] = await db.select().from(bast).where(eq(bast.id, id)).limit(1);
@@ -294,20 +371,32 @@ export async function hapusDraftBast(
     return { galat: "Hanya draft yang bisa dihapus. BAST terbit/batal tetap diarsipkan." };
   }
 
-  const { urung } = await rekamAksi(
-    sesi,
-    {
-      aksi: "hapus",
-      tabel: "bast",
-      label: `Hapus draft BAST ${b.nomor}`,
-      jalur: JALUR,
-      lingkup: lingkupBast(id),
-    },
-    async () => {
-      await db.delete(bast).where(eq(bast.id, id));
-      return id;
-    },
-  );
+  let urung: TokenUrung | undefined;
+  try {
+    ({ urung } = await rekamAksi(
+      sesi,
+      {
+        aksi: "hapus",
+        tabel: "bast",
+        label: `Hapus draft BAST ${b.nomor}`,
+        jalur: JALUR,
+        lingkup: lingkupBast(id),
+      },
+      async () => {
+        // Bersyarat masih draft: draft yang keburu diterbitkan di tab lain
+        // tidak boleh ikut terhapus.
+        const terhapus = await db
+          .delete(bast)
+          .where(and(eq(bast.id, id), eq(bast.status, "draft")))
+          .returning({ id: bast.id });
+        if (terhapus.length === 0) throw new StatusBastBerubah();
+        return id;
+      },
+    ));
+  } catch (e) {
+    if (e instanceof StatusBastBerubah) return { galat: pesanBerubah(b.nomor) };
+    throw e;
+  }
 
   revalidatePath("/penyaluran/bast");
   // Halamannya sudah tidak punya BAST untuk ditampilkan. Dialihkan dari

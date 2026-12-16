@@ -108,7 +108,7 @@ export function PratinjauLaporan({ data: d }: { data: DataLaporan }) {
           />
         </div>
 
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div>
             <p className="mb-2 text-xs font-medium text-redup">Corong produksi (aktual s.d. cutoff)</p>
             <CorongProduksi data={c} />
@@ -177,7 +177,10 @@ export function PratinjauLaporan({ data: d }: { data: DataLaporan }) {
           </div>
         </div>
 
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        {/* `grid-cols-1` (= minmax(0, 1fr)), bukan kolom implisit `auto`: kolom
+            auto ikut melebar sebesar tabel klon di dalamnya, sehingga di layar
+            360 px seluruh halaman melebar ke 573 px dan bisa digeser ke samping. */}
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div>
             <p className="mb-1 text-xs font-medium text-redup">
               Penyambungan per klon entres
@@ -255,7 +258,7 @@ export function PratinjauLaporan({ data: d }: { data: DataLaporan }) {
       </Kartu>
 
       {/* Proyeksi + aktivitas + integritas */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Kartu judul="Proyeksi capaian">
           <div className="space-y-1.5 text-sm">
             {proy.tetap ? (

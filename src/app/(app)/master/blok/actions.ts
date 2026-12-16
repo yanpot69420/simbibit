@@ -10,6 +10,7 @@ import { sesiUntukAksi } from "@/lib/guard";
 import { rekamAksi } from "@/lib/urung";
 import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
 import { galatIndeksUnik } from "@/lib/galat-db";
+import { idSah } from "@/lib/validasi";
 
 /**
  * Kode blok sengaja dibatasi huruf dan angka tanpa spasi, dan disimpan huruf
@@ -310,7 +311,7 @@ export async function ubahAktifBlok(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   const jadikanAktif = String(formData.get("aktif")) === "true";
   if (!Number.isInteger(id)) return { galat: "Blok tidak sah." };
 
@@ -357,7 +358,7 @@ export async function hapusBlok(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   if (!Number.isInteger(id)) return { galat: "Blok tidak sah." };
 
   const [b] = await db.select().from(blok).where(eq(blok.id, id)).limit(1);

@@ -29,7 +29,12 @@ export default async function Pemeliharaan({
     .from(blok)
     .where(eq(blok.aktif, true))
     .orderBy(asc(blok.urutan), asc(blok.kode));
-  const blokAktif = blokList.find((b) => b.kode === kodeBlok) ?? blokList[0] ?? null;
+  const blokDiminta = blokList.find((b) => b.kode === kodeBlok);
+  const blokAktif = blokDiminta ?? blokList[0] ?? null;
+  // Kode dari URL yang tidak cocok (salah ketik, blok dinonaktifkan) dulu
+  // diam-diam jatuh ke blok pertama — operator bisa mencatat ke blok yang
+  // salah tanpa sadar. Sekarang pengalihannya disebut terang-terangan.
+  const blokTakDikenal = kodeBlok && !blokDiminta ? String(kodeBlok) : null;
 
   if (!blokAktif) {
     return (
@@ -105,6 +110,14 @@ export default async function Pemeliharaan({
           </TautanTombol>
         ))}
       </div>
+
+      {blokTakDikenal && blokAktif && (
+        <Pesan nada="ingat">
+          Blok &ldquo;{blokTakDikenal}&rdquo; tidak ditemukan atau sedang nonaktif —
+          yang ditampilkan {labelBlok(blokAktif.kode, blokAktif.nama)}. Pastikan blok
+          yang dipilih sudah benar sebelum mencatat.
+        </Pesan>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Kartu judul="Log kegiatan harian (Bagian A)">

@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { Kartu, Lencana, Tabel, Td, Th, TautanTombol } from "@/components/ui";
 import { angka, tanggalPanjang } from "@/lib/utils";
 import { AksiStatus } from "./status";
+import { idSah } from "@/lib/validasi";
 
 const NADA: Record<string, "netral" | "utama" | "bahaya" | "ingat"> = {
   rencana: "ingat", berangkat: "netral", selesai: "utama", batal: "bahaya",
@@ -27,8 +28,8 @@ export default async function DetailTrip({
 }) {
   const sesi = await wajibSesi();
   const { id } = await params;
-  const tripId = Number(id);
-  if (!Number.isInteger(tripId)) notFound();
+  const tripId = idSah(id);
+  if (tripId === null) notFound();
 
   const [row] = await db
     .select({ trip, kelompok: kelompokTani, armada })

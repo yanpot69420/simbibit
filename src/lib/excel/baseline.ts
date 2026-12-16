@@ -1,6 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
-import { MAKS_JUMLAH } from "@/lib/validasi";
+import { MAKS_JUMLAH, alasanTanggalTidakSah } from "@/lib/validasi";
 
 /**
  * Kolom template import baseline bedeng. Urutan menentukan urutan kolom Excel.
@@ -162,12 +162,25 @@ export async function parseBaseline(buffer: Buffer): Promise<HasilParse> {
     const klon = teks(3) || null;
     const status = teks(4).toLowerCase();
     const jumlahRaw = teks(5);
+    const tanggalMentah = teks(6);
     const tanggal = normalTanggal(sel(6));
 
     if (!blokKode) return void galat.push({ baris: nomorBaris, pesan: "Blok kosong." });
     if (!nomor) return void galat.push({ baris: nomorBaris, pesan: "No. bedeng kosong." });
     if (status && !STATUS_VALID.includes(status as StatusBedeng)) {
       return void galat.push({ baris: nomorBaris, pesan: `Status "${status}" tidak dikenal.` });
+    }
+    /*
+     * Tanggal boleh kosong, tetapi tanggal yang DIISI wajib sah. Dulu sel teks
+     * seperti "10/08/2026" atau "2026-02-31" dibuang diam-diam (menjadi null)
+     * tanpa galat, lalu saat commit catatannya dicap dengan tanggal HARI INI —
+     * riwayat semai bergeser berbulan-bulan tanpa ada yang tahu.
+     */
+    if (tanggalMentah) {
+      const alasan = tanggal === null ? "bukan format YYYY-MM-DD" : alasanTanggalTidakSah(tanggal);
+      if (alasan) {
+        return void galat.push({ baris: nomorBaris, pesan: `Tanggal "${tanggalMentah}" ${alasan}.` });
+      }
     }
     let jumlah: number | null = null;
     if (jumlahRaw) {

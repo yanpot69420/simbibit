@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { rekamAksi } from "@/lib/urung";
 import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
+import { idSah } from "@/lib/validasi";
 
 const skema = z.object({
   nama: z.string().trim().min(1, "Nama wajib diisi"),
@@ -46,7 +47,11 @@ export async function simpanPersonel(
     blokId: parsed.data.jabatan === "supervisor" ? parsed.data.blokId ?? null : null,
   };
 
-  const id = formData.get("id") ? Number(formData.get("id")) : null;
+  // Id kosong = tambah baru. Id yang ada tetapi tidak sah DITOLAK: dulu "abc"
+  // menjadi NaN yang dianggap kosong, sehingga form ubah diam-diam MENAMBAH baris.
+  const idMentah = formData.get("id");
+  const id = idMentah ? idSah(idMentah) : null;
+  if (idMentah && id === null) return { galat: "Personel tidak sah." };
   const label = `${id ? "Ubah" : "Tambah"} personel "${nilai.nama}"`;
 
   /*
@@ -84,7 +89,7 @@ export async function hapusPersonel(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   if (!Number.isInteger(id)) return { galat: "Personel tidak sah." };
 
   const [row] = await db

@@ -5,6 +5,7 @@ import { kelompokTani } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { Kartu, TautanTombol } from "@/components/ui";
 import { FormKelompok } from "../form";
+import { idSah } from "@/lib/validasi";
 
 export default async function UbahKelompok({
   params,
@@ -13,11 +14,13 @@ export default async function UbahKelompok({
 }) {
   await wajibBisaTulis();
   const { id } = await params;
+  const kelompokId = idSah(id);
+  if (kelompokId === null) notFound();
 
   const [data] = await db
     .select()
     .from(kelompokTani)
-    .where(eq(kelompokTani.id, Number(id)))
+    .where(eq(kelompokTani.id, kelompokId))
     .limit(1);
 
   if (!data) notFound();

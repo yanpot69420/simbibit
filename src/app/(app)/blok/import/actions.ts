@@ -8,7 +8,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { sesiUntukAksi } from "@/lib/guard";
 import { catatDenganUrung, perekam } from "@/lib/urung";
 import type { TokenUrung } from "@/lib/hasil-aksi";
-import { MAKS_JUMLAH } from "@/lib/validasi";
+import { MAKS_JUMLAH, zTanggalLampau } from "@/lib/validasi";
 import { hariIni } from "@/lib/utils";
 import {
   CATATAN_IMPORT_BASELINE,
@@ -182,7 +182,8 @@ const barisCommit = z.object({
   nomor: z.string().trim().regex(/^\d{1,4}$/, "Nomor bedeng tidak sah"),
   status: z.enum(STATUS_VALID),
   jumlah: z.number().int().min(0).max(MAKS_JUMLAH).nullable(),
-  tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  // Diperiksa ulang dengan aturan form: payload commit datang dari peramban.
+  tanggal: zTanggalLampau("Tanggal").nullable(),
   bedengId: z.number().int().positive().optional(),
   klonId: z.number().int().positive().nullable().optional(),
   baru: z.boolean().optional(),

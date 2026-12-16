@@ -4,6 +4,7 @@ import { auditLog } from "@/db/schema";
 import { wajibSesi } from "@/lib/guard";
 import { htmlKePdf } from "@/lib/pdf";
 import { ambilDataBast, bastKeHtml } from "@/lib/dokumen/bast";
+import { idSah } from "@/lib/validasi";
 
 /**
  * Cetak BAST sebagai PDF.
@@ -17,9 +18,9 @@ export async function GET(
 ) {
   const sesi = await wajibSesi();
   const { id } = await params;
-  const bastId = Number(id);
+  const bastId = idSah(id);
 
-  if (!Number.isInteger(bastId)) {
+  if (bastId === null) {
     return new NextResponse("Nomor BAST tidak sah", { status: 400 });
   }
 

@@ -10,6 +10,8 @@ import { hashPassword } from "@/lib/auth";
 import { catatAudit } from "@/lib/audit";
 import { rekamAksi } from "@/lib/urung";
 import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
+import { idSah } from "@/lib/validasi";
+import { galatIndeksUnik } from "@/lib/galat-db";
 
 /**
  * Pengelolaan akun — hanya admin (PRD §5.1: "Admin teknis: kelola akun").
@@ -75,28 +77,38 @@ export async function tambahAkun(
   if (ada) return { galat: `Nama pengguna "${d.username}" sudah dipakai.` };
 
   const sandiHash = await hashPassword(d.sandi);
-  const { urung } = await rekamAksi(
-    sesi,
-    {
-      aksi: "buat",
-      tabel: "users",
-      label: `Tambah akun ${d.username} (${d.peran}${d.instansi ? `/${d.instansi}` : ""})`,
-      jalur: JALUR,
-    },
-    async () => {
-      const [rec] = await db
-        .insert(users)
-        .values({
-          username: d.username,
-          passwordHash: sandiHash,
-          nama: d.nama,
-          peran: d.peran,
-          instansi: d.peran === "viewer" ? d.instansi : null,
-        })
-        .returning({ id: users.id });
-      return rec.id;
-    },
-  );
+  let urung: TokenUrung | undefined;
+  try {
+    ({ urung } = await rekamAksi(
+      sesi,
+      {
+        aksi: "buat",
+        tabel: "users",
+        label: `Tambah akun ${d.username} (${d.peran}${d.instansi ? `/${d.instansi}` : ""})`,
+        jalur: JALUR,
+      },
+      async () => {
+        const [rec] = await db
+          .insert(users)
+          .values({
+            username: d.username,
+            passwordHash: sandiHash,
+            nama: d.nama,
+            peran: d.peran,
+            instansi: d.peran === "viewer" ? d.instansi : null,
+          })
+          .returning({ id: users.id });
+        return rec.id;
+      },
+    ));
+  } catch (e) {
+    // Pemeriksaan di atas tidak menutup kiriman bersamaan (dua klik, dua
+    // tab): yang kalah menabrak indeks unik. Jawab dengan kalimat yang sama.
+    if (galatIndeksUnik(e, "users_username_idx")) {
+      return { galat: `Nama pengguna "${d.username}" sudah dipakai.` };
+    }
+    throw e;
+  }
 
   revalidatePath("/master/akun");
   return {
@@ -173,7 +185,7 @@ export async function ubahAktifAkun(
     return { galat: "Hanya admin yang boleh mengelola akun." };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   const jadikanAktif = String(formData.get("aktif")) === "true";
   if (!Number.isInteger(id)) return { galat: "Akun tidak sah." };
   if (id === sesi.userId && !jadikanAktif) {

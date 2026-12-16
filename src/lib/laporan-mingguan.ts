@@ -15,6 +15,7 @@ import { db } from "@/db";
 import { laporanSnapshot, masterPersonel } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { hariIni } from "./utils";
+import { tanggalSah } from "./validasi";
 import {
   ambilSetelan,
   corong,
@@ -79,7 +80,10 @@ export function periodeLaporan(cutoff?: string | null): {
   mulai: string;
   selesai: string;
 } {
-  const acuan = cutoff && POLA_ISO.test(cutoff) ? cutoff : hariIni();
+  // Pola saja tidak cukup: "2026-13-45" lolos regex lalu menjadi NaN-NaN-NaN
+  // di pekanBerjalan dan Postgres menolaknya (500). Tanggal yang tidak nyata
+  // diperlakukan sama dengan tanpa cutoff: pekan berjalan.
+  const acuan = tanggalSah(cutoff) ? cutoff : hariIni();
   return pekanBerjalan(acuan);
 }
 

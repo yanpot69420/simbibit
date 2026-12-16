@@ -50,6 +50,7 @@ import { MilestoneForm } from "./milestone-form";
 import { KoreksiKontrol } from "./koreksi-ui";
 import { MutasiForm } from "./mutasi-ui";
 import { GantiKlonKontrol } from "./klon-ui";
+import { idSah } from "@/lib/validasi";
 
 const TAHAP_BERIKUT: Record<string, "semai" | "kesiapan_batang_bawah" | "sambung" | "monitoring" | "seleksi"> = {
   kosong: "semai",
@@ -81,8 +82,8 @@ export default async function DetailBedeng({
 }) {
   const sesi = await wajibSesi();
   const { id, bedengId: bedengParam } = await params;
-  const bedengId = Number(bedengParam);
-  if (!Number.isInteger(bedengId)) notFound();
+  const bedengId = idSah(bedengParam);
+  if (bedengId === null) notFound();
 
   const [row] = await db
     .select({

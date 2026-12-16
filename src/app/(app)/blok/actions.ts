@@ -13,6 +13,7 @@ import {
   teksPakai,
   totalPakai,
 } from "@/lib/bedeng-terpakai";
+import { idSah } from "@/lib/validasi";
 
 /**
  * Halaman yang menampilkan bedeng. Detail blok ikut disegarkan karena sejak
@@ -180,7 +181,7 @@ export async function ubahAktifBedeng(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   const jadikanAktif = String(formData.get("aktif")) === "true";
   if (!Number.isInteger(id)) return { galat: "Bedeng tidak sah." };
 
@@ -244,7 +245,7 @@ export async function hapusBedeng(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   if (!Number.isInteger(id)) return { galat: "Bedeng tidak sah." };
 
   const [bd] = await db

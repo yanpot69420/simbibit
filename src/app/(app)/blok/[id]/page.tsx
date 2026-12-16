@@ -25,6 +25,7 @@ import { KEADAAN, type Keadaan } from "@/lib/keadaan-bedeng";
 import { ringkasSemuaBedeng, ringkasKosong } from "@/lib/ringkas-bedeng";
 import { angka, labelBlok } from "@/lib/utils";
 import { TabelBedeng, type BarisBedeng, type InfoBlok } from "../tabel";
+import { idSah } from "@/lib/validasi";
 
 /**
  * Judul tab menyebut bloknya. Delapan halaman berjudul sama membuat pemilihan
@@ -35,11 +36,12 @@ export async function generateMetadata({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
+  const blokId = idSah((await params).id);
+  if (blokId === null) return { title: "Blok — SIMBIBIT" };
   const [bl] = await db
     .select({ kode: blok.kode, nama: blok.nama })
     .from(blok)
-    .where(eq(blok.id, Number(id) || 0))
+    .where(eq(blok.id, blokId))
     .limit(1);
   return { title: bl ? `Blok ${bl.kode} — SIMBIBIT` : "Blok — SIMBIBIT" };
 }
@@ -54,8 +56,8 @@ export default async function DetailBlok({
 }) {
   const sesi = await wajibSesi();
   const { id } = await params;
-  const blokId = Number(id);
-  if (!Number.isInteger(blokId)) notFound();
+  const blokId = idSah(id);
+  if (blokId === null) notFound();
 
   const [bl] = await db
     .select({ id: blok.id, kode: blok.kode, nama: blok.nama, aktif: blok.aktif })
