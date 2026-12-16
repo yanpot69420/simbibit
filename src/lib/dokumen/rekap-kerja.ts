@@ -295,6 +295,68 @@ function kematianPerPenyebab(d: DataRekapKerja) {
     table(['Penyebab', 'Kejadian', 'Jumlah (bibit)', 'Blok terdampak', 'Tindakan terkait', 'Status penanganan'], body);
 }
 
+const fmtSatu = (x: number) => x.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/**
+ * Survival per bedeng sejak semai s.d. cutoff: sebaran per blok (satu titik
+ * satu bedeng, garis = median blok, garis putus = target) lalu 10 bedeng
+ * terendah. Gambar statis — di kertas tidak ada hover, jadi angka yang perlu
+ * dibaca ada di tabel, dan titik di bawah target ditandai bentuk (×) selain
+ * warna supaya tetap terbaca pada cetakan hitam-putih.
+ */
+function survivalBedeng(d: DataRekapKerja) {
+  const data = d.survival;
+  const target = d.targetSurvival;
+  if (data.length === 0) {
+    return `<h3>Survival per bedeng</h3><p class="ket-tabel">Belum ada bedeng dengan jumlah disemai yang diketahui sampai cutoff.</p>`;
+  }
+  const grup: { blok: string; nilai: number[] }[] = [];
+  for (const s of data) {
+    const g = grup.at(-1);
+    if (g && g.blok === s.blok) g.nilai.push(s.persen); else grup.push({ blok: s.blok, nilai: [s.persen] });
+  }
+  const semua = data.map(s => s.persen);
+  const yMin = Math.floor(Math.min(target, ...semua)) - 1;
+  const yMaks = Math.min(100, Math.ceil(Math.max(target, ...semua)) + 1);
+  const W = 1000, H = 230, ki = 46, ka = 96, at = 10, ba = 26;
+  const lebarPlot = W - ki - ka, tinggiPlot = H - at - ba;
+  const pita = Math.min(lebarPlot / grup.length, 140);
+  const awal = ki + (lebarPlot - pita * grup.length) / 2;
+  const y = (p: number) => (at + (1 - (p - yMin) / (yMaks - yMin)) * tinggiPlot).toFixed(1);
+  const langkah = yMaks - yMin > 10 ? 5 : yMaks - yMin > 4 ? 2 : 1;
+  let svg = '';
+  for (let v = Math.ceil(yMin / langkah) * langkah; v <= yMaks; v += langkah) {
+    svg += `<line x1="${ki}" x2="${ki + lebarPlot}" y1="${y(v)}" y2="${y(v)}" stroke="#dde3df"/>` +
+      `<text x="${ki - 6}" y="${y(v)}" dy="0.32em" text-anchor="end" font-size="12" fill="#555">${v}%</text>`;
+  }
+  svg += `<line x1="${ki}" x2="${ki + lebarPlot}" y1="${y(target)}" y2="${y(target)}" stroke="#a3231d" stroke-width="1.5" stroke-dasharray="6 4"/>` +
+    `<text x="${ki + lebarPlot + 6}" y="${y(target)}" dy="0.32em" font-size="12" fill="#a3231d">Target ${e(fmtSatu(target).replace(/,0$/, ''))}%</text>`;
+  grup.forEach((g, i) => {
+    const tengah = awal + pita * (i + 0.5);
+    g.nilai.forEach((p, j) => {
+      const x = (tengah + (((j * 0.618034) % 1) - 0.5) * pita * 0.62).toFixed(1);
+      svg += p < target
+        ? `<path d="M${+x - 4},${+y(p) - 4}l8,8m0,-8l-8,8" stroke="#a3231d" stroke-width="2"/>`
+        : `<circle cx="${x}" cy="${y(p)}" r="3.4" fill="#2f5d3a" fill-opacity=".75"/>`;
+    });
+    const s = [...g.nilai].sort((a, b) => a - b), m = Math.floor(s.length / 2);
+    const med = s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+    svg += `<line x1="${(tengah - pita * 0.36).toFixed(1)}" x2="${(tengah + pita * 0.36).toFixed(1)}" y1="${y(med)}" y2="${y(med)}" stroke="#111" stroke-width="2.5"/>` +
+      `<text x="${tengah.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#333">${e(g.blok)}</text>`;
+  });
+  const diBawah = data.filter(s => s.persen < target).length;
+  const totalDisemai = data.reduce((a, s) => a + s.disemai, 0);
+  const totalHidup = data.reduce((a, s) => a + s.hidup, 0);
+  const terendah = [...data].sort((a, b) => a.persen - b.persen).slice(0, 10);
+  const body = terendah.map(s => `<tr${s.persen < target ? ' class="di-bawah"' : ''}>${td(e(s.blok))}${td(e(s.bedeng))}${num(s.disemai)}${num(s.hidup)}` +
+    `<td class="angka"><b>${e(fmtSatu(s.persen))}%</b>${s.persen < target ? ' ×' : ''}</td>${td(e(s.penyebabUtama ?? '—'))}</tr>`).join('');
+  return `<div class="judul-tabel"><h3>Survival per bedeng sampai cutoff</h3>
+    <p class="ket-tabel">Hidup ÷ disemai sejak semai, ${n(data.length)} bedeng dengan jumlah disemai diketahui · keseluruhan <b>${e(persen(totalHidup, totalDisemai))}</b> · ${diBawah ? `<b class="teks-telat">${n(diBawah)} bedeng di bawah target</b>` : 'semua bedeng mencapai target'}. Satu titik satu bedeng; garis hitam = median blok; × = di bawah target.</p>
+    <svg class="sebaran" viewBox="0 0 ${W} ${H}" role="img" aria-label="Sebaran survival per bedeng per blok">${svg}</svg></div>
+    <h4>10 bedeng dengan survival terendah</h4>` +
+    table(['Blok', 'Bedeng', 'Disemai', 'Hidup', 'Survival', 'Penyebab kematian terbesar'], body, 'rincian terendah');
+}
+
 /* ---------------- bagian bersama ---------------- */
 
 function catatanSelisih(d: DataRekapKerja) {
@@ -343,7 +405,7 @@ export function rekapKerjaKeHtml(d: DataRekapKerja, opsi: OpsiDokumenRekap = { l
   const blok = f.blok === null ? 'Semua blok' : `Blok ${e(f.blok)}`;
   const ringkasan = f.jenis === 'produksi' ? ringkasanProduksi(d) : ringkasanPemeliharaan(d);
   const rincian = f.jenis === 'produksi' ? isiProduksi(d)
-    : `<h2 class="bagian">Rincian kegiatan &amp; kematian</h2>${kalenderKegiatan(d)}${lajuMingguan(d)}${kematianPerPenyebab(d)}${catatanKegiatan(d)}`;
+    : `<h2 class="bagian">Rincian kegiatan &amp; kematian</h2>${survivalBedeng(d)}${kalenderKegiatan(d)}${lajuMingguan(d)}${kematianPerPenyebab(d)}${catatanKegiatan(d)}`;
   const peringatan = d.produksi.flatMap(r => r.janggal.map(s => `<li>${e(r.blok)} / ${e(r.klon ?? 'Klon belum diketahui')}: ${e(s)}</li>`)).join('');
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rekap ${e(f.jenis)} — laporan kerja</title><style>${GAYA_CETAK}
     @page { size: A4 landscape; margin: 10mm 10mm 16mm; }
@@ -390,6 +452,8 @@ export function rekapKerjaKeHtml(d: DataRekapKerja, opsi: OpsiDokumenRekap = { l
     .blok-ttd { break-inside:avoid; page-break-inside:avoid; margin-top:3mm; }
     .ttd { table-layout:fixed; margin-top:2mm; } .ttd .ruang { height:16mm; }
     .info-lampiran { margin-top:4mm; font-size:8pt; color:#555; border-left:3px solid #c8d3ca; padding-left:2mm; }
+    svg.sebaran { display:block; width:100%; height:auto; max-height:62mm; margin:0 0 1mm; }
+    table.terendah tr.di-bawah td { color:#8b1a10; }
     .catatan-kaki { overflow-wrap:anywhere; font-size:7pt; color:#666; margin-top:3mm; border-top:.6px solid #ccc; padding-top:1.5mm; }
     @media screen { body { min-width:297mm; } }
     @media print { body { padding:0; } }

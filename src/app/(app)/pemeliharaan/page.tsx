@@ -3,7 +3,14 @@ import { db } from "@/db";
 import { bedeng, blok, kematianBibit, logPemeliharaan } from "@/db/schema";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { Kartu, Kosong, Pesan, Tabel, Td, Th, TautanTombol } from "@/components/ui";
-import { angka, labelBlok, tanggalPanjang } from "@/lib/utils";
+import { angka, hariIni, labelBlok, tanggalPanjang } from "@/lib/utils";
+import {
+  kurvaSurvivalPerBlok,
+  penyebabKematianBlok,
+  targetSurvival,
+} from "@/lib/survival-bedeng";
+import { PanelSurvivalBlok } from "@/components/panel-survival-blok";
+import { BatangPenyebab } from "@/components/batang-penyebab";
 import { LogForm } from "./log-form";
 import { GridKematian } from "./grid-kematian";
 
@@ -48,7 +55,7 @@ export default async function Pemeliharaan({
     );
   }
 
-  const [bedengList, logTerakhir, kematianTerakhir] = await Promise.all([
+  const [bedengList, logTerakhir, kematianTerakhir, kurvaBlok, penyebab, target] = await Promise.all([
     db
       .select({ id: bedeng.id, nomor: bedeng.nomor })
       .from(bedeng)
@@ -73,6 +80,9 @@ export default async function Pemeliharaan({
       .where(eq(bedeng.blokId, blokAktif.id))
       .orderBy(desc(kematianBibit.tanggalAktivitas))
       .limit(10),
+    kurvaSurvivalPerBlok(),
+    penyebabKematianBlok(blokAktif.id),
+    targetSurvival(),
   ]);
 
   const opsiBedeng = bedengList.map((b) => ({
@@ -151,6 +161,43 @@ export default async function Pemeliharaan({
           <GridKematian blokId={blokAktif.id} bedengList={opsiBedeng} />
         </Kartu>
       </div>
+
+      {/*
+        Grafik ditaruh SESUDAH form: layar ini permukaan input harian, dan
+        operator yang datang untuk mencatat tidak boleh harus menggulir
+        melewati grafik dulu.
+      */}
+      {kurvaBlok.length > 0 && (
+        <Kartu
+          judul="Survival per blok"
+          ket="Bibit hidup ÷ jumlah disemai sejak semai. Klik panel untuk membuka blok itu di halaman ini."
+        >
+          <PanelSurvivalBlok
+            seri={kurvaBlok.map((k) => ({
+              kode: k.kode,
+              label: labelBlok(k.kode, k.nama),
+              href: `/pemeliharaan?blok=${encodeURIComponent(k.kode)}`,
+              disemai: k.disemai,
+              tanggalSemai: k.tanggalSemai,
+              langkah: k.langkah,
+            }))}
+            aktif={blokAktif.kode}
+            sampai={hariIni()}
+            target={target}
+          />
+        </Kartu>
+      )}
+
+      <Kartu
+        judul={`Penyebab kematian — ${labelBlok(blokAktif.kode, blokAktif.nama)}`}
+        ket="Seluruh kematian tercatat di blok ini, terbesar di atas. Penanganan per penyebab ada di Laporan → Rekap kerja (pemeliharaan)."
+      >
+        {penyebab.length === 0 ? (
+          <Kosong>Belum ada kematian tercatat.</Kosong>
+        ) : (
+          <BatangPenyebab data={penyebab} />
+        )}
+      </Kartu>
 
       <Kartu judul="Kematian terakhir di blok ini">
         {kematianTerakhir.length === 0 ? (

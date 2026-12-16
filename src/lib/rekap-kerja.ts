@@ -4,6 +4,8 @@ import { db } from "@/db";
 import { sql } from "drizzle-orm";
 import { komposisiSemuaBedeng } from "@/lib/komposisi-bedeng";
 import { KEADAAN, type Keadaan } from "@/lib/keadaan-bedeng";
+import { survivalPerBedeng } from "@/lib/survival-bedeng";
+import { bacaTargetSurvival } from "@/lib/survival";
 
 export type FilterRekap = {
   jenis: "produksi" | "pemeliharaan";
@@ -124,6 +126,13 @@ export function tindakanUntukPenyebab(penyebab: string | null): KegiatanLog | nu
   if (!penyebab) return null;
   return TINDAKAN_PENYEBAB.find(([re]) => re.test(penyebab))?.[1] ?? null;
 }
+/** Survival satu bedeng per cutoff, untuk sebaran dan daftar terendah di rekap pemeliharaan. */
+export type SurvivalRekap = {
+  blok: string; bedeng: string; disemai: number; hidup: number; persen: number;
+  /** Penyebab kematian terbesar s.d. cutoff (menurut jumlah bibit). */
+  penyebabUtama: string | null;
+};
+
 export type DataRekapKerja = Awaited<ReturnType<typeof susunRekapKerja>>;
 
 /** Semua SELECT, termasuk formula komposisi lama, memakai snapshot MVCC yang sama. */
@@ -212,7 +221,7 @@ export async function susunRekapKerja(filter: FilterRekap, koneksi: typeof db = 
     const setelan = await tx.execute(sql`
       select kunci, nilai from pengaturan where kunci in ('nama_kontraktor', 'target_salur_kontrak', 'proyeksi_capaian',
         'selang_pupuk_hari', 'selang_penyiangan_hari', 'selang_hama_hari', 'selang_penyakit_hari',
-        'kata_kunci_penyakit', 'batas_kematian_bulanan')
+        'kata_kunci_penyakit', 'batas_kematian_bulanan', 'target_survival')
     `) as unknown as { kunci: string; nilai: string }[];
     const nilaiSetelan = (k: string) => setelan.find(s => s.kunci === k)?.nilai ?? null;
     const angkaSetelan = (k: string) => { const v = Number(nilaiSetelan(k)?.replace(',', '.')); return Number.isFinite(v) && v > 0 ? v : null; };
@@ -274,6 +283,23 @@ export async function susunRekapKerja(filter: FilterRekap, koneksi: typeof db = 
           penyakit: penyakitTerakhir.get(b.kode) ?? null, pemangkasan: t?.pemangkasan ?? null },
         hidupAkhir: produksi.filter(r => r.blok === b.kode).reduce((n, r) => n + r.hidup, 0) };
     });
+    // Survival sejak semai s.d. cutoff — basis sama dengan peta bedeng dan Dashboard pemeriksa.
+    // Hanya untuk rekap pemeliharaan; bedeng tanpa jumlah disemai yang diketahui tidak ikut.
+    let survival: SurvivalRekap[] = [];
+    if (f.jenis === 'pemeliharaan') {
+      const peta = await survivalPerBedeng({ cutoff: f.selesai, eksekutor: tx });
+      const utama = new Map((await tx.execute(sql`
+        select distinct on (k.bedeng_id) k.bedeng_id id, trim(k.penyebab) penyebab
+        from kematian_bibit k
+        where k.tanggal_aktivitas <= ${f.selesai} and nullif(trim(k.penyebab), '') is not null
+        group by k.bedeng_id, trim(k.penyebab)
+        order by k.bedeng_id, sum(k.jumlah) desc, trim(k.penyebab)
+      `) as unknown as { id: number; penyebab: string }[]).map(r => [Number(r.id), r.penyebab]));
+      survival = [...peta.values()]
+        .filter(s => s.persen !== null && (f.blok === null || s.kodeBlok === f.blok))
+        .map(s => ({ blok: s.kodeBlok, bedeng: s.nomor, disemai: s.disemai!, hidup: s.hidup!,
+          persen: s.persen!, penyebabUtama: utama.get(s.bedengId) ?? null }));
+    }
     const penandaTangan = await tx.execute(sql`
       select p.nama, p.jabatan, bl.kode blok from master_personel p left join blok bl on bl.id=p.blok_id
       where p.aktif and (p.jabatan='manager' or (p.jabatan='supervisor' ${f.blok === null ? sql`` : sql`and bl.kode=${f.blok}`}))
@@ -281,6 +307,7 @@ export async function susunRekapKerja(filter: FilterRekap, koneksi: typeof db = 
     `) as unknown as { nama: string; jabatan: string; blok: string | null }[];
     return { filter: f, dibuatPada: now.toISOString(), daftarBlok, produksi, totalProduksi, catatan,
       pemeliharaan, rincianKegiatan, rincianKematian, jadwal, kontraktor: nilaiSetelan('nama_kontraktor'), penandaTangan,
+      survival, targetSurvival: bacaTargetSurvival(nilaiSetelan('target_survival')),
       target: angkaSetelan('target_salur_kontrak'), proyeksi: angkaSetelan('proyeksi_capaian') };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 }

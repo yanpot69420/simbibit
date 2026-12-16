@@ -34,4 +34,6 @@ export const KUNCI_DIIZINKAN: Record<
   selang_penyakit_hari: { label: "Selang maksimum pengendalian penyakit", jenis: "angka", satuan: "hari" },
   kata_kunci_penyakit: { label: "Kata kunci pengendalian penyakit di catatan", jenis: "teks", satuan: "pisahkan dengan koma" },
   batas_kematian_bulanan: { label: "Batas laju kematian", jenis: "persen", satuan: "% per 30 hari" },
+  // Peta bedeng & kurva populasi: bedeng ditandai bila survival-nya di bawah angka ini.
+  target_survival: { label: "Target survival bedeng", jenis: "persen", satuan: "% hidup dari disemai" },
 };

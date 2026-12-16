@@ -30,16 +30,44 @@ import {
 import { Kartu, Kosong, Lencana, Tabel, Td, Th, Tr } from "@/components/ui";
 import { dasarHitungProyeksi } from "@/lib/proyeksi-teks";
 import { Statistik, CorongProduksi, fpersen, nadaCapaian } from "@/components/kpi-ui";
-import { angka, angkaRingkas, tanggalPanjang } from "@/lib/utils";
+import { angka, angkaRingkas, labelBlok, tanggalPanjang } from "@/lib/utils";
+import { rasioLolosSeleksi, survivalPerBedeng, targetSurvival } from "@/lib/survival-bedeng";
+import { SebaranSurvival, type KelompokSebaran } from "@/components/sebaran-survival";
+import { labelBatas, persenSatu } from "@/lib/survival";
 
 export async function IsiPemeriksa({ instansi }: { instansi?: string | null }) {
-  const [c, sr, sv, real, proy] = await Promise.all([
+  const [c, sr, sv, real, proy, survivalBedeng, target, lolos, daftarBlok] = await Promise.all([
     corong(),
     successRate(),
     survivalRate(),
     realisasi(),
     proyeksi(),
+    survivalPerBedeng(),
+    targetSurvival(),
+    rasioLolosSeleksi(),
+    db.select({ kode: blok.kode, nama: blok.nama }).from(blok),
   ]);
+
+  /*
+   * Sebaran survival: bedeng yang jumlah disemainya diketahui, dikelompokkan
+   * per blok dalam urutan blok. Bedeng nonaktif tetap ikut — produksinya
+   * sungguh terjadi dan tetap dihitung di Survival rate di atasnya.
+   */
+  const namaBlok = new Map(daftarBlok.map((b) => [b.kode, b.nama]));
+  const kelompokSebaran: KelompokSebaran[] = [];
+  for (const s of survivalBedeng.values()) {
+    if (s.persen === null) continue;
+    let k = kelompokSebaran.at(-1);
+    if (!k || k.kode !== s.kodeBlok) {
+      k = { kode: s.kodeBlok, label: labelBlok(s.kodeBlok, namaBlok.get(s.kodeBlok) ?? null), titik: [] };
+      kelompokSebaran.push(k);
+    }
+    k.titik.push({ label: `${s.kodeBlok}-${s.nomor}`, persen: s.persen, hidup: s.hidup!, disemai: s.disemai! });
+  }
+  const bedengDiBawah = kelompokSebaran
+    .flatMap((k) => k.titik)
+    .filter((t) => t.persen < target)
+    .sort((a, b) => a.persen - b.persen);
 
   const daftarBast = await db
     .select({
@@ -254,12 +282,32 @@ export async function IsiPemeriksa({ instansi }: { instansi?: string | null }) {
       ket="Keberhasilan sambung per klon, asal benih per Delivery Order, dan catatan sertifikasi BPSB."
       aksi={<Lencana nada={instansi === "bpsb" ? "utama" : "netral"}>Fokus BPSB</Lencana>}
     >
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Statistik
           label="Success rate sambung"
           nilai={fpersen(sr.agregatTertimbang)}
           nada={nadaCapaian(sr.agregatTertimbang, { baik: 80, ingat: 70 })}
-          ket={`tertimbang · Σ ${angkaRingkas(sr.berhasil)} ÷ ${angkaRingkas(sr.disambung)}`}
+          takTersedia={sr.agregatTertimbang === null}
+          ket={
+            sr.agregatTertimbang === null
+              ? "butuh catatan monitoring sambung"
+              : `tertimbang · Σ ${angkaRingkas(sr.berhasil)} ÷ ${angkaRingkas(sr.disambung)}`
+          }
+        />
+        {/*
+          Bukan success rate: kematian sesudah sambung dan bibit yang ditolak
+          seleksi ikut menurunkannya. Namanya sengaja berbeda supaya tidak
+          dibaca sebagai keberhasilan sambung.
+        */}
+        <Statistik
+          label="Rasio lolos seleksi"
+          nilai={fpersen(lolos.persen)}
+          takTersedia={lolos.persen === null}
+          ket={
+            lolos.persen === null
+              ? "belum ada bedeng dengan catatan sambung dan seleksi"
+              : `layak ÷ disambung · ${angka(lolos.bedeng)} bedeng · termasuk kematian sesudah sambung`
+          }
         />
         <Statistik
           label="Survival rate"
@@ -278,6 +326,34 @@ export async function IsiPemeriksa({ instansi }: { instansi?: string | null }) {
           ket={`${kunjungan.length} kunjungan pemeriksaan`}
         />
       </div>
+
+      {kelompokSebaran.length > 0 && (
+        <div className="mt-5">
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-redup">
+            Sebaran survival per bedeng
+          </h3>
+          <p className="mb-2 text-xs text-samar">
+            Satu titik satu bedeng (hidup ÷ disemai); garis hitam pendek = median blok. Titik
+            merah berada di bawah target {labelBatas(target)}%.
+          </p>
+          <SebaranSurvival kelompok={kelompokSebaran} target={target} />
+          <p className="mt-2 text-xs text-redup">
+            {bedengDiBawah.length === 0 ? (
+              <>Semua bedeng mencapai target {labelBatas(target)}%.</>
+            ) : (
+              <>
+                <b className="font-semibold text-bahaya">{angka(bedengDiBawah.length)} bedeng</b> di
+                bawah target:{" "}
+                {bedengDiBawah
+                  .slice(0, 20)
+                  .map((t) => `${t.label} (${persenSatu(t.persen)}%)`)
+                  .join(", ")}
+                {bedengDiBawah.length > 20 && ` dan ${angka(bedengDiBawah.length - 20)} lainnya`}.
+              </>
+            )}
+          </p>
+        </div>
+      )}
 
       <div className="mt-5 grid gap-5 xl:grid-cols-2">
         <div>

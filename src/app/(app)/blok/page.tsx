@@ -27,7 +27,15 @@ import { bedeng, blok, masterVarietas } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { TautanTombol, JudulHalaman } from "@/components/ui";
 import { ringkasSemuaBedeng, ringkasKosong } from "@/lib/ringkas-bedeng";
-import { TabelBedeng, type BarisBedeng, type InfoBlok } from "./tabel";
+import { TabelBedeng, type BarisBedeng, type DataStatusBlok, type InfoBlok } from "./tabel";
+import { survivalPerBedeng, targetSurvival } from "@/lib/survival-bedeng";
+import {
+  jadwalPerBlok,
+  kematianPerBlok,
+  KEGIATAN_DINILAI,
+  LABEL_KEGIATAN_DINILAI,
+} from "@/lib/ringkas-blok";
+import { hariIni } from "@/lib/utils";
 
 export const metadata = { title: "Blok — SIMBIBIT" };
 
@@ -66,11 +74,22 @@ export default async function DaftarBlokProduksi({
 
   // Keadaan tiap bedeng — populasi terkini dan penanda tindakan — diambil
   // sekali untuk seluruh bedeng, bukan per baris (lihat lib/ringkas-bedeng).
-  const ringkas = await ringkasSemuaBedeng();
+  const hari = hariIni();
+  const [ringkas, survival, target, kematian, jadwal] = await Promise.all([
+    ringkasSemuaBedeng(),
+    survivalPerBedeng(),
+    targetSurvival(),
+    kematianPerBlok(hari),
+    jadwalPerBlok(hari),
+  ]);
 
   const baris: BarisBedeng[] = daftar.map((b) => {
     const r = ringkas.get(b.id) ?? ringkasKosong();
+    const s = survival.get(b.id);
     return {
+      disemai: s?.disemai ?? null,
+      survival: s?.persen ?? null,
+      tanggalSemai: s?.tanggalSemai ?? null,
       id: b.id,
       label: `${b.kodeBlok}-${b.nomor}`,
       nomorKartu: b.nomorKartu,
@@ -107,6 +126,25 @@ export default async function DaftarBlokProduksi({
     : undefined;
   if (tujuan) redirect(`/blok/${tujuan.id}`);
 
+  // Data layar depan, dikunci kode blok (lihat DataStatusBlok di ./tabel).
+  const statusBlok: DataStatusBlok = { bulan: kematian.bulan, perBlok: {} };
+  for (const b of infoBlok) {
+    const k = kematian.perBlok.get(b.id);
+    const j = jadwal.get(b.id);
+    statusBlok.perBlok[b.kode] = {
+      disemai: k?.disemai ?? 0,
+      mati: k?.mati ?? 0,
+      mati30: k?.mati30 ?? 0,
+      bulanan: k?.bulanan ?? kematian.bulan.map(() => 0),
+      terlambat: j
+        ? KEGIATAN_DINILAI.filter((g) => j.kegiatan[g].terlambat).map((g) => ({
+            label: LABEL_KEGIATAN_DINILAI[g],
+            jarak: j.kegiatan[g].jarak,
+          }))
+        : [],
+    };
+  }
+
   return (
     <div className="padat space-y-4">
       <JudulHalaman
@@ -131,6 +169,8 @@ export default async function DaftarBlokProduksi({
         infoBlok={infoBlok}
         blokAwal={null}
         bolehTulis={bisaTulis(sesi)}
+        target={target}
+        statusBlok={statusBlok}
       />
     </div>
   );

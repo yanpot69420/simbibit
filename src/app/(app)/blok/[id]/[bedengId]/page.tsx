@@ -41,7 +41,10 @@ import {
 } from "@/components/ui";
 import { ubahAktifBedeng } from "../../actions";
 import { FormAksi } from "@/components/form-aksi";
-import { angka, labelBlok, tanggalPanjang } from "@/lib/utils";
+import { angka, hariIni, labelBlok, tanggalPanjang } from "@/lib/utils";
+import { riwayatSurvivalBedeng, targetSurvival } from "@/lib/survival-bedeng";
+import { persenSatu, persenSurvival, labelBatas } from "@/lib/survival";
+import { KurvaSurvival } from "@/components/kurva-survival";
 import { komposisiBedeng, rekapKlonSambung } from "@/lib/komposisi-bedeng";
 import { KEADAAN, LABEL_KEADAAN, KET_KEADAAN } from "@/lib/keadaan-bedeng";
 import { BarKomposisi, TitikKeadaan } from "@/components/komposisi";
@@ -155,9 +158,11 @@ export default async function DetailBedeng({
   // Satu panggilan dipakai bersama: angka populasi di kartu identitas, rincian
   // komposisi, dan batas jumlah pada form mutasi — supaya ketiganya tidak bisa
   // berselisih.
-  const [komposisi, rekapKlon] = await Promise.all([
+  const [komposisi, rekapKlon, riwayatSurvival, target] = await Promise.all([
     komposisiBedeng(bedengId),
     rekapKlonSambung(bedengId),
+    riwayatSurvivalBedeng(bedengId),
+    targetSurvival(),
   ]);
   const populasi = komposisi.hidup;
   const jumlahEmber = komposisi.keadaan
@@ -611,6 +616,42 @@ export default async function DetailBedeng({
     </Kartu>
   );
 
+  /*
+   * Kurva populasi: hanya bila jumlah disemai DAN tanggal semainya diketahui.
+   * Tanpa salah satunya titik awal kurva harus dikarang, dan kartu Identitas
+   * sudah menjelaskan kenapa survival tidak dihitung (PRD §9).
+   */
+  const rs = riwayatSurvival;
+  const survivalBedeng = persenSurvival(rs.disemai, totalKematian);
+  const kartuSurvival = rs.disemai !== null && rs.disemai > 0 && rs.tanggalSemai && (
+    <Kartu
+      judul="Kurva populasi"
+      ket={
+        `Bibit hidup sejak disemai ${tanggalPanjang(rs.tanggalSemai)}; tiap titik satu kejadian ` +
+        "kematian. Penyaluran dan seleksi yang ditolak tidak menurunkan garis."
+      }
+      aksi={
+        survivalBedeng !== null ? (
+          <Lencana nada={survivalBedeng < target ? "bahaya" : "baik"}>
+            survival {persenSatu(survivalBedeng)}%
+            {survivalBedeng < target ? ` · di bawah target ${labelBatas(target)}%` : ""}
+          </Lencana>
+        ) : undefined
+      }
+    >
+      <KurvaSurvival
+        data={{
+          disemai: rs.disemai,
+          tanggalSemai: rs.tanggalSemai,
+          sampai: hariIni(),
+          kematian: rs.kematian,
+          tonggak: rs.tonggak,
+          target,
+        }}
+      />
+    </Kartu>
+  );
+
   const kartuKematian = (
     <Kartu
       judul={`Riwayat kematian (${kematian.length})`}
@@ -742,6 +783,8 @@ export default async function DetailBedeng({
           </p>
         )}
       </Kartu>
+
+      {kartuSurvival}
 
       {/* Isi bedeng lebih dulu, baru form: pertanyaan pertama operator saat
           membuka halaman ini adalah "isinya apa", bukan "apa yang mau saya isi". */}
