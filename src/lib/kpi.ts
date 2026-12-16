@@ -366,52 +366,42 @@ export async function realisasi(cutoff?: string): Promise<Realisasi> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Proyeksi capaian (Lampiran B) — pembatas: kapasitas penyambungan     */
+/* Proyeksi capaian — angka tetap dari pengaturan                       */
 /* ------------------------------------------------------------------ */
 
 export type Proyeksi = {
-  kapasitasSambungMinggu: number;
-  jendelaMinggu: number;
-  tersambungProyeksi: number;
-  yieldPersen: number;
-  baselineSiapSalur: number;
-  /** Capaian realistis s.d. Desember — dibandingkan target di dashboard corong. */
+  /** Proyeksi capaian s.d. Desember — angka tetap dari pengaturan `proyeksi_capaian`. */
   proyeksiCapaian: number;
   target: number;
   selisihTarget: number;
+  /** Penanda proyeksi tetap. Snapshot laporan lama (sebelum ada penanda) memakai rumus Lampiran B. */
+  tetap?: true;
+  /* Kolom rumus lama — hanya ada pada snapshot laporan yang dikunci sebelum proyeksi ditetapkan. */
+  kapasitasSambungMinggu?: number;
+  jendelaMinggu?: number;
+  tersambungProyeksi?: number;
+  yieldPersen?: number;
 };
 
+/** Nilai bawaan bila baris pengaturan `proyeksi_capaian` belum ada. */
+export const PROYEKSI_CAPAIAN_BAWAAN = 2_000_000;
+
 /**
- * Proyeksi mengikuti hitungan tangan Lampiran B §19:
- *   kapasitas/minggu = penyambung × laju × hari kerja      (60×300×6 = 108.000)
- *   tersambung       = kapasitas/minggu × jendela minggu   (×14      = 1.512.000)
- *   proyeksi capaian = tersambung × yield + baseline siap salur
- *                    = 1.512.000 × 0,85 + 100.000 ≈ 1,39 juta
+ * Proyeksi capaian s.d. Desember 2026.
  *
- * `baselineSiapSalur` diambil dari stok siap salur aktual bila diberikan
- * (kohort 100 rb yang sudah selesai sebelum jendela sambung).
+ * Dulu dihitung dari kapasitas sambung (Lampiran B §19): kapasitas satu musim
+ * × yield + stok siap salur. Setelah musim sambung berjalan, rumus itu
+ * menghitung bibit yang sama dua kali (stok 2,08 jt + 1,29 jt kapasitas =
+ * 3,36 jt). Atas keputusan manajemen, proyeksi kini angka TETAP 2.000.000
+ * bibit yang disimpan di pengaturan `proyeksi_capaian` dan bisa diubah lewat
+ * Master data → Pengaturan (tercatat di audit log).
  */
-export async function proyeksi(baselineSiapSalur = 0): Promise<Proyeksi> {
-  const s = await ambilSetelan();
-  const penyambung = num(s.jumlah_penyambung) || 60;
-  const laju = num(s.laju_sambung_per_orang) || 300;
-  const hariKerja = num(s.hari_kerja_per_minggu) || 6;
-  const jendelaMinggu = num(s.jendela_sambung_minggu) || 14;
-  const yieldRasio = Number(s.yield_keseluruhan) || 0.85;
+export function hitungProyeksi(s: Record<string, string>): Proyeksi {
   const target = num(s.target_salur_kontrak) || 2_000_000;
+  const proyeksiCapaian = num(s.proyeksi_capaian) || PROYEKSI_CAPAIAN_BAWAAN;
+  return { proyeksiCapaian, target, selisihTarget: proyeksiCapaian - target, tetap: true };
+}
 
-  const kapasitasSambungMinggu = penyambung * laju * hariKerja;
-  const tersambungProyeksi = kapasitasSambungMinggu * jendelaMinggu;
-  const proyeksiCapaian = Math.round(tersambungProyeksi * yieldRasio + baselineSiapSalur);
-
-  return {
-    kapasitasSambungMinggu,
-    jendelaMinggu,
-    tersambungProyeksi,
-    yieldPersen: yieldRasio * 100,
-    baselineSiapSalur,
-    proyeksiCapaian,
-    target,
-    selisihTarget: proyeksiCapaian - target,
-  };
+export async function proyeksi(): Promise<Proyeksi> {
+  return hitungProyeksi(await ambilSetelan());
 }

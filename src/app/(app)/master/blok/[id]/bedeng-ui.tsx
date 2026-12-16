@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import {
   tambahBedeng,
   hapusBedeng,
@@ -17,6 +17,11 @@ import { FormAksi } from "@/components/form-aksi";
 const awalTambah: HasilTambahBedeng = {};
 const awalHapus: HasilHapusBedeng = {};
 const awalMassal: HasilHapusMassal = {};
+
+/** Perkiraan tinggi menu aksi bedeng (dua tombol + padding) untuk memilih arah buka. */
+const TINGGI_MENU = 96;
+
+type PosisiMenu = { right: number; top?: number; bottom?: number };
 
 /**
  * Tambah bedeng untuk SATU blok — tanpa pilihan blok, karena konteksnya sudah
@@ -235,22 +240,68 @@ export function AksiBedeng({
     useAksiKabar(hapusBedeng, { galatInline: true }),
     awalHapus,
   );
-  const [buka, setBuka] = useState(false);
+  const tombolRef = useRef<HTMLButtonElement>(null);
+  /**
+   * Posisi menu dalam koordinat LAYAR, bukan relatif ke sel.
+   *
+   * Menu dulu `absolute` di dalam sel tabel, dan tabelnya dibungkus wadah
+   * `overflow-x-auto` (lihat `Tabel`). Wadah bergulir memotong apa pun yang
+   * keluar dari batasnya, jadi menu baris-baris terakhir terpotong: tombol
+   * "Nonaktifkan"/"Hapus" tidak terlihat, dan klik di tempatnya justru
+   * mengenai latar penutup. Dengan `fixed`, menu lepas dari wadah itu; ia
+   * dibuka ke atas bila ruang di bawah tombol tidak cukup.
+   */
+  const [posisi, setPosisi] = useState<PosisiMenu | null>(null);
+  const buka = posisi !== null;
+  const tutup = () => setPosisi(null);
+
+  function alihkan() {
+    if (buka) return tutup();
+    const r = tombolRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const kanan = window.innerWidth - r.right;
+    setPosisi(
+      window.innerHeight - r.bottom >= TINGGI_MENU + 8
+        ? { right: kanan, top: r.bottom + 4 }
+        : { right: kanan, bottom: window.innerHeight - r.top + 4 },
+    );
+  }
+
+  // Posisi `fixed` tidak ikut bergulir bersama barisnya, jadi menu ditutup
+  // begitu halaman atau tabel digulir maupun jendela diubah ukurannya.
+  useEffect(() => {
+    if (!buka) return;
+    const tutupMenu = () => setPosisi(null);
+    const tombolEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setPosisi(null);
+      tombolRef.current?.focus();
+    };
+    window.addEventListener("scroll", tutupMenu, true);
+    window.addEventListener("resize", tutupMenu);
+    window.addEventListener("keydown", tombolEsc);
+    return () => {
+      window.removeEventListener("scroll", tutupMenu, true);
+      window.removeEventListener("resize", tutupMenu);
+      window.removeEventListener("keydown", tombolEsc);
+    };
+  }, [buka]);
 
   return (
     <div className="relative space-y-1.5">
       <Tombol
+        ref={tombolRef}
         varian="halus"
         type="button"
         className="px-2 text-xs"
         aria-label={`Aksi untuk bedeng ${label}`}
         aria-expanded={buka}
-        onClick={() => setBuka((v) => !v)}
+        onClick={alihkan}
       >
         ⋯
       </Tombol>
 
-      {buka && (
+      {posisi && (
         <>
           {/* Latar penutup: satu klik di mana pun menutup menu, tanpa perlu
               pendengar global yang harus dibersihkan sendiri. */}
@@ -258,13 +309,16 @@ export function AksiBedeng({
             type="button"
             aria-hidden
             tabIndex={-1}
-            className="fixed inset-0 z-10 cursor-default"
-            onClick={() => setBuka(false)}
+            className="fixed inset-0 z-30 cursor-default"
+            onClick={tutup}
           />
-          <div className="absolute right-0 z-20 mt-1 flex min-w-[9rem] flex-col items-stretch gap-1 rounded-md border border-garis bg-kertas p-1 shadow-lg">
+          <div
+            style={posisi}
+            className="fixed z-40 flex min-w-[9rem] flex-col items-stretch gap-1 rounded-md border border-garis bg-kertas p-1 shadow-lg"
+          >
             <FormAksi
               action={ubahAktifBedeng}
-              onSubmit={() => setBuka(false)}
+              onSubmit={tutup}
               nilai={{ id, aktif: String(!aktif) }}
               label={aktif ? "Nonaktifkan" : "Aktifkan"}
               kelasTombol="w-full justify-start text-xs"
@@ -278,7 +332,7 @@ export function AksiBedeng({
                     e.preventDefault();
                     return;
                   }
-                  setBuka(false);
+                  tutup();
                 }}
               >
                 <input type="hidden" name="id" value={id} />

@@ -2,6 +2,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { db } from "@/db";
 import { bedeng } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { idSah } from "@/lib/validasi";
 
 /**
  * Alamat lama detail bedeng, kini bersarang di bawah bloknya.
@@ -17,8 +18,8 @@ export default async function BedengLamaDetail({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const bedengId = Number(id);
-  if (!Number.isInteger(bedengId)) notFound();
+  const bedengId = idSah(id);
+  if (bedengId === null) notFound();
 
   const [row] = await db
     .select({ blokId: bedeng.blokId })

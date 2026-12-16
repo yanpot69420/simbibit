@@ -9,10 +9,14 @@ import { sesiUntukAksi } from "@/lib/guard";
 import { rekamAksi } from "@/lib/urung";
 import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
 import { galatIndeksUnik } from "@/lib/galat-db";
+import { idSah, zTanggalLampau } from "@/lib/validasi";
 
 const skema = z.object({
   nomorDO: z.string().trim().min(1, "Nomor DO wajib diisi"),
-  tanggalTerima: z.string().min(1, "Tanggal terima wajib diisi"),
+  tanggalTerima: z
+    .string()
+    .min(1, "Tanggal terima wajib diisi")
+    .pipe(zTanggalLampau("Tanggal terima")),
   pemasok: z.string().trim().optional(),
   varietasId: z.coerce.number().int().optional(),
   jumlahPesan: z.coerce.number().int().min(0),
@@ -53,7 +57,11 @@ export async function simpanPenerimaan(
   }
 
   const nilai = { ...parsed.data, varietasId: parsed.data.varietasId ?? null };
-  const id = formData.get("id") ? Number(formData.get("id")) : null;
+  // Id kosong = tambah baru. Id yang ada tetapi tidak sah DITOLAK: dulu "abc"
+  // menjadi NaN yang dianggap kosong, sehingga form ubah diam-diam MENAMBAH baris.
+  const idMentah = formData.get("id");
+  const id = idMentah ? idSah(idMentah) : null;
+  if (idMentah && id === null) return { galat: "Penerimaan tidak sah." };
 
   const label = `${id ? "Ubah" : "Tambah"} DO ${nilai.nomorDO}`;
   let urung;
@@ -93,7 +101,7 @@ export async function hapusPenerimaan(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   if (!Number.isInteger(id)) return { galat: "Penerimaan tidak sah." };
 
   const [row] = await db

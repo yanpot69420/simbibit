@@ -40,6 +40,8 @@ import { catatAudit, type AksiAudit } from "./audit";
 import type { Sesi } from "./auth";
 import type { TokenUrung } from "./hasil-aksi";
 import type { Pelaksana } from "./milestone";
+import { kunciTulisPemeliharaan } from "./pemeliharaan-kunci";
+import { idSah as idBarisSah } from "./validasi";
 
 /**
  * Tabel yang boleh dipotret, DIURUTKAN dari induk ke anak.
@@ -76,6 +78,25 @@ export type TabelUrung = (typeof TABEL_URUNG)[number];
 const PERINGKAT = new Map(TABEL_URUNG.map((t, i) => [t, i]));
 
 /**
+ * Kolom pengenal baris tiap tabel. Hampir semua tabel memakai `id` serial;
+ * `pengaturan` satu-satunya yang berkunci teks (`kunci`, mis. "proyeksi_capaian")
+ * dan tidak punya kolom `id` sama sekali.
+ *
+ * Dulu mesin ini selalu memotret `t.id`, sehingga SETIAP simpan pengaturan
+ * gagal dengan "column t.id does not exist" — halaman Pengaturan praktis tidak
+ * bisa dipakai. Nama kolom di sini konstanta kode, tidak pernah dari pengguna.
+ */
+const KOLOM_KUNCI: Partial<Record<TabelUrung, string>> = {
+  pengaturan: "kunci",
+};
+
+const kolomKunci = (t: TabelUrung) => KOLOM_KUNCI[t] ?? "id";
+
+/** Tabel berkunci serial butuh id bulat; tabel berkunci teks butuh string. */
+const idPotretSah = (t: TabelUrung, id: unknown): boolean =>
+  kolomKunci(t) === "id" ? Number.isInteger(id) : typeof id === "string" && id.length > 0;
+
+/**
  * Batas jumlah baris yang disimpan sebagai potret.
  *
  * Import riwayat milestone menyentuh ratusan bedeng sekaligus; potretnya bisa
@@ -87,7 +108,8 @@ export const BATAS_BARIS_POTRET = 3000;
 
 export type Potret = {
   tabel: TabelUrung;
-  id: number;
+  /** Nilai kolom kunci baris (lihat KOLOM_KUNCI): angka untuk `id`, teks untuk `kunci`. */
+  id: number | string;
   /** Isi baris sebagai jsonb; `null` berarti baris itu belum/tidak ada. */
   baris: Record<string, unknown> | null;
 };
@@ -120,7 +142,7 @@ const KOLOM_RAHASIA: Partial<Record<TabelUrung, string[]>> = {
 
 type Lingkup = { tabel: TabelUrung; where: SQL };
 
-const kunci = (t: string, id: number) => `${t}#${id}`;
+const kunci = (t: string, id: number | string) => `${t}#${id}`;
 
 async function ambil(
   pelaksana: Pelaksana,
@@ -128,14 +150,15 @@ async function ambil(
 ): Promise<Potret[]> {
   const hasil: Potret[] = [];
   for (const l of lingkup) {
+    const kol = kolomKunci(l.tabel);
     const rows = (await pelaksana.execute(
-      sql`select t.id::int id, to_jsonb(t.*) baris from ${sql.raw(`"${l.tabel}"`)} t where ${l.where}`,
-    )) as unknown as { id: number; baris: Record<string, unknown> }[];
+      sql`select t.${sql.raw(`"${kol}"`)}::text id, to_jsonb(t.*) baris from ${sql.raw(`"${l.tabel}"`)} t where ${l.where}`,
+    )) as unknown as { id: string; baris: Record<string, unknown> }[];
     const rahasia = KOLOM_RAHASIA[l.tabel];
     for (const r of rows) {
       const baris = { ...r.baris };
       for (const k of rahasia ?? []) delete baris[k];
-      hasil.push({ tabel: l.tabel, id: Number(r.id), baris });
+      hasil.push({ tabel: l.tabel, id: kol === "id" ? Number(r.id) : String(r.id), baris });
     }
   }
   return hasil;
@@ -267,10 +290,24 @@ export async function pulihkan(p: Perubahan): Promise<void> {
     (TABEL_URUNG as readonly string[]).includes(t);
   for (const x of [...p.sebelum, ...p.sesudah]) {
     if (!sah(x.tabel)) throw new Error(`Tabel "${x.tabel}" tidak boleh dipulihkan.`);
-    if (!Number.isInteger(x.id)) throw new Error("Id baris tidak sah.");
+    if (!idPotretSah(x.tabel, x.id)) throw new Error("Id baris tidak sah.");
   }
 
   await db.transaction(async (tx) => {
+    // Undo pemeliharaan ikut protokol writer manual/impor. Jangan sampai undo
+    // log lama menghapus kematian yang baru ditautkan melalui ON DELETE CASCADE.
+    const tabelPemeliharaan = new Set(["log_pemeliharaan", "kematian_bibit"]);
+    if ([...p.sebelum, ...p.sesudah].some(s => tabelPemeliharaan.has(s.tabel))) {
+      await kunciTulisPemeliharaan(tx);
+      const logDihapus = p.sebelum.filter(s => s.tabel === "log_pemeliharaan" && s.baris === null).map(s => Number(s.id));
+      if (logDihapus.length) {
+        const anakIkutDihapus = new Set(p.sebelum.filter(s => s.tabel === "kematian_bibit" && s.baris === null).map(s => Number(s.id)));
+        const anak = (await tx.execute(sql`select id from kematian_bibit where log_pemeliharaan_id in (${sql.join(logDihapus.map(id => sql`${id}`), sql`, `)})`)) as unknown as { id: number }[];
+        if (anak.some(a => !anakIkutDihapus.has(a.id))) {
+          throw new TabrakanUrung("Log sudah dipakai catatan kematian baru; tidak dapat diurungkan tanpa menghapus riwayat terkait. Gunakan alur koreksi.");
+        }
+      }
+    }
     /*
      * PEMERIKSAAN TABRAKAN.
      *
@@ -280,7 +317,7 @@ export async function pulihkan(p: Perubahan): Promise<void> {
      */
     for (const s of p.sesudah) {
       const [kini] = (await tx.execute(
-        sql`select to_jsonb(t.*) baris from ${sql.raw(`"${s.tabel}"`)} t where t.id = ${s.id}`,
+        sql`select to_jsonb(t.*) baris from ${sql.raw(`"${s.tabel}"`)} t where t.${sql.raw(`"${kolomKunci(s.tabel)}"`)} = ${s.id}`,
       )) as unknown as { baris: Record<string, unknown> }[];
 
       /*
@@ -313,7 +350,7 @@ export async function pulihkan(p: Perubahan): Promise<void> {
     for (const s of [...naik].reverse()) {
       if (s.baris === null) {
         await tx.execute(
-          sql`delete from ${sql.raw(`"${s.tabel}"`)} where id = ${s.id}`,
+          sql`delete from ${sql.raw(`"${s.tabel}"`)} where ${sql.raw(`"${kolomKunci(s.tabel)}"`)} = ${s.id}`,
         );
       }
     }
@@ -339,7 +376,7 @@ export async function pulihkan(p: Perubahan): Promise<void> {
 
       const json = JSON.stringify(s.baris);
       const [ada] = (await tx.execute(
-        sql`select 1 x from ${sql.raw(`"${s.tabel}"`)} where id = ${s.id}`,
+        sql`select 1 x from ${sql.raw(`"${s.tabel}"`)} where ${sql.raw(`"${kolomKunci(s.tabel)}"`)} = ${s.id}`,
       )) as unknown as { x: number }[];
 
       if (ada) {
@@ -348,7 +385,7 @@ export async function pulihkan(p: Perubahan): Promise<void> {
           update ${sql.raw(`"${s.tabel}"`)} x
           set ${sql.raw(set)}
           from jsonb_populate_record(null::${sql.raw(`"${s.tabel}"`)}, ${json}::jsonb) r
-          where x.id = ${s.id}
+          where x.${sql.raw(`"${kolomKunci(s.tabel)}"`)} = ${s.id}
         `);
       } else {
         /*
@@ -383,6 +420,8 @@ export async function pulihkan(p: Perubahan): Promise<void> {
      * tempat kejadian dan hampir mustahil ditelusuri.
      */
     for (const t of tersentuh) {
+      // Tabel berkunci teks tidak punya urutan serial untuk disetel.
+      if (kolomKunci(t) !== "id") continue;
       await tx.execute(sql`
         select setval(
           pg_get_serial_sequence(${t}, 'id'),
@@ -500,7 +539,7 @@ export type HasilUrung = {
  * penyegaran halaman.
  */
 export async function urungkanEntri(sesi: Sesi, auditId: number): Promise<HasilUrung> {
-  if (!Number.isInteger(auditId) || auditId <= 0) {
+  if (idBarisSah(auditId) === null) {
     return { galat: "Tanda urungkan tidak sah." };
   }
 
@@ -590,7 +629,7 @@ export async function kabarUrungTertunda(
   sesi: Sesi,
   auditId: number,
 ): Promise<{ pesan: string; urung: TokenUrung } | null> {
-  if (!Number.isInteger(auditId) || auditId <= 0) return null;
+  if (idBarisSah(auditId) === null) return null;
 
   const [entri] = (await db.execute(sql`
     select id, user_id, detail,

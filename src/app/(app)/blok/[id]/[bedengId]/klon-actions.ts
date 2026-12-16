@@ -71,12 +71,26 @@ export async function gantiKlonBedeng(
   }
 
   const [klonBaru] = await db
-    .select({ id: masterVarietas.id, nama: masterVarietas.nama })
+    .select({ id: masterVarietas.id, nama: masterVarietas.nama, tipe: masterVarietas.tipe })
     .from(masterVarietas)
-    .where(and(eq(masterVarietas.id, d.klonEntresId), eq(masterVarietas.tipe, "entres")))
+    .where(eq(masterVarietas.id, d.klonEntresId))
     .limit(1);
   if (!klonBaru) {
-    return { galat: "Klon entres tidak dikenal. Muat ulang halaman lalu pilih lagi." };
+    return { galat: "Varietas tidak dikenal. Muat ulang halaman lalu pilih lagi." };
+  }
+  // Varietas batang bawah hanya sah untuk bedeng SEEDLING. Bedeng yang punya
+  // catatan sambung pasti berklon entres — menimpanya dengan batang bawah
+  // akan menulis F1 Hybrida ke catatan sambungnya di bawah.
+  if (klonBaru.tipe === "batang_bawah") {
+    const [{ n }] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(catatanTahap)
+      .where(and(eq(catatanTahap.bedengId, d.bedengId), eq(catatanTahap.tahap, "sambung")));
+    if (n > 0) {
+      return {
+        galat: `${klonBaru.nama} varietas batang bawah — hanya untuk bedeng seedling. Bedeng ini punya ${n} catatan sambung, jadi harus berklon entres.`,
+      };
+    }
   }
   if (bd.klonEntresId === d.klonEntresId) {
     return { galat: `Bedeng ini sudah berklon ${klonBaru.nama} — tidak ada yang perlu diubah.` };

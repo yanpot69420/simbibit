@@ -8,8 +8,8 @@ import {
   bacaSnapshot,
   periodeLaporan,
   susunDataLaporan,
-  POLA_ISO,
 } from "@/lib/laporan-mingguan";
+import { tanggalSah } from "@/lib/validasi";
 
 /**
  * Export laporan mingguan ke Excel. Perilaku snapshot sama dengan route cetak:
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
 
   const cutoffDiminta = url.searchParams.get("selesai");
-  if (cutoffDiminta && !POLA_ISO.test(cutoffDiminta)) {
+  if (cutoffDiminta && !tanggalSah(cutoffDiminta)) {
     return new NextResponse("Periode tidak sah", { status: 400 });
   }
   const { mulai, selesai } = periodeLaporan(cutoffDiminta);

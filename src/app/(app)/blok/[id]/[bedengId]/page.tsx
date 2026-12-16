@@ -50,6 +50,7 @@ import { MilestoneForm } from "./milestone-form";
 import { KoreksiKontrol } from "./koreksi-ui";
 import { MutasiForm } from "./mutasi-ui";
 import { GantiKlonKontrol } from "./klon-ui";
+import { idSah } from "@/lib/validasi";
 
 const TAHAP_BERIKUT: Record<string, "semai" | "kesiapan_batang_bawah" | "sambung" | "monitoring" | "seleksi"> = {
   kosong: "semai",
@@ -81,8 +82,8 @@ export default async function DetailBedeng({
 }) {
   const sesi = await wajibSesi();
   const { id, bedengId: bedengParam } = await params;
-  const bedengId = Number(bedengParam);
-  if (!Number.isInteger(bedengId)) notFound();
+  const bedengId = idSah(bedengParam);
+  if (bedengId === null) notFound();
 
   const [row] = await db
     .select({
@@ -200,12 +201,11 @@ export default async function DetailBedeng({
     )
     .orderBy(desc(perpindahanBibit.tanggal), desc(perpindahanBibit.id));
 
-  const [entresList, petugasList, tujuanRows] = bolehTulis
+  const [varietasList, petugasList, tujuanRows] = bolehTulis
     ? await Promise.all([
         db
-          .select({ id: masterVarietas.id, nama: masterVarietas.nama })
+          .select({ id: masterVarietas.id, nama: masterVarietas.nama, tipe: masterVarietas.tipe })
           .from(masterVarietas)
-          .where(eq(masterVarietas.tipe, "entres"))
           .orderBy(asc(masterVarietas.nama)),
         db
           .select({ id: masterPersonel.id, nama: masterPersonel.nama })
@@ -233,6 +233,11 @@ export default async function DetailBedeng({
           .orderBy(asc(blok.urutan), asc(blok.kode), asc(bedeng.nomor)),
       ])
     : [[], [], []];
+  // Catatan sambung hanya menerima klon entres; batang bawah (mis. F1 Hybrida)
+  // hanya ditawarkan sebagai varietas bedeng seedling di kontrol ganti klon.
+  const entresList = varietasList
+    .filter((v) => v.tipe === "entres")
+    .map(({ id, nama }) => ({ id, nama }));
 
   const tujuanList = tujuanRows.map((t) => ({
     id: t.id,
@@ -343,6 +348,12 @@ export default async function DetailBedeng({
           {/* Neraca: dari jumlah keadaan menuju populasi terkini. */}
           <dl className="space-y-1 border-t border-garis pt-2 text-sm">
             <NeracaBaris k="Jumlah seluruh keadaan" v={jumlahEmber} />
+            {komposisi.susut.kematianAntara > 0 && (
+              <NeracaBaris
+                k="Kematian antar-catatan yang belum tercermin"
+                v={-komposisi.susut.kematianAntara}
+              />
+            )}
             {komposisi.susut.kematian > 0 && (
               <NeracaBaris
                 k="Kematian setelah catatan terakhir"
@@ -367,6 +378,7 @@ export default async function DetailBedeng({
 
           {(komposisi.susut.gagalSambung > 0 ||
             komposisi.susut.reject > 0 ||
+            komposisi.susut.kematianTerserap > 0 ||
             komposisi.tersalur > 0) && (
             <dl className="space-y-1 border-t border-garis pt-2 text-xs text-redup">
               <p className="text-[11px] text-samar">
@@ -378,6 +390,12 @@ export default async function DetailBedeng({
               )}
               {komposisi.susut.reject > 0 && (
                 <NeracaBaris k="Reject (seleksi)" v={komposisi.susut.reject} />
+              )}
+              {komposisi.susut.kematianTerserap > 0 && (
+                <NeracaBaris
+                  k="Kematian antar-catatan (sudah tercermin)"
+                  v={komposisi.susut.kematianTerserap}
+                />
               )}
               {komposisi.tersalur > 0 && (
                 <NeracaBaris k="Sudah tersalur lewat BAST" v={komposisi.tersalur} />
@@ -467,7 +485,7 @@ export default async function DetailBedeng({
         <GantiKlonKontrol
           bedengId={bedengId}
           klonSekarang={row.klon}
-          entresList={entresList}
+          varietasList={varietasList}
           catatanSambung={jumlahCatatanSambung}
         />
       )}
@@ -693,7 +711,7 @@ export default async function DetailBedeng({
               <b className="tabular">{angka(populasi)}</b>
             )}
           </Baris>
-          <Baris k="Klon entres">{row.klon ?? "—"}</Baris>
+          <Baris k="Klon / varietas">{row.klon ?? "—"}</Baris>
           <Baris k="Tanggal sambung">
             {b.tanggalSambungSelesai ? tanggalPanjang(b.tanggalSambungSelesai) : "—"}
           </Baris>

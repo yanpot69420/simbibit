@@ -15,6 +15,20 @@
       "when": 1785850291243,
       "tag": "0001_blok_kode_lebar_dan_urutan",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797408488335,
+      "tag": "0002_proyeksi_capaian_tetap",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797409531171,
+      "tag": "0003_pengaturan_rekap_pemeliharaan",
+      "breakpoints": true
     }
   ]
 }

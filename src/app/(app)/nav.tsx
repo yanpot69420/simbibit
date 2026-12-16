@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { TautanTerjaga as Link } from "@/components/penjaga-navigasi";
 import { usePathname } from "next/navigation";
 import {
@@ -107,6 +107,22 @@ export function Sidebar({
   const [bukaPonsel, setBukaPonsel] = useState(false);
   const ciut = useSyncExternalStore(langganCiut, bacaCiutKlien, bacaCiutServer);
 
+  // Laci ponsel: Esc menutupnya, dan halaman di belakangnya tidak ikut
+  // bergulir selama laci terbuka.
+  useEffect(() => {
+    if (!bukaPonsel) return;
+    const tombol = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setBukaPonsel(false);
+    };
+    const luapanLama = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", tombol);
+    return () => {
+      document.body.style.overflow = luapanLama;
+      window.removeEventListener("keydown", tombol);
+    };
+  }, [bukaPonsel]);
+
   function toggleCiut() {
     localStorage.setItem(KUNCI_CIUT, ciut ? "0" : "1");
     pendengar.forEach((cb) => cb());
@@ -115,7 +131,13 @@ export function Sidebar({
   const aktif = (href: string) =>
     href === "/" ? path === "/" : path.startsWith(href);
 
-  const isi = (
+  /*
+   * Isi menu dirender dua kali: sidebar desktop dan laci ponsel. Keadaan
+   * "ciut" hanya berlaku untuk sidebar desktop — dulu satu salinan `isi`
+   * dipakai bersama, sehingga setelah menu diciutkan di desktop, laci ponsel
+   * ikut tampil ikon saja tanpa label.
+   */
+  const buatIsi = (ciut: boolean) => (
     <div className="flex h-full flex-col bg-rimba text-rimba-teks">
       {/* Merek */}
       <div
@@ -275,7 +297,14 @@ export function Sidebar({
             onClick={() => setBukaPonsel(false)}
             className="absolute inset-0 bg-black/45"
           />
-          <div className="absolute inset-y-0 left-0 w-64 shadow-xl">{isi}</div>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu navigasi"
+            className="absolute inset-y-0 left-0 w-64 shadow-xl"
+          >
+            {buatIsi(false)}
+          </div>
         </div>
       )}
 
@@ -286,7 +315,7 @@ export function Sidebar({
           ciut ? "lg:w-16" : "lg:w-60",
         )}
       >
-        {isi}
+        {buatIsi(ciut)}
       </aside>
 
       {/* Pengganjal selebar sidebar agar konten tidak tertimpa. */}

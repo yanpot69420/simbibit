@@ -498,7 +498,7 @@ export function TabelBedeng({
                   tempat ia justru lebih mudah dihubungkan dengan barisnya.
                 */}
                 <Th className="sticky top-0 z-10 bg-kertas">Bedeng</Th>
-                <Th className="sticky top-0 z-10 bg-kertas">Klon entres</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Klon / varietas</Th>
                 {/*
                   "Status" diganti "Tahap terjauh". Kolom ini memang hanya
                   menyebut tahap TERJAUH yang pernah dicapai bedeng, dan
@@ -527,57 +527,73 @@ export function TabelBedeng({
                     )}
                   >
                     <Td label="Bedeng" className="font-medium">
-                      {/* Tetap tautan sungguhan demi keyboard & klik-kanan,
-                          sementara seluruh baris ikut bisa diklik. */}
-                      <Link
-                        href={`/blok/${b.blokId}/${b.id}`}
-                        className="hover:text-utama hover:underline"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {b.label}
-                      </Link>
-                      {!b.aktif && (
-                        <Lencana nada="netral" className="ml-1.5">
-                          nonaktif
-                        </Lencana>
-                      )}
-                      {/* Penanda menempel pada labelnya, bukan di kolom
-                          tersendiri di ujung baris. */}
-                      {b.jatuhTempoMonitoring && (
-                        <Lencana
-                          nada={b.lewatJendela ? "bahaya" : "ingat"}
-                          className="ml-1.5"
+                      {/* Isi sel bermuatan lebih dari satu elemen selalu
+                          dibungkus SATU div: di layar < lg tabel ini menjadi
+                          kartu dan tiap sel berubah flex "label … nilai"
+                          (globals.css, table.responsif). Tanpa pembungkus,
+                          tiap anak jadi item flex sendiri — label, lencana,
+                          dan nomor kartu tercerai-berai, dan teks komposisi
+                          terjepit hingga terpotong jadi "Siap s…". */}
+                      <div className="min-w-0">
+                        {/* Tetap tautan sungguhan demi keyboard & klik-kanan,
+                            sementara seluruh baris ikut bisa diklik. */}
+                        <Link
+                          href={`/blok/${b.blokId}/${b.id}`}
+                          className="hover:text-utama hover:underline"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          {b.lewatJendela ? "lewat H+21" : "monitoring"}
-                        </Lencana>
-                      )}
-                      {b.adaSelisih && (
-                        <Lencana nada="ingat" className="ml-1.5">
-                          selisih
-                        </Lencana>
-                      )}
-                      {/* Nomor kartu turun jadi baris kedua, bukan kolom
-                          sendiri: ia hanya dibutuhkan saat mencocokkan kartu
-                          fisik, dan isinya selalu bisa ditebak dari label. */}
-                      {b.nomorKartu && (
-                        <div className="text-xs text-samar">{b.nomorKartu}</div>
-                      )}
+                          {b.label}
+                        </Link>
+                        {!b.aktif && (
+                          <Lencana nada="netral" className="ml-1.5">
+                            nonaktif
+                          </Lencana>
+                        )}
+                        {/* Penanda menempel pada labelnya, bukan di kolom
+                            tersendiri di ujung baris. */}
+                        {b.jatuhTempoMonitoring && (
+                          <Lencana
+                            nada={b.lewatJendela ? "bahaya" : "ingat"}
+                            className="ml-1.5"
+                          >
+                            {b.lewatJendela ? "lewat H+21" : "monitoring"}
+                          </Lencana>
+                        )}
+                        {b.adaSelisih && (
+                          <Lencana nada="ingat" className="ml-1.5">
+                            selisih
+                          </Lencana>
+                        )}
+                        {/* Nomor kartu turun jadi baris kedua, bukan kolom
+                            sendiri: ia hanya dibutuhkan saat mencocokkan kartu
+                            fisik, dan isinya selalu bisa ditebak dari label. */}
+                        {b.nomorKartu && (
+                          <div className="text-xs text-samar">{b.nomorKartu}</div>
+                        )}
+                      </div>
                     </Td>
-                    <Td label="Klon entres">{b.klon ?? "—"}</Td>
+                    <Td label="Klon / varietas">{b.klon ?? "—"}</Td>
                     <Td label="Tahap terjauh">
-                      <Lencana nada={NADA_STATUS[b.status] ?? "netral"}>
-                        {LABEL_STATUS[b.status]}
-                      </Lencana>
-                      {b.tanggalSambung && (
-                        <div className="whitespace-nowrap text-xs text-samar">
-                          sambung {tanggalPanjang(b.tanggalSambung)}
-                        </div>
-                      )}
+                      <div>
+                        <Lencana nada={NADA_STATUS[b.status] ?? "netral"}>
+                          {LABEL_STATUS[b.status]}
+                        </Lencana>
+                        {b.tanggalSambung && (
+                          <div className="whitespace-nowrap text-xs text-samar">
+                            sambung {tanggalPanjang(b.tanggalSambung)}
+                          </div>
+                        )}
+                      </div>
                     </Td>
                     <Td label="Komposisi" className="min-w-[160px]">
-                      <BarKomposisi keadaan={b.keadaan} />
-                      <div className="mt-1 truncate text-[11px] leading-tight text-samar">
-                        {ringkasKeadaan(b.keadaan)}
+                      {/* flex-1: di tampilan kartu pembungkus ini mengisi sisa
+                          lebar di samping label, jadi bar dan teksnya bertumpuk
+                          selebar kartu, bukan berbagi satu baris. */}
+                      <div className="min-w-0 flex-1">
+                        <BarKomposisi keadaan={b.keadaan} />
+                        <div className="mt-1 truncate text-[11px] leading-tight text-samar">
+                          {ringkasKeadaan(b.keadaan)}
+                        </div>
                       </div>
                     </Td>
                     <Td label="Populasi" className="tabular text-right">

@@ -42,7 +42,16 @@ export function alasanTanggalTidakSah(s: string): string | null {
   return null;
 }
 
-function tanggalNyata(s: string): boolean {
+/**
+ * Tanggal berformat YYYY-MM-DD yang benar-benar ada di kalender, tanpa
+ * batasan lampau/depan. Untuk tanggal RENCANA (trip yang belum berangkat,
+ * BAST yang disiapkan lebih dulu) dan parameter URL laporan.
+ */
+export function tanggalSah(s: unknown): s is string {
+  return typeof s === "string" && POLA_TANGGAL.test(s) && tanggalNyata(s);
+}
+
+export function tanggalNyata(s: string): boolean {
   const [th, bl, tg] = s.split("-").map(Number);
   const d = new Date(th, bl - 1, tg);
   // "2026-02-31" digulung JS menjadi 3 Maret — komponen berubah berarti bukan
@@ -64,3 +73,34 @@ export const zTanggalLampau = (label = "Tanggal") =>
     .regex(POLA_TANGGAL, `${label} tidak sah (format YYYY-MM-DD)`)
     .refine(tanggalNyata, `${label} bukan tanggal yang nyata`)
     .refine((s) => s <= hariIni(), `${label} tidak boleh di masa depan`);
+
+/**
+ * Tanggal rencana: YYYY-MM-DD dan nyata, boleh di masa depan.
+ *
+ * Dulu tanggal BAST dan trip hanya diperiksa "tidak kosong", sehingga
+ * "2026-02-31" lolos sampai Postgres menolaknya dengan galat mentah (500).
+ */
+export const zTanggal = (label = "Tanggal") =>
+  z
+    .string()
+    .regex(POLA_TANGGAL, `${label} tidak sah (format YYYY-MM-DD)`)
+    .refine(tanggalNyata, `${label} bukan tanggal yang nyata`);
+
+/** Batas atas kolom `integer` (int4) Postgres — semua kolom id memakainya. */
+export const MAKS_ID = 2_147_483_647;
+
+/**
+ * Id baris dari parameter URL atau isian form, atau `null` bila tidak sah.
+ *
+ * `Number.isInteger` saja tidak cukup: "99999999999" lolos sebagai bilangan
+ * bulat tetapi melampaui int4, dan Postgres menolaknya dengan galat yang
+ * menjadi halaman 500 — padahal yang benar adalah 404 atau pesan "tidak sah".
+ * Hanya digit yang diterima, jadi "1e3", "0x10", "-1", dan "1.0" ikut ditolak.
+ */
+export function idSah(nilai: unknown): number | null {
+  if (typeof nilai !== "string" && typeof nilai !== "number") return null;
+  const s = String(nilai).trim();
+  if (!/^\d{1,10}$/.test(s)) return null;
+  const n = Number(s);
+  return n >= 1 && n <= MAKS_ID ? n : null;
+}

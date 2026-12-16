@@ -32,6 +32,18 @@ export type Susut = {
   reject: number;
   /** Kematian tercatat SETELAH milestone terakhir; sebelum itu sudah terhitung. */
   kematian: number;
+  /**
+   * Kematian di ANTARA dua milestone yang sudah tercermin pada angka milestone
+   * hilirnya (rekonsiliasi seimbang). Tidak lagi dikurangkan dari populasi —
+   * ditampilkan hanya agar jumlah awal tetap bisa ditelusuri.
+   */
+  kematianTerserap: number;
+  /**
+   * Kematian di antara dua milestone yang BELUM tercermin pada angka milestone
+   * hilirnya — hilir mencatat lebih banyak dari yang mungkin masih hidup.
+   * Tetap mengurangi populasi, karena bibitnya memang mati.
+   */
+  kematianAntara: number;
   /** Mutasi keluar dikurangi masuk setelah milestone terakhir. Negatif = bertambah. */
   mutasiBersih: number;
 };
@@ -58,7 +70,10 @@ export const komposisiKosong = (): KomposisiBedeng => ({
   keadaan: null,
   hidup: null,
   tersalur: 0,
-  susut: { gagalSambung: 0, reject: 0, kematian: 0, mutasiBersih: 0 },
+  susut: {
+    gagalSambung: 0, reject: 0, kematian: 0,
+    kematianTerserap: 0, kematianAntara: 0, mutasiBersih: 0,
+  },
   tanggalTerakhir: null,
   adaSelisih: false,
   janggal: [],
@@ -82,9 +97,37 @@ export type BarisMentah = {
   pindah_masuk: number;
   ada_selisih: boolean;
   ada_catatan: boolean;
+  /*
+   * Tanggal catatan TERAKHIR tiap tahap dan riwayat kematian sampai catatan
+   * terakhir bedeng. Opsional: tanpa keduanya, kematian antar-milestone tidak
+   * diperhitungkan sama sekali (perilaku lama), sehingga baris uji lama tetap
+   * bermakna.
+   */
+  tgl_semai?: string | null;
+  tgl_kesiapan?: string | null;
+  tgl_sambung?: string | null;
+  tgl_monitoring?: string | null;
+  tgl_seleksi?: string | null;
+  tgl_distribusi?: string | null;
+  /** `[[tanggal, jumlah], ...]` — JSON teks dari kueri, atau sudah terurai. */
+  mati_riwayat?: string | [string, number][] | null;
 };
 
 const n = (v: number | null | undefined) => (v === null || v === undefined ? 0 : Number(v));
+
+/** Urai riwayat kematian dari kueri; bentuk yang tidak dikenal dianggap kosong. */
+function bacaRiwayatMati(v: BarisMentah["mati_riwayat"]): [string, number][] {
+  if (!v) return [];
+  let isi: unknown = v;
+  if (typeof v === "string") {
+    try { isi = JSON.parse(v); } catch { return []; }
+  }
+  if (!Array.isArray(isi)) return [];
+  return isi
+    .filter((x): x is [unknown, unknown] => Array.isArray(x) && x.length === 2)
+    .map(([t, j]) => [String(t), Number(j)] as [string, number])
+    .filter(([t, j]) => /^\d{4}-\d{2}-\d{2}$/.test(t) && Number.isFinite(j));
+}
 const ang = (v: number) => v.toLocaleString("id-ID");
 
 /**
@@ -145,12 +188,39 @@ export function susunKomposisi(r: BarisMentah): KomposisiBedeng {
    * sebab memang di situlah bibitnya berada.
    */
   const rantai = [
-    { ada: adaKesiapan, nama: "Kesiapan batang bawah", dinilai: siap + belumSiap },
-    { ada: adaSambung, nama: "Penyambungan", dinilai: disambung },
-    { ada: adaMonitoring, nama: "Monitoring", dinilai: berhasil + gagal },
-    { ada: adaSeleksi, nama: "Seleksi", dinilai: layak + perluRawat + reject },
-    { ada: adaDistribusi, nama: "Distribusi", dinilai: tersalur },
+    { ada: adaKesiapan, nama: "Kesiapan batang bawah", dinilai: siap + belumSiap, tgl: r.tgl_kesiapan },
+    { ada: adaSambung, nama: "Penyambungan", dinilai: disambung, tgl: r.tgl_sambung },
+    { ada: adaMonitoring, nama: "Monitoring", dinilai: berhasil + gagal, tgl: r.tgl_monitoring },
+    { ada: adaSeleksi, nama: "Seleksi", dinilai: layak + perluRawat + reject, tgl: r.tgl_seleksi },
+    { ada: adaDistribusi, nama: "Distribusi", dinilai: tersalur, tgl: r.tgl_distribusi },
   ];
+
+  /*
+   * Kematian di ANTARA dua milestone.
+   *
+   * Rekonsiliasi menuntut milestone hilir mencatat angka SETELAH dikurangi
+   * kematian sejak milestone hulunya (lib/milestone.ts). Akibatnya sisa ember
+   * hulu = milik − dinilai hilir memuat persis bibit yang mati itu. Tanpa
+   * langkah di bawah, bibit mati tersebut tetap tampil sebagai "semai" atau
+   * "tersambung" dan populasi hidup menggelembung: semai 100, mati 10,
+   * kesiapan 90 dilaporkan hidup 100.
+   *
+   * Tiap kematian dipasangkan ke SATU ruas saja — (tanggal terakhir tahap
+   * hulu, tanggal terakhir tahap hilir] — sehingga tidak pernah dikurangkan
+   * dua kali. Bagian yang masuk ke sisa ember disebut "terserap". Bila hilir
+   * justru tidak mengurangkannya (sisa ember lebih kecil dari kematian),
+   * kelebihannya tetap mengurangi populasi lewat `kematianAntara`: bibitnya
+   * mati, apa pun yang dicatat milestone sesudahnya.
+   */
+  const riwayatMati = bacaRiwayatMati(r.mati_riwayat);
+  const matiDalam = (dari?: string | null, sampai?: string | null) => {
+    if (!dari || !sampai || sampai <= dari) return 0;
+    let total = 0;
+    for (const [t, j] of riwayatMati) if (t > dari && t <= sampai) total += j;
+    return total;
+  };
+  let kematianTerserap = 0;
+  let kematianAntara = 0;
 
   /*
    * Sisa sebuah tahap = miliknya dikurangi tahap hilir TERDEKAT YANG TERCATAT
@@ -168,25 +238,31 @@ export function susunKomposisi(r: BarisMentah): KomposisiBedeng {
     milik: number,
     sebutan: string,
     dariIndeks: number,
+    tglHulu?: string | null,
   ): number => {
     if (!adaHulu) return 0;
     const hilir = rantai.slice(dariIndeks).find((t) => t.ada);
     if (!hilir) return milik;
-    return jepit(
+    const mentah = jepit(
       milik - hilir.dinilai,
       `${hilir.nama} mencakup ${ang(hilir.dinilai)} bibit, melebihi ` +
         `${ang(milik)} yang ${sebutan}.`,
     );
+    const mati = matiDalam(tglHulu, hilir.tgl);
+    const terserap = Math.min(mati, mentah);
+    kematianTerserap += terserap;
+    kematianAntara += mati - terserap;
+    return mentah - terserap;
   };
 
   const keadaan: Record<Keadaan, number> = {
-    semai: sisa(adaSemai, semaiMasuk, "tercatat disemai", 0),
+    semai: sisa(adaSemai, semaiMasuk, "tercatat disemai", 0, r.tgl_semai),
     belum_siap: belumSiap,
-    siap_sambung: sisa(adaKesiapan, siap, "tercatat siap sambung", 1),
-    tersambung: sisa(adaSambung, disambung, "tercatat disambung", 2),
-    lolos_monitoring: sisa(adaMonitoring, berhasil, "lolos monitoring", 3),
+    siap_sambung: sisa(adaKesiapan, siap, "tercatat siap sambung", 1, r.tgl_kesiapan),
+    tersambung: sisa(adaSambung, disambung, "tercatat disambung", 2, r.tgl_sambung),
+    lolos_monitoring: sisa(adaMonitoring, berhasil, "lolos monitoring", 3, r.tgl_monitoring),
     perlu_perawatan: perluRawat,
-    siap_salur: sisa(adaSeleksi, layak, "tercatat layak salur", 4),
+    siap_salur: sisa(adaSeleksi, layak, "tercatat layak salur", 4, r.tgl_seleksi),
   };
 
   const kematian = n(r.mati);
@@ -195,9 +271,12 @@ export function susunKomposisi(r: BarisMentah): KomposisiBedeng {
 
   return {
     keadaan,
-    hidup: Math.max(0, jumlahEmber - kematian - mutasiBersih),
+    hidup: Math.max(0, jumlahEmber - kematian - kematianAntara - mutasiBersih),
     tersalur,
-    susut: { gagalSambung: gagal, reject, kematian, mutasiBersih },
+    susut: {
+      gagalSambung: gagal, reject, kematian,
+      kematianTerserap, kematianAntara, mutasiBersih,
+    },
     tanggalTerakhir: r.tgl_terakhir,
     adaSelisih: Boolean(r.ada_selisih),
     janggal,
@@ -227,30 +306,33 @@ function kueriKomposisi(cutoff?: string) {
   return sql`
   with
   sem as (
-    select bedeng_id, sum(jumlah_masuk)::int m
+    select bedeng_id, sum(jumlah_masuk)::int m, max(tanggal_aktivitas)::text t
     from catatan_tahap where tahap = 'semai' ${ct} group by bedeng_id
   ),
   kes as (
-    select distinct on (bedeng_id) bedeng_id, jumlah_siap, jumlah_belum_siap
+    select distinct on (bedeng_id) bedeng_id, jumlah_siap, jumlah_belum_siap,
+      tanggal_aktivitas::text t
     from catatan_tahap where tahap = 'kesiapan_batang_bawah' ${ct}
     order by bedeng_id, tanggal_aktivitas desc, id desc
   ),
   sam as (
-    select bedeng_id, sum(jumlah_disambung)::int d
+    select bedeng_id, sum(jumlah_disambung)::int d, max(tanggal_aktivitas)::text t
     from catatan_tahap where tahap = 'sambung' ${ct} group by bedeng_id
   ),
   mon as (
-    select distinct on (bedeng_id) bedeng_id, jumlah_berhasil, jumlah_gagal
+    select distinct on (bedeng_id) bedeng_id, jumlah_berhasil, jumlah_gagal,
+      tanggal_aktivitas::text t
     from catatan_tahap where tahap = 'monitoring' ${ct}
     order by bedeng_id, tanggal_aktivitas desc, id desc
   ),
   sel as (
-    select distinct on (bedeng_id) bedeng_id, jumlah_layak, jumlah_perlu_perawatan, jumlah_reject
+    select distinct on (bedeng_id) bedeng_id, jumlah_layak, jumlah_perlu_perawatan, jumlah_reject,
+      tanggal_aktivitas::text t
     from catatan_tahap where tahap = 'seleksi' ${ct}
     order by bedeng_id, tanggal_aktivitas desc, id desc
   ),
   dis as (
-    select bedeng_id, sum(jumlah_masuk)::int m
+    select bedeng_id, sum(jumlah_masuk)::int m, max(tanggal_aktivitas)::text t
     from catatan_tahap where tahap = 'distribusi' ${ct} group by bedeng_id
   ),
   akhir as (
@@ -271,9 +353,23 @@ function kueriKomposisi(cutoff?: string) {
     dis.m                       tersalur,
     akhir.tgl::text             tgl_terakhir,
     (akhir.jml is not null)     ada_catatan,
+    sem.t                       tgl_semai,
+    kes.t                       tgl_kesiapan,
+    sam.t                       tgl_sambung,
+    mon.t                       tgl_monitoring,
+    sel.t                       tgl_seleksi,
+    dis.t                       tgl_distribusi,
     coalesce((select sum(k.jumlah) from kematian_bibit k
               where k.bedeng_id = b.id
                 and k.tanggal_aktivitas > akhir.tgl ${ck}), 0)::int  mati,
+    -- Kematian SAMPAI catatan terakhir, dijumlah per tanggal: bahan untuk
+    -- memasangkan tiap kematian ke ruas antar-milestone (susunKomposisi).
+    (select coalesce(json_agg(json_build_array(x.t, x.j) order by x.t), '[]'::json)::text
+       from (select k.tanggal_aktivitas::text t, sum(k.jumlah)::int j
+               from kematian_bibit k
+              where k.bedeng_id = b.id
+                and k.tanggal_aktivitas <= akhir.tgl ${ck}
+              group by k.tanggal_aktivitas) x)                     mati_riwayat,
     coalesce((select sum(p.jumlah) from perpindahan_bibit p
               where p.bedeng_asal_id = b.id
                 and p.tanggal > akhir.tgl ${cp}), 0)::int            pindah_keluar,
@@ -296,8 +392,9 @@ function kueriKomposisi(cutoff?: string) {
 /** Komposisi seluruh bedeng, dikunci id bedeng. */
 export async function komposisiSemuaBedeng(
   cutoff?: string,
+  executor: Pick<typeof db, "execute"> = db,
 ): Promise<Map<number, KomposisiBedeng>> {
-  const rows = (await db.execute(kueriKomposisi(cutoff))) as unknown as BarisMentah[];
+  const rows = (await executor.execute(kueriKomposisi(cutoff))) as unknown as BarisMentah[];
   const peta = new Map<number, KomposisiBedeng>();
   for (const r of rows) peta.set(Number(r.bedeng_id), susunKomposisi(r));
   return peta;

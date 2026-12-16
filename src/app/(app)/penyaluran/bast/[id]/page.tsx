@@ -7,6 +7,7 @@ import { Kartu, Lencana, Pesan, Tabel, Td, Th, TautanTombol } from "@/components
 import { angka, tanggalPanjang } from "@/lib/utils";
 import { stokSiapSalur } from "@/lib/stok";
 import { AksiDraft, AksiTerbit } from "./aksi";
+import { idSah } from "@/lib/validasi";
 
 const NADA: Record<string, "netral" | "utama" | "bahaya" | "ingat"> = {
   draft: "ingat", terbit: "utama", batal: "bahaya",
@@ -23,8 +24,8 @@ export default async function DetailBast({
 }) {
   const sesi = await wajibSesi();
   const { id } = await params;
-  const bastId = Number(id);
-  if (!Number.isInteger(bastId)) notFound();
+  const bastId = idSah(id);
+  if (bastId === null) notFound();
 
   const [b] = await db
     .select({ bast: bast, kelompok: kelompokTani })

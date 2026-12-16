@@ -9,6 +9,7 @@ import { sesiUntukAksi } from "@/lib/guard";
 import { rekamAksi } from "@/lib/urung";
 import type { HasilAksi, TokenUrung } from "@/lib/hasil-aksi";
 import { galatIndeksUnik } from "@/lib/galat-db";
+import { idSah } from "@/lib/validasi";
 
 const skema = z.object({
   nama: z.string().trim().min(1, "Nama varietas wajib diisi"),
@@ -151,7 +152,7 @@ export async function ubahAktifVarietas(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   const jadikanAktif = String(formData.get("aktif")) === "true";
   if (!Number.isInteger(id)) return { galat: "Varietas tidak sah." };
 
@@ -198,7 +199,7 @@ export async function hapusVarietas(
     return { galat: (e as Error).message };
   }
 
-  const id = Number(formData.get("id"));
+  const id = idSah(formData.get("id")) ?? NaN;
   if (!Number.isInteger(id)) return { galat: "Varietas tidak sah." };
 
   const [v] = await db

@@ -10,8 +10,8 @@ import {
   bukaKunciSnapshot,
   nomorLaporanMingguan,
   snapshotPeriode,
-  POLA_ISO,
 } from "@/lib/laporan-mingguan";
+import { tanggalSah } from "@/lib/validasi";
 
 export type HasilBukaKunci = {
   galat?: string;
@@ -21,7 +21,7 @@ export type HasilBukaKunci = {
 };
 
 const skema = z.object({
-  selesai: z.string().regex(POLA_ISO, "Periode tidak sah"),
+  selesai: z.string().refine((s) => tanggalSah(s), "Periode tidak sah"),
   alasan: z
     .string()
     .trim()

@@ -22,12 +22,13 @@ const awal: HasilGantiKlon = {};
 export function GantiKlonKontrol({
   bedengId,
   klonSekarang,
-  entresList,
+  varietasList,
   catatanSambung,
 }: {
   bedengId: number;
   klonSekarang: string | null;
-  entresList: { id: number; nama: string }[];
+  /** Klon entres + varietas batang bawah (untuk bedeng seedling). */
+  varietasList: { id: number; nama: string; tipe: "entres" | "batang_bawah" }[];
   /** Berapa catatan sambung yang akan ikut diperbarui — angka penentu. */
   catatanSambung: number;
 }) {
@@ -41,9 +42,10 @@ export function GantiKlonKontrol({
     <div className="border-t border-garis p-[var(--kartu-p)]">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="min-w-0 text-xs text-redup">
-          Klon bedeng ini <b>{klonSekarang ?? "belum ditetapkan"}</b>. Form milestone
-          menolak catatan sambung berklon lain — bila klonnya memang salah tercatat,
-          ubah di sini.
+          Klon/varietas bedeng ini <b>{klonSekarang ?? "belum ditetapkan"}</b>. Form
+          milestone menolak catatan sambung berklon lain — bila klonnya memang salah
+          tercatat, ubah di sini. Bedeng seedling (tidak disambung) memakai varietas
+          batang bawahnya.
         </p>
         <Tombol
           varian="halus"
@@ -51,7 +53,7 @@ export function GantiKlonKontrol({
           className="text-xs"
           onClick={() => setBuka((v) => !v)}
         >
-          {buka ? "Batal" : "Ganti klon entres"}
+          {buka ? "Batal" : "Ganti klon / varietas"}
         </Tombol>
       </div>
 
@@ -72,13 +74,26 @@ export function GantiKlonKontrol({
 
           <Pilihan name="klonEntresId" required defaultValue="">
             <option value="" disabled>
-              — pilih klon entres yang benar —
+              — pilih klon / varietas yang benar —
             </option>
-            {entresList.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.nama}
-              </option>
-            ))}
+            <optgroup label="Klon entres (bedeng disambung)">
+              {varietasList
+                .filter((v) => v.tipe === "entres")
+                .map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.nama}
+                  </option>
+                ))}
+            </optgroup>
+            <optgroup label="Varietas batang bawah (bedeng seedling)">
+              {varietasList
+                .filter((v) => v.tipe === "batang_bawah")
+                .map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.nama}
+                  </option>
+                ))}
+            </optgroup>
           </Pilihan>
 
           <AreaTeks

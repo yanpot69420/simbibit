@@ -8,6 +8,7 @@
 import "server-only";
 import { escapeHtml, GAYA_CETAK } from "@/lib/pdf";
 import { angka, tanggalPanjang } from "@/lib/utils";
+import { dasarHitungProyeksi } from "@/lib/proyeksi-teks";
 import type { DataLaporan } from "@/lib/laporan-mingguan";
 import { KEADAAN, LABEL_KEADAAN } from "@/lib/keadaan-bedeng";
 
@@ -236,8 +237,7 @@ export function laporanKeHtml(d: DataLaporan): string {
   (${fp(proy.target ? (proy.proyeksiCapaian / proy.target) * 100 : null)} dari target ${angka(proy.target)}).
   Selisih terhadap target <b>${angka(Math.abs(proy.selisihTarget))} bibit</b>
   (${proy.selisihTarget < 0 ? "di bawah" : "di atas"} target).
-  Dasar hitung (Lampiran B): ${angka(proy.kapasitasSambungMinggu)}/minggu × ${proy.jendelaMinggu} minggu ×
-  yield ${fp(proy.yieldPersen)} + stok siap salur. Pembatas: kapasitas penyambungan.
+  ${escapeHtml(dasarHitungProyeksi(proy))}.
 </div>
 
 <table class="rincian">

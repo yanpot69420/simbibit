@@ -29,7 +29,12 @@ export default async function Pemeliharaan({
     .from(blok)
     .where(eq(blok.aktif, true))
     .orderBy(asc(blok.urutan), asc(blok.kode));
-  const blokAktif = blokList.find((b) => b.kode === kodeBlok) ?? blokList[0] ?? null;
+  const blokDiminta = blokList.find((b) => b.kode === kodeBlok);
+  const blokAktif = blokDiminta ?? blokList[0] ?? null;
+  // Kode dari URL yang tidak cocok (salah ketik, blok dinonaktifkan) dulu
+  // diam-diam jatuh ke blok pertama — operator bisa mencatat ke blok yang
+  // salah tanpa sadar. Sekarang pengalihannya disebut terang-terangan.
+  const blokTakDikenal = kodeBlok && !blokDiminta ? String(kodeBlok) : null;
 
   if (!blokAktif) {
     return (
@@ -77,14 +82,20 @@ export default async function Pemeliharaan({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-base font-semibold">
-          Pemeliharaan — {labelBlok(blokAktif.kode, blokAktif.nama)}
-        </h1>
-        <p className="text-xs text-redup">
-          Log berulang tanpa rekonsiliasi. Kematian yang dicatat di sini otomatis
-          menjelaskan penyusutan jumlah pada milestone berikutnya.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-base font-semibold">
+            Pemeliharaan — {labelBlok(blokAktif.kode, blokAktif.nama)}
+          </h1>
+          <p className="text-xs text-redup">
+            Kegiatan dicatat per blok dan tanggal, kematian per bedeng dan tanggal.
+            Kematian historis memengaruhi perhitungan sesuai tanggal aktivitas;
+            penanda rekonsiliasi lama tidak dihitung ulang otomatis.
+          </p>
+        </div>
+        <TautanTombol href="/pemeliharaan/import" varian="biasa">
+          Impor riwayat
+        </TautanTombol>
       </div>
 
       <div className="flex flex-wrap gap-1">
@@ -99,6 +110,14 @@ export default async function Pemeliharaan({
           </TautanTombol>
         ))}
       </div>
+
+      {blokTakDikenal && blokAktif && (
+        <Pesan nada="ingat">
+          Blok &ldquo;{blokTakDikenal}&rdquo; tidak ditemukan atau sedang nonaktif —
+          yang ditampilkan {labelBlok(blokAktif.kode, blokAktif.nama)}. Pastikan blok
+          yang dipilih sudah benar sebelum mencatat.
+        </Pesan>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Kartu judul="Log kegiatan harian (Bagian A)">

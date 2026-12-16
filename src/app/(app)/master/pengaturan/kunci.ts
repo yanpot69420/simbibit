@@ -10,13 +10,14 @@
  * bebas, dan tanpa daftar ini satu salah ketik nama kunci akan membuat baris
  * baru yang tidak pernah dibaca siapa pun.
  */
-export type JenisPengaturan = "angka" | "desimal" | "teks" | "tanggal";
+export type JenisPengaturan = "angka" | "desimal" | "persen" | "teks" | "tanggal";
 
 export const KUNCI_DIIZINKAN: Record<
   string,
   { label: string; jenis: JenisPengaturan; satuan?: string }
 > = {
   target_salur_kontrak: { label: "Target salur kontrak", jenis: "angka", satuan: "bibit" },
+  proyeksi_capaian: { label: "Proyeksi capaian s.d. Desember", jenis: "angka", satuan: "bibit" },
   jumlah_penyambung: { label: "Jumlah penyambung", jenis: "angka", satuan: "orang" },
   laju_sambung_per_orang: { label: "Laju sambung per orang", jenis: "angka", satuan: "sambungan/hari" },
   hari_kerja_per_minggu: { label: "Hari kerja per minggu", jenis: "angka", satuan: "hari" },
@@ -26,4 +27,11 @@ export const KUNCI_DIIZINKAN: Record<
   kapasitas_truk: { label: "Kapasitas truk", jenis: "angka", satuan: "bibit/trip" },
   tanggal_go_live: { label: "Tanggal go-live", jenis: "tanggal" },
   nama_kontraktor: { label: "Nama kontraktor", jenis: "teks" },
+  // Rekap pemeliharaan: blok ditandai terlambat bila kegiatan terakhir lebih lama dari selang ini.
+  selang_pupuk_hari: { label: "Selang maksimum pemupukan", jenis: "angka", satuan: "hari" },
+  selang_penyiangan_hari: { label: "Selang maksimum penyiangan", jenis: "angka", satuan: "hari" },
+  selang_hama_hari: { label: "Selang maksimum pengendalian hama", jenis: "angka", satuan: "hari" },
+  selang_penyakit_hari: { label: "Selang maksimum pengendalian penyakit", jenis: "angka", satuan: "hari" },
+  kata_kunci_penyakit: { label: "Kata kunci pengendalian penyakit di catatan", jenis: "teks", satuan: "pisahkan dengan koma" },
+  batas_kematian_bulanan: { label: "Batas laju kematian", jenis: "persen", satuan: "% per 30 hari" },
 };

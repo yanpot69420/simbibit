@@ -35,7 +35,7 @@ export function FormPengaturan({
                 defaultValue={isi.nilai}
                 type={def.jenis === "tanggal" ? "date" : "text"}
                 inputMode={
-                  def.jenis === "angka" || def.jenis === "desimal" ? "decimal" : undefined
+                  def.jenis === "angka" || def.jenis === "desimal" || def.jenis === "persen" ? "decimal" : undefined
                 }
                 className={def.jenis === "teks" ? "font-sans" : undefined}
               />

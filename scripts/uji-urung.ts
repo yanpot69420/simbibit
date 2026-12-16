@@ -166,6 +166,20 @@ async function main() {
     console.log("  DILEWATI — tidak ada bedeng blok H di database ini.");
   } else {
     const bId = Number(bd.id);
+    // Bandingkan dengan keadaan SEBELUM aksi, bukan dengan nol: setelah impor
+    // riwayat, blok H tidak lagi kosong dan asumsi lama membuat uji ini merah
+    // padahal pemulihannya benar.
+    const hitungBedeng = async () => {
+      const [r] = (await db.execute(sql`
+        select
+          (select count(*) from catatan_tahap where bedeng_id = ${bId})::int catatan,
+          (select count(*) from batch where bedeng_awal_id = ${bId})::int batch,
+          (select status::text from bedeng where id = ${bId}) status
+      `)) as unknown as { catatan: number; batch: number; status: string }[];
+      return { catatan: Number(r.catatan), batch: Number(r.batch), status: r.status };
+    };
+    const awalBedeng = await hitungBedeng();
+    await db.execute(sql`delete from batch where kode = 'UJI-URUNG'`);
     const rekamMs = perekam("uji milestone", JALUR)
       .lingkup("bedeng", sql`id = ${bId}`)
       .lingkup("batch", sql`bedeng_awal_id = ${bId}`)
@@ -181,22 +195,17 @@ async function main() {
         (bedeng_id, batch_id, tahap, tanggal_aktivitas, sumber_data, jumlah_masuk, jumlah_keluar)
       values (${bId}, ${bt.id}, 'semai', '2026-03-01', 'baseline', 5000, 5000)
     `);
-    await db.execute(sql`update bedeng set status = 'semai' where id = ${bId}`);
+    await db.execute(sql`update bedeng set status = ${awalBedeng.status === "semai" ? "kosong" : "semai"} where id = ${bId}`);
     await rekamMs.akhir();
 
     const pMs = rekamMs.perubahan()!;
     cek("tiga tabel ikut terekam", pMs.sebelum.length === 3, `${pMs.sebelum.length} baris`);
 
     await pulihkan(pMs);
-    const [sisa] = (await db.execute(sql`
-      select
-        (select count(*) from catatan_tahap where bedeng_id = ${bId})::int catatan,
-        (select count(*) from batch where bedeng_awal_id = ${bId})::int batch,
-        (select status::text from bedeng where id = ${bId}) status
-    `)) as unknown as { catatan: number; batch: number; status: string }[];
-    cek("catatan tahap hilang lagi", Number(sisa.catatan) === 0, `${sisa.catatan}`);
-    cek("batch hilang lagi", Number(sisa.batch) === 0, `${sisa.batch}`);
-    cek("status bedeng kembali kosong", sisa.status === "kosong", sisa.status);
+    const sisa = await hitungBedeng();
+    cek("catatan tahap kembali seperti semula", sisa.catatan === awalBedeng.catatan, `${awalBedeng.catatan} → ${sisa.catatan}`);
+    cek("batch kembali seperti semula", sisa.batch === awalBedeng.batch, `${awalBedeng.batch} → ${sisa.batch}`);
+    cek("status bedeng kembali seperti semula", sisa.status === awalBedeng.status, `${awalBedeng.status} → ${sisa.status}`);
   }
 
   console.log("\nG. Alur penuh: catat -> urungkan -> tolak pengulangan");
@@ -314,6 +323,68 @@ async function main() {
     sql`select count(*)::int n from users where id = 999999`,
   )) as unknown as { n: number }[];
   cek("tidak ada akun tanpa sandi yang tercipta", Number(masih.n) === 0);
+
+  console.log("\nI. Tabel berkunci teks (pengaturan)");
+
+  /*
+   * `pengaturan` tidak punya kolom `id`; kuncinya `kunci`. Dulu potretnya
+   * memakai `t.id` sehingga setiap simpan pengaturan gagal (500).
+   */
+  const KUNCI_UJI = "__uji_urung_pengaturan";
+  await db.execute(sql`delete from pengaturan where kunci = ${KUNCI_UJI}`);
+  await db.execute(sql`insert into pengaturan (kunci, nilai) values (${KUNCI_UJI}, 'lama')`);
+
+  const rekamSetel = perekam("uji pengaturan", JALUR).lingkup("pengaturan", sql`true`);
+  let potretGagal = "";
+  try {
+    await rekamSetel.awal();
+    await db.execute(sql`update pengaturan set nilai = 'baru' where kunci = ${KUNCI_UJI}`);
+    await rekamSetel.akhir();
+  } catch (e) {
+    potretGagal = (e as Error).message;
+  }
+  cek("potret pengaturan tidak galat", potretGagal === "", potretGagal);
+
+  const pSetel = rekamSetel.perubahan();
+  cek(
+    "hanya baris yang berubah yang direkam, berkunci teks",
+    pSetel?.sebelum.length === 1 && pSetel.sebelum[0].id === KUNCI_UJI,
+    JSON.stringify(pSetel?.sebelum.map((s) => s.id)),
+  );
+  await pulihkan(pSetel!);
+  const [nilaiSetel] = (await db.execute(
+    sql`select nilai from pengaturan where kunci = ${KUNCI_UJI}`,
+  )) as unknown as { nilai: string }[];
+  cek("urungkan mengembalikan nilai lama", nilaiSetel?.nilai === "lama", nilaiSetel?.nilai);
+
+  // Baris pengaturan yang baru lahir: urungkan harus menghapusnya lagi.
+  const KUNCI_BARU = "__uji_urung_pengaturan_baru";
+  await db.execute(sql`delete from pengaturan where kunci = ${KUNCI_BARU}`);
+  const rekamSisip = perekam("uji sisip pengaturan", JALUR).lingkup("pengaturan", sql`true`);
+  await rekamSisip.awal();
+  await db.execute(sql`insert into pengaturan (kunci, nilai) values (${KUNCI_BARU}, 'x')`);
+  await rekamSisip.akhir();
+  await pulihkan(rekamSisip.perubahan()!);
+  const [sisaBaru] = (await db.execute(
+    sql`select count(*)::int n from pengaturan where kunci = ${KUNCI_BARU}`,
+  )) as unknown as { n: number }[];
+  cek("urungkan sisipan pengaturan menghapus barisnya", Number(sisaBaru.n) === 0);
+
+  let idTeksDitolak = false;
+  try {
+    await pulihkan({
+      versi: 1,
+      label: "uji id salah jenis",
+      jalur: JALUR,
+      sesudah: [{ tabel: "master_personel", id: "1", baris: null }],
+      sebelum: [{ tabel: "master_personel", id: "1", baris: null }],
+    });
+  } catch {
+    idTeksDitolak = true;
+  }
+  cek("id teks untuk tabel berkunci serial DITOLAK", idTeksDitolak);
+
+  await db.execute(sql`delete from pengaturan where kunci in (${KUNCI_UJI}, ${KUNCI_BARU})`);
 
   console.log(gagal === 0 ? "\nSEMUA LULUS.\n" : `\n${gagal} GAGAL.\n`);
   process.exit(gagal === 0 ? 0 : 1);

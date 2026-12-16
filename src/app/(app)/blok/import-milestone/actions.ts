@@ -12,12 +12,11 @@ import { MAKS_JUMLAH } from "@/lib/validasi";
 import {
   bolehMajuTanggalSambung,
   hitungKeluar,
-  hitungRekonsiliasi,
   STATUS_SETELAH,
   TAHAP_TERCAPAI,
   TAHAP_URUT,
-  type Pelaksana,
 } from "@/lib/milestone";
+import { rekonsiliasiImpor } from "@/lib/koreksi";
 import {
   parseMilestone,
   TAHAP_MASSAL,
@@ -346,13 +345,7 @@ export async function commitMilestone(
   /** Bedeng yang tersentuh; dipakai audit dan pesan hasil setelah transaksi. */
   let idBedeng: number[] = [];
   /** Baris yang ditulis, untuk dihitung rekonsiliasinya setelah semua masuk. */
-  const tersentuh: {
-    id: number;
-    bedengId: number;
-    tahap: TahapMassal;
-    tanggal: string;
-    masuk: number | null;
-  }[] = [];
+  const tersentuh: { id: number }[] = [];
 
   /*
    * SATU TRANSAKSI untuk seluruh berkas.
@@ -391,25 +384,11 @@ export async function commitMilestone(
     }
 
     /*
-     * Populasi yang MASUK ke tahap ini — bahan rekonsiliasi.
-     *
-     * Template massal hanya punya kolom "Jumlah" dan "Jumlah 2", dan artinya
-     * berpasangan: yang lanjut dan yang tertinggal. Jumlah keduanya adalah
-     * populasi yang dinilai pada tahap itu — disambung + sisa, berhasil +
-     * gagal, layak + reject. Untuk semai dan kesiapan, "Jumlah" sudah berarti
-     * populasinya sendiri.
-     *
-     * Angka ini TIDAK disimpan ke kolom `jumlahMasuk`. Menyimpannya akan
-     * mengubah `corong()` di kpi.ts, yang mengambil milestone paling awal
-     * ber-`jumlah_masuk` sebagai populasi — bedeng baseline yang masuk sistem
-     * langsung di tahap sambung tiba-tiba akan ikut terhitung. Ia hanya dipakai
-     * untuk menghitung selisih.
+     * Sambung/monitoring/seleksi hanya menulis kolom pasangan template.
+     * JumlahMasuk nullable pada catatan impor baru tetap nullable agar semantik
+     * KPI tidak berubah; jumlahMasuk eksplisit catatan form lama dipertahankan.
+     * Rekonsiliasi nanti membaca record final, termasuk kolom yang tidak ditimpa.
      */
-    const masukRekon =
-      r.tahap === "semai" || r.tahap === "kesiapan_batang_bawah"
-        ? r.jumlah
-        : r.jumlah + (r.jumlah2 ?? 0);
-
     const angka = kolomJumlah(r.tahap, r.jumlah, r.jumlah2);
     const isi = {
       ...angka,
@@ -457,13 +436,7 @@ export async function commitMilestone(
       idCatatan = baru.id;
       ditulis++;
     }
-    tersentuh.push({
-      id: idCatatan,
-      bedengId: r.bedengId,
-      tahap: r.tahap,
-      tanggal: r.tanggal,
-      masuk: masukRekon,
-    });
+    tersentuh.push({ id: idCatatan });
 
     statusAkhir.set(r.bedengId, STATUS_SETELAH[r.tahap]);
     if (r.tahap === "sambung") {
@@ -542,20 +515,7 @@ export async function commitMilestone(
      * Pembacaannya lewat `tx` yang sama — dari luar transaksi, baris yang belum
      * di-commit tidak terlihat dan hasilnya akan menghitung keadaan lama.
      */
-    for (const t of tersentuh) {
-      const rekon = await hitungRekonsiliasi(
-        t.bedengId,
-        t.tahap,
-        t.masuk,
-        t.tanggal,
-        tx as Pelaksana,
-      );
-      if (!rekon.seimbang) berselisih++;
-      await tx
-        .update(catatanTahap)
-        .set({ selisihBelumDijelaskan: !rekon.seimbang })
-        .where(eq(catatanTahap.id, t.id));
-    }
+    berselisih = await rekonsiliasiImpor(tersentuh, tx);
   });
 
   await rekam.akhir();

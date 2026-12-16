@@ -169,6 +169,54 @@ async function bagianA() {
   cek("rantai lengkap tetap: siap sambung 1.000",
     lengkap.keadaan?.siap_sambung === 1_000);
 
+  /* 6d. KEMATIAN ANTAR-MILESTONE.
+     Rekonsiliasi menuntut milestone hilir mencatat angka setelah kematian
+     sejak hulunya. Sisa ember hulu karena itu berisi bibit yang sudah mati;
+     sebelum perbaikan, semai 100 → mati 10 → kesiapan 90 tampil hidup 100. */
+  const antara = susunKomposisi(baris({
+    semai_masuk: 100, jumlah_siap: 90, jumlah_belum_siap: 0,
+    tgl_semai: "2026-01-01", tgl_kesiapan: "2026-07-01",
+    mati_riwayat: JSON.stringify([["2026-03-01", 10]]),
+  }));
+  cek("antar-milestone: ember semai 0 (bukan 10 bibit mati)", antara.keadaan?.semai === 0,
+    `dapat ${antara.keadaan?.semai}`);
+  cek("antar-milestone: hidup 90", antara.hidup === 90, `dapat ${antara.hidup}`);
+  cek("antar-milestone: kematian terserap 10", antara.susut.kematianTerserap === 10);
+  cek("antar-milestone: tanpa kematian belum tercermin", antara.susut.kematianAntara === 0);
+
+  /* Rantai penuh semai → kesiapan → sambung dua tahap → seleksi, dengan
+     kematian di tiap ruas dan setelah seleksi. Hidup = layak − mati sesudahnya. */
+  const penuhMati = susunKomposisi(baris({
+    semai_masuk: 1_000, jumlah_siap: 990, jumlah_belum_siap: 0, disambung: 970,
+    jumlah_layak: 940, jumlah_reject: 0,
+    tgl_semai: "2026-01-01", tgl_kesiapan: "2026-07-01", tgl_sambung: "2026-08-02",
+    tgl_seleksi: "2026-11-10", tgl_terakhir: "2026-11-10", mati: 5,
+    mati_riwayat: [["2026-06-20", 10], ["2026-07-15", 20], ["2026-09-01", 30]],
+  }));
+  cek("rantai bermati: semua ember hulu kosong",
+    penuhMati.keadaan?.semai === 0 && penuhMati.keadaan?.siap_sambung === 0 &&
+      penuhMati.keadaan?.tersambung === 0,
+    JSON.stringify(penuhMati.keadaan));
+  cek("rantai bermati: hidup 935", penuhMati.hidup === 935, `dapat ${penuhMati.hidup}`);
+
+  /* Hilir yang TIDAK mengurangkan kematian (data tak seimbang): bibitnya tetap
+     mati, jadi populasi tetap berkurang — tidak boleh hilang diam-diam. */
+  const takTercermin = susunKomposisi(baris({
+    semai_masuk: 100, jumlah_siap: 100, jumlah_belum_siap: 0,
+    tgl_semai: "2026-01-01", tgl_kesiapan: "2026-07-01",
+    mati_riwayat: [["2026-03-01", 10]],
+  }));
+  cek("tak tercermin: hidup 90", takTercermin.hidup === 90, `dapat ${takTercermin.hidup}`);
+  cek("tak tercermin: dilaporkan sebagai kematian antar-catatan",
+    takTercermin.susut.kematianAntara === 10);
+
+  /* Kematian sebelum semai atau di luar ruas mana pun tidak dihitung dua kali. */
+  const luarRuas = susunKomposisi(baris({
+    semai_masuk: 100, jumlah_siap: 100, tgl_semai: "2026-01-01", tgl_kesiapan: "2026-07-01",
+    mati_riwayat: [["2025-12-01", 10]],
+  }));
+  cek("di luar ruas: tidak mengubah hidup", luarRuas.hidup === 100, `dapat ${luarRuas.hidup}`);
+
   /* 7. Angka mustahil dilaporkan, bukan disembunyikan. */
   const janggal = susunKomposisi(baris({ jumlah_siap: 100, disambung: 500 }));
   cek("janggal: dijepit ke nol", janggal.keadaan?.siap_sambung === 0);

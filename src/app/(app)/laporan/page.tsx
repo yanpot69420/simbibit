@@ -17,6 +17,12 @@ export default async function Laporan() {
 
   const KARTU = [
     {
+      href: "/laporan/rekap",
+      judul: "Rekap kerja",
+      ket: "Rekap produksi dan pemeliharaan untuk periode serta blok pilihan. Laporan kerja tidak terkunci; pratinjau dan PDF.",
+      lencana: { nada: "netral" as const, teks: "Laporan kerja · PDF" },
+    },
+    {
       href: "/laporan/mingguan",
       judul: "Laporan mingguan",
       ket: "Rekap produksi & penyaluran per minggu dengan snapshot terkunci. Cutoff tanggal aktivitas. PDF & Excel.",

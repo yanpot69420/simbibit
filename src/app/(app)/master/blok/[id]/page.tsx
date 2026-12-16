@@ -38,6 +38,7 @@ import {
   AksiBedeng,
 } from "./bedeng-ui";
 import { rincianPakaiBedeng, totalPakai } from "@/lib/bedeng-terpakai";
+import { idSah } from "@/lib/validasi";
 
 export const metadata = { title: "Detail blok — SIMBIBIT" };
 
@@ -57,8 +58,8 @@ export default async function DetailBlok({
 }) {
   await wajibBisaTulis();
   const { id } = await params;
-  const blokId = Number(id);
-  if (!Number.isInteger(blokId) || blokId <= 0) notFound();
+  const blokId = idSah(id);
+  if (blokId === null) notFound();
 
   const [bl] = await db.select().from(blok).where(eq(blok.id, blokId)).limit(1);
   if (!bl) notFound();

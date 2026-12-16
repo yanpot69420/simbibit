@@ -4,6 +4,7 @@ import { auditLog } from "@/db/schema";
 import { wajibSesi } from "@/lib/guard";
 import { htmlKePdf } from "@/lib/pdf";
 import { ambilDataSuratJalan, suratJalanKeHtml } from "@/lib/dokumen/surat-jalan";
+import { idSah } from "@/lib/validasi";
 
 export async function GET(
   request: Request,
@@ -11,8 +12,8 @@ export async function GET(
 ) {
   const sesi = await wajibSesi();
   const { id } = await params;
-  const tripId = Number(id);
-  if (!Number.isInteger(tripId)) {
+  const tripId = idSah(id);
+  if (tripId === null) {
     return new NextResponse("Nomor trip tidak sah", { status: 400 });
   }
 

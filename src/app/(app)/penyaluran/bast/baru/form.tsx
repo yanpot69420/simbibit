@@ -129,7 +129,7 @@ export function FormBast({
                 value={b.klonEntresId}
                 onChange={(e) => ubahBaris(i, { klonEntresId: e.target.value })}
               >
-                <option value="">Klon entres —</option>
+                <option value="">Klon / varietas —</option>
                 {entresList.map((v) => (
                   <option key={v.id} value={v.id}>{v.nama}</option>
                 ))}
