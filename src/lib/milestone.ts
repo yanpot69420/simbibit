@@ -121,6 +121,47 @@ export type Pelaksana =
   | typeof db
   | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+type AngkaRekonsiliasi = Partial<Pick<typeof catatanTahap.$inferSelect,
+  "jumlahMasuk" | "jumlahSiap" | "jumlahDisambung" | "sisaTidakDisambung" |
+  "jumlahBerhasil" | "jumlahGagal" | "jumlahLayak" | "jumlahPerluPerawatan" |
+  "jumlahReject" | "bpsbJumlahLolos"
+>>;
+
+/** Nilai acuan hitung; tidak menulis jumlahMasuk impor yang sengaja nullable. */
+export function jumlahMasukRekonsiliasi(tahap: Tahap, d: AngkaRekonsiliasi): number | null {
+  // Pertahankan arti form kesiapan: yang direkonsiliasi adalah jumlah SIAP.
+  if (tahap === "kesiapan_batang_bawah") return d.jumlahSiap ?? d.jumlahMasuk ?? null;
+  if (d.jumlahMasuk != null) return d.jumlahMasuk;
+  switch (tahap) {
+    case "sambung": return d.jumlahDisambung == null ? null
+      : d.jumlahDisambung + (d.sisaTidakDisambung ?? 0);
+    case "monitoring": return d.jumlahBerhasil == null ? null
+      : d.jumlahBerhasil + (d.jumlahGagal ?? 0);
+    case "seleksi": return d.jumlahLayak == null ? null
+      : d.jumlahLayak + (d.jumlahPerluPerawatan ?? 0) + (d.jumlahReject ?? 0);
+    default: return null;
+  }
+}
+
+/** Penjagaan antarkolom yang sama untuk form dan hitung ulang setelah koreksi. */
+export function peringatanKonsistensiMilestone(tahap: Tahap, d: AngkaRekonsiliasi): string | undefined {
+  if (tahap === "sambung" && d.jumlahMasuk != null && d.jumlahDisambung != null) {
+    const sisa = d.sisaTidakDisambung ?? 0;
+    if (d.jumlahDisambung + sisa !== d.jumlahMasuk) {
+      return `Siap sambung (${d.jumlahMasuk}) ≠ disambung (${d.jumlahDisambung}) + sisa (${sisa}).`;
+    }
+  }
+  if (tahap === "monitoring" && d.jumlahMasuk != null && d.jumlahBerhasil != null) {
+    const gagal = d.jumlahGagal ?? 0;
+    if (d.jumlahBerhasil + gagal !== d.jumlahMasuk) {
+      return `Berhasil (${d.jumlahBerhasil}) + gagal (${gagal}) ≠ populasi acuan (${d.jumlahMasuk}).`;
+    }
+  }
+  if (tahap === "seleksi" && d.bpsbJumlahLolos != null && d.jumlahLayak != null && d.bpsbJumlahLolos > d.jumlahLayak) {
+    return `Lolos BPSB (${d.bpsbJumlahLolos}) melebihi jumlah layak salur (${d.jumlahLayak}).`;
+  }
+}
+
 export type Rekonsiliasi = {
   /** Jumlah yang diharapkan: keluar sebelumnya − kematian − pindah bersih. */
   diharapkan: number | null;
@@ -174,6 +215,7 @@ export async function hitungRekonsiliasi(
   jumlahMasuk: number | null,
   tanggalBaru: string,
   pelaksana: Pelaksana = db,
+  catatanId?: number,
 ): Promise<Rekonsiliasi> {
   const kosong: Rekonsiliasi = {
     diharapkan: null, keluarSebelumnya: null, kematianAntara: 0,
@@ -188,7 +230,10 @@ export async function hitungRekonsiliasi(
   const sebelum = await pelaksana
     .select()
     .from(catatanTahap)
-    .where(eq(catatanTahap.bedengId, bedengId))
+    .where(and(
+      eq(catatanTahap.bedengId, bedengId),
+      lte(catatanTahap.tanggalAktivitas, tanggalBaru),
+    ))
     .orderBy(asc(catatanTahap.tanggalAktivitas), asc(catatanTahap.id));
 
   // Acuan = catatan TERAKHIR dari tahap tertinggi di bawah tahap baru.
@@ -206,8 +251,31 @@ export async function hitungRekonsiliasi(
   const prev = kandidat[0];
   if (!prev) return kosong; // tak ada acuan sebelumnya
 
-  const keluarSebelumnya = hitungKeluar(prev.tahap, prev);
-  if (keluarSebelumnya === null) return { ...kosong, seimbang: true };
+  // Semai dan sambung adalah peristiwa, bukan potret. Penilaian berikutnya
+  // mencakup seluruh tambahan sampai tanggal target. Penilaian tetap TERBARU.
+  const acuan = prev.tahap === "sambung" || prev.tahap === "semai"
+    ? sebelum.filter((r) => r.tahap === prev.tahap)
+    : [prev];
+  const angkaAcuan = acuan.map((r) => hitungKeluar(r.tahap, r));
+  const keluarAcuan = angkaAcuan.every((angka) => angka === null)
+    ? null
+    : angkaAcuan.reduce<number>((total, angka) => total + (angka ?? 0), 0);
+  if (keluarAcuan === null) return { ...kosong, seimbang: true };
+  // Peristiwa incremental tidak menyerap kematian seperti potret penilaian.
+  // Mulai dari peristiwa pertama; kematian antarfragmen tidak boleh hilang.
+  const tanggalAcuan = acuan[0].tanggalAktivitas;
+
+  // Sambung adalah peristiwa incremental: yang sudah disambung bukan lagi
+  // saldo untuk sambung berikutnya. Sisa tidak disambung tidak dijumlahkan.
+  const disambungSebelumnya = tahapBaru === "sambung"
+    ? sebelum
+        .filter((r) => r.tahap === "sambung" && (
+          r.tanggalAktivitas < tanggalBaru ||
+          (r.tanggalAktivitas === tanggalBaru && (catatanId === undefined || r.id < catatanId))
+        ))
+        .reduce((total, r) => total + (r.jumlahDisambung ?? 0), 0)
+    : 0;
+  const keluarSebelumnya = keluarAcuan - disambungSebelumnya;
 
   // Jumlahkan kematian di log pemeliharaan antara tanggal milestone sebelumnya
   // dan tanggal milestone baru.
@@ -217,7 +285,7 @@ export async function hitungRekonsiliasi(
     .where(
       and(
         eq(kematianBibit.bedengId, bedengId),
-        gt(kematianBibit.tanggalAktivitas, prev.tanggalAktivitas),
+        gt(kematianBibit.tanggalAktivitas, tanggalAcuan),
         lte(kematianBibit.tanggalAktivitas, tanggalBaru),
       ),
     );
@@ -227,7 +295,7 @@ export async function hitungRekonsiliasi(
   // Mutasi antar bedeng ikut menjelaskan penyusutan/penambahan populasi.
   const pindahBersihAntara = await pindahBersih(
     bedengId,
-    prev.tanggalAktivitas,
+    tanggalAcuan,
     tanggalBaru,
     pelaksana,
   );

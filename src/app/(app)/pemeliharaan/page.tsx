@@ -77,14 +77,20 @@ export default async function Pemeliharaan({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-base font-semibold">
-          Pemeliharaan — {labelBlok(blokAktif.kode, blokAktif.nama)}
-        </h1>
-        <p className="text-xs text-redup">
-          Log berulang tanpa rekonsiliasi. Kematian yang dicatat di sini otomatis
-          menjelaskan penyusutan jumlah pada milestone berikutnya.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-base font-semibold">
+            Pemeliharaan — {labelBlok(blokAktif.kode, blokAktif.nama)}
+          </h1>
+          <p className="text-xs text-redup">
+            Kegiatan dicatat per blok dan tanggal, kematian per bedeng dan tanggal.
+            Kematian historis memengaruhi perhitungan sesuai tanggal aktivitas;
+            penanda rekonsiliasi lama tidak dihitung ulang otomatis.
+          </p>
+        </div>
+        <TautanTombol href="/pemeliharaan/import" varian="biasa">
+          Impor riwayat
+        </TautanTombol>
       </div>
 
       <div className="flex flex-wrap gap-1">

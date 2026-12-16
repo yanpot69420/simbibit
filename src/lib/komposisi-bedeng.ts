@@ -296,8 +296,9 @@ function kueriKomposisi(cutoff?: string) {
 /** Komposisi seluruh bedeng, dikunci id bedeng. */
 export async function komposisiSemuaBedeng(
   cutoff?: string,
+  executor: Pick<typeof db, "execute"> = db,
 ): Promise<Map<number, KomposisiBedeng>> {
-  const rows = (await db.execute(kueriKomposisi(cutoff))) as unknown as BarisMentah[];
+  const rows = (await executor.execute(kueriKomposisi(cutoff))) as unknown as BarisMentah[];
   const peta = new Map<number, KomposisiBedeng>();
   for (const r of rows) peta.set(Number(r.bedeng_id), susunKomposisi(r));
   return peta;

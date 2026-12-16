@@ -40,6 +40,7 @@ import { catatAudit, type AksiAudit } from "./audit";
 import type { Sesi } from "./auth";
 import type { TokenUrung } from "./hasil-aksi";
 import type { Pelaksana } from "./milestone";
+import { kunciTulisPemeliharaan } from "./pemeliharaan-kunci";
 
 /**
  * Tabel yang boleh dipotret, DIURUTKAN dari induk ke anak.
@@ -271,6 +272,20 @@ export async function pulihkan(p: Perubahan): Promise<void> {
   }
 
   await db.transaction(async (tx) => {
+    // Undo pemeliharaan ikut protokol writer manual/impor. Jangan sampai undo
+    // log lama menghapus kematian yang baru ditautkan melalui ON DELETE CASCADE.
+    const tabelPemeliharaan = new Set(["log_pemeliharaan", "kematian_bibit"]);
+    if ([...p.sebelum, ...p.sesudah].some(s => tabelPemeliharaan.has(s.tabel))) {
+      await kunciTulisPemeliharaan(tx);
+      const logDihapus = p.sebelum.filter(s => s.tabel === "log_pemeliharaan" && s.baris === null).map(s => s.id);
+      if (logDihapus.length) {
+        const anakIkutDihapus = new Set(p.sebelum.filter(s => s.tabel === "kematian_bibit" && s.baris === null).map(s => s.id));
+        const anak = (await tx.execute(sql`select id from kematian_bibit where log_pemeliharaan_id in (${sql.join(logDihapus.map(id => sql`${id}`), sql`, `)})`)) as unknown as { id: number }[];
+        if (anak.some(a => !anakIkutDihapus.has(a.id))) {
+          throw new TabrakanUrung("Log sudah dipakai catatan kematian baru; tidak dapat diurungkan tanpa menghapus riwayat terkait. Gunakan alur koreksi.");
+        }
+      }
+    }
     /*
      * PEMERIKSAAN TABRAKAN.
      *

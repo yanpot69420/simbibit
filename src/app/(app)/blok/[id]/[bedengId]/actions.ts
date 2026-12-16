@@ -10,6 +10,7 @@ import type { TokenUrung } from "@/lib/hasil-aksi";
 import { unggahFotoDariForm } from "@/lib/foto";
 import {
   bolehMajuTanggalSambung, hitungKeluar, hitungRekonsiliasi, LABEL_TAHAP,
+  jumlahMasukRekonsiliasi, peringatanKonsistensiMilestone,
   STATUS_SETELAH, TAHAP_TERCAPAI, TAHAP_URUT,
 } from "@/lib/milestone";
 import { skemaMilestone, ambilIsianMilestone } from "./skema-milestone";
@@ -179,37 +180,14 @@ export async function simpanMilestone(
   await rekam.awal();
 
   // Tentukan jumlahMasuk sesuai tahap (untuk rekonsiliasi & snapshot).
-  const jumlahMasuk =
-    tahap === "semai" ? d.jumlahMasuk ?? null
-      : tahap === "kesiapan_batang_bawah" ? d.jumlahSiap ?? d.jumlahMasuk ?? null
-        : tahap === "sambung" ? d.jumlahMasuk ?? d.jumlahDisambung ?? null
-          : tahap === "monitoring" ? d.jumlahMasuk ?? d.jumlahDisambung ?? null
-            : d.jumlahMasuk ?? d.jumlahBerhasil ?? null;
+  const jumlahMasuk = jumlahMasukRekonsiliasi(tahap, d);
 
   // Aturan sambung: siap = disambung + sisa (PRD §8.1). Peringatan lunak bila tak cocok.
-  let peringatanSambung: string | undefined;
-  if (tahap === "sambung" && d.jumlahMasuk != null && d.jumlahDisambung != null) {
-    const sisa = d.sisaTidakDisambung ?? 0;
-    if (d.jumlahDisambung + sisa !== d.jumlahMasuk) {
-      peringatanSambung = `Siap sambung (${d.jumlahMasuk}) ≠ disambung (${d.jumlahDisambung}) + sisa (${sisa}).`;
-    }
-  }
+  const peringatanAngka = peringatanKonsistensiMilestone(tahap, d);
+  const peringatanSambung = tahap === "sambung" ? peringatanAngka : undefined;
 
   // Konsistensi antar kolom pada tahap lain — peringatan lunak, ikut flag selisih.
-  let peringatanKonsistensi: string | undefined;
-  if (tahap === "monitoring" && d.jumlahMasuk != null && d.jumlahBerhasil != null) {
-    const gagal = d.jumlahGagal ?? 0;
-    if (d.jumlahBerhasil + gagal !== d.jumlahMasuk) {
-      peringatanKonsistensi = `Berhasil (${d.jumlahBerhasil}) + gagal (${gagal}) ≠ populasi acuan (${d.jumlahMasuk}).`;
-    }
-  }
-  if (
-    tahap === "seleksi" &&
-    d.bpsbJumlahLolos != null && d.jumlahLayak != null &&
-    d.bpsbJumlahLolos > d.jumlahLayak
-  ) {
-    peringatanKonsistensi = `Lolos BPSB (${d.bpsbJumlahLolos}) melebihi jumlah layak salur (${d.jumlahLayak}).`;
-  }
+  const peringatanKonsistensi = tahap !== "sambung" ? peringatanAngka : undefined;
 
   // Tahap lebih awal dari posisi bedeng = data susulan: sah untuk dicatat
   // (operator melengkapi riwayat dari kartu), tetapi status bedeng tidak boleh
