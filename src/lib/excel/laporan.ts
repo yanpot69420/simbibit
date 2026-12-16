@@ -45,7 +45,7 @@ export async function laporanKeExcel(d: DataLaporan): Promise<Buffer> {
     ["Success rate sambung (tertimbang)", pct(d.successRate.agregatTertimbang), `Σ berhasil ${d.successRate.berhasil} ÷ Σ disambung ${d.successRate.disambung}`],
     ["  — rata-rata persen antar bedeng", pct(d.successRate.rataRataPersen), "kontras; angka resmi adalah yang tertimbang"],
     ["Survival rate (batch ber-form)", pct(d.survival.persen), `${d.survival.batchTerhitung} batch terhitung; ${d.survival.takTersedia} batch baseline tidak tersedia`],
-    ["Proyeksi capaian s.d. Des 2026", d.proyeksi.proyeksiCapaian, `${pct(d.proyeksi.target ? (d.proyeksi.proyeksiCapaian / d.proyeksi.target) * 100 : null)} dari target; pembatas kapasitas penyambungan`],
+    ["Proyeksi capaian s.d. Des 2026", d.proyeksi.proyeksiCapaian, `${pct(d.proyeksi.target ? (d.proyeksi.proyeksiCapaian / d.proyeksi.target) * 100 : null)} dari target; ${d.proyeksi.tetap ? "angka tetap (pengaturan)" : "pembatas kapasitas penyambungan"}`],
     ["Selisih belum dijelaskan", d.integritas.selisih, "lihat Laporan Rekonsiliasi"],
     ["Koreksi resmi tercatat", d.integritas.koreksi, "permanen di audit log"],
   ];

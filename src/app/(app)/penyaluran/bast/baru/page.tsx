@@ -1,7 +1,7 @@
 import { wajibBisaTulis } from "@/lib/guard";
 import { db } from "@/db";
 import { kelompokTani, masterVarietas, pengaturan } from "@/db/schema";
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { Kartu, Pesan, TautanTombol } from "@/components/ui";
 import { stokSiapSalur } from "@/lib/stok";
@@ -20,8 +20,8 @@ export default async function BastBaru() {
     db
       .select({ id: masterVarietas.id, nama: masterVarietas.nama })
       .from(masterVarietas)
-      .where(eq(masterVarietas.tipe, "entres"))
-      .orderBy(asc(masterVarietas.nama)),
+      // Entres lebih dulu; batang bawah ikut untuk bibit seedling (mis. F1 Hybrida blok A).
+      .orderBy(desc(masterVarietas.tipe), asc(masterVarietas.nama)),
     db.select().from(pengaturan).where(eq(pengaturan.kunci, "nama_kontraktor")),
     // Tanpa `kecualiBastId`: BAST-nya belum ada, jadi ini sisa stok apa adanya.
     stokSiapSalur(),

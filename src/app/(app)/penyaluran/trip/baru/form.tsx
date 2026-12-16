@@ -116,7 +116,7 @@ export function FormTrip({
           {baris.map((b, i) => (
             <div key={i} className="grid grid-cols-[1fr_100px_1fr_auto] items-center gap-2">
               <Pilihan value={b.klonEntresId} onChange={(e) => ubahBaris(i, { klonEntresId: e.target.value })}>
-                <option value="">Klon entres —</option>
+                <option value="">Klon / varietas —</option>
                 {entresList.map((v) => (
                   <option key={v.id} value={v.id}>{v.nama}</option>
                 ))}

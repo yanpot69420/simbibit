@@ -18,7 +18,7 @@ import { hariIni } from "./utils";
 import {
   ambilSetelan,
   corong,
-  proyeksi,
+  hitungProyeksi,
   realisasi,
   successRate,
   survivalRate,
@@ -202,7 +202,7 @@ export async function susunDataLaporan(
     komposisiPersemaian(cutoff),
     rekapKlonPersemaian(cutoff),
   ]);
-  const proy = await proyeksi(cor.siapSalur + cor.tersalur);
+  const proy = hitungProyeksi(setelan);
 
   const [mgr] = await db
     .select({ nama: masterPersonel.nama })

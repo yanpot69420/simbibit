@@ -2,7 +2,7 @@ import Link from "next/link";
 import { wajibBisaTulis } from "@/lib/guard";
 import { db } from "@/db";
 import { armada, kelompokTani, masterVarietas } from "@/db/schema";
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { Kartu, Pesan, TautanTombol } from "@/components/ui";
 import { FormTrip } from "./form";
 
@@ -24,8 +24,8 @@ export default async function TripBaru() {
     db
       .select({ id: masterVarietas.id, nama: masterVarietas.nama })
       .from(masterVarietas)
-      .where(eq(masterVarietas.tipe, "entres"))
-      .orderBy(asc(masterVarietas.nama)),
+      // Entres lebih dulu; batang bawah ikut untuk bibit seedling (mis. F1 Hybrida blok A).
+      .orderBy(desc(masterVarietas.tipe), asc(masterVarietas.nama)),
   ]);
 
   return (

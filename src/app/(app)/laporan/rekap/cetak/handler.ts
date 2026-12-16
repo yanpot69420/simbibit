@@ -2,7 +2,7 @@ import 'server-only';
 import { db } from '@/db';
 import { auditLog } from '@/db/schema';
 import type { Sesi } from '@/lib/auth';
-import { FilterRekapTidakSah, parseFilterRekap, susunRekapKerja } from '@/lib/rekap-kerja';
+import { FilterRekapTidakSah, opsiDokumenRekap, parseFilterRekap, susunRekapKerja } from '@/lib/rekap-kerja';
 import { rekapKerjaKeHtml } from '@/lib/dokumen/rekap-kerja';
 import { htmlKePdf } from '@/lib/pdf';
 
@@ -12,8 +12,9 @@ export async function layaniCetakRekap(request: Request, sesi: Sesi, koneksi: ty
   const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
   try {
     const f = parseFilterRekap(url.searchParams);
+    const opsi = opsiDokumenRekap(url.searchParams);
     const d = await susunRekapKerja(f, koneksi);
-    const html = rekapKerjaKeHtml(d);
+    const html = rekapKerjaKeHtml(d, opsi);
     if (url.searchParams.get('html') === '1') return new Response(html, { headers: {
       ...headers, 'content-type': 'text/html; charset=utf-8',
       'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
@@ -21,8 +22,8 @@ export async function layaniCetakRekap(request: Request, sesi: Sesi, koneksi: ty
     const pdf = await htmlKePdf(html, { landscape: true, margin: '10mm', footer: `Rekap ${f.jenis} — LAPORAN KERJA — TIDAK TERKUNCI` });
     // Audit setelah render sukses, untuk seluruh peran. Tidak pernah menyentuh snapshot.
     await koneksi.insert(auditLog).values({ aksi: 'cetak', tabel: 'rekap_kerja', userId: sesi.userId,
-      ringkasan: `Cetak rekap ${f.jenis} ${f.mulai}–${f.selesai}, blok ${f.blok ?? 'semua'} (laporan kerja tidak terkunci)`,
-      detail: { filter: f, dibuatPada: d.dibuatPada, terkunci: false } });
+      ringkasan: `Cetak rekap ${f.jenis} ${f.mulai}–${f.selesai}, blok ${f.blok ?? 'semua'}${opsi.lampiran ? ', dengan lampiran' : ''} (laporan kerja tidak terkunci)`,
+      detail: { filter: f, lampiran: opsi.lampiran, dibuatPada: d.dibuatPada, terkunci: false } });
     return new Response(Buffer.from(pdf), { headers: { ...headers, 'content-type': 'application/pdf',
       'content-disposition': `inline; filename="Rekap-${f.jenis}-${f.mulai}-${f.selesai}${f.blok ? `-${f.blok}` : ''}.pdf"` } });
   } catch (error) {

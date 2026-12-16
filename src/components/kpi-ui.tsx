@@ -104,7 +104,7 @@ export function CorongProduksi({
   sekarang,
 }: {
   data: Corong;
-  proyeksi?: { proyeksiCapaian: number; target: number; tersambungProyeksi: number };
+  proyeksi?: { proyeksiCapaian: number; target: number };
   /**
    * Berapa yang MASIH berada di tiap tahap hari ini.
    *
@@ -240,8 +240,8 @@ export function CorongProduksi({
               proyeksi.target ? (proyeksi.proyeksiCapaian / proyeksi.target) * 100 : null,
             )}
           </span>{" "}
-          dari target {angkaRingkas(proyeksi.target)}. Pembatas: kapasitas penyambungan,
-          bukan armada (Lampiran B).
+          dari target {angkaRingkas(proyeksi.target)}. Angka tetap yang ditetapkan
+          manajemen (Master data → Pengaturan).
         </div>
       )}
     </div>

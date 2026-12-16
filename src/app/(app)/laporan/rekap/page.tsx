@@ -1,5 +1,5 @@
 import { wajibSesi } from '@/lib/guard';
-import { FilterRekapTidakSah, parseFilterRekap, susunRekapKerja, type DataRekapKerja } from '@/lib/rekap-kerja';
+import { FilterRekapTidakSah, opsiDokumenRekap, parseFilterRekap, susunRekapKerja, type DataRekapKerja } from '@/lib/rekap-kerja';
 import { TampilanRekap } from './tampilan';
 
 export const metadata = { title: 'Rekap kerja — SIMBIBIT' };
@@ -28,5 +28,5 @@ export default async function RekapKerja({ searchParams }: {
       <a href="/laporan/rekap" className="underline">Atur ulang filter rekap</a>
     </div>;
   }
-  return <TampilanRekap data={data} />;
+  return <TampilanRekap data={data} opsi={opsiDokumenRekap(q)} />;
 }

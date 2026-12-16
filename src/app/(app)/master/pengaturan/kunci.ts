@@ -17,6 +17,7 @@ export const KUNCI_DIIZINKAN: Record<
   { label: string; jenis: JenisPengaturan; satuan?: string }
 > = {
   target_salur_kontrak: { label: "Target salur kontrak", jenis: "angka", satuan: "bibit" },
+  proyeksi_capaian: { label: "Proyeksi capaian s.d. Desember", jenis: "angka", satuan: "bibit" },
   jumlah_penyambung: { label: "Jumlah penyambung", jenis: "angka", satuan: "orang" },
   laju_sambung_per_orang: { label: "Laju sambung per orang", jenis: "angka", satuan: "sambungan/hari" },
   hari_kerja_per_minggu: { label: "Hari kerja per minggu", jenis: "angka", satuan: "hari" },

@@ -28,17 +28,18 @@ import {
   labelKabupaten,
 } from "@/lib/kpi";
 import { Kartu, Kosong, Lencana, Tabel, Td, Th, Tr } from "@/components/ui";
+import { dasarHitungProyeksi } from "@/lib/proyeksi-teks";
 import { Statistik, CorongProduksi, fpersen, nadaCapaian } from "@/components/kpi-ui";
 import { angka, angkaRingkas, tanggalPanjang } from "@/lib/utils";
 
 export async function IsiPemeriksa({ instansi }: { instansi?: string | null }) {
-  const [c, sr, sv, real] = await Promise.all([
+  const [c, sr, sv, real, proy] = await Promise.all([
     corong(),
     successRate(),
     survivalRate(),
     realisasi(),
+    proyeksi(),
   ]);
-  const proy = await proyeksi(c.siapSalur + c.tersalur);
 
   const daftarBast = await db
     .select({
@@ -148,10 +149,7 @@ export async function IsiPemeriksa({ instansi }: { instansi?: string | null }) {
       <div className="mt-4 rounded-md border border-ingat/25 bg-ingat-terang px-3 py-2 text-xs leading-relaxed">
         <b className="text-ingat">Selisih terhadap target kontrak:</b>{" "}
         {proy.selisihTarget < 0 ? "−" : "+"}
-        {angka(Math.abs(proy.selisihTarget))} bibit. Dasar hitung (Lampiran B):{" "}
-        {angka(proy.kapasitasSambungMinggu)}/minggu × {proy.jendelaMinggu} minggu × yield{" "}
-        {fpersen(proy.yieldPersen)} + stok siap salur. Pembatas capaian adalah kapasitas
-        penyambungan, bukan armada.
+        {angka(Math.abs(proy.selisihTarget))} bibit. {dasarHitungProyeksi(proy)}.
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-2">

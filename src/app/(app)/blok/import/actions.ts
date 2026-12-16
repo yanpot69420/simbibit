@@ -91,10 +91,15 @@ export async function pratinjauImport(
 
   const petaBedeng = new Map(bedengRows.map((b) => [`${b.kodeBlok}-${b.nomor}`, b.id]));
   const petaBlok = new Map(blokRows.map((b) => [b.kode, b.id]));
-  const petaKlon = new Map(
-    varietasRows
-      .filter((v) => v.tipe === "entres")
-      .map((v) => [v.nama.toLowerCase(), v.id]),
+  /*
+   * Kolom "Klon Entres" menerima varietas batang bawah juga, khusus untuk
+   * bedeng SEEDLING (tidak disambung): bibitnya memang varietas batang bawah
+   * itu sendiri, mis. F1 Hybrida. Untuk status pasca-sambung ia ditolak di
+   * bawah, karena bedeng yang sudah disambung selalu berklon entres.
+   */
+  const petaKlon = new Map(varietasRows.map((v) => [v.nama.toLowerCase(), v.id]));
+  const idBatangBawah = new Set(
+    varietasRows.filter((v) => v.tipe === "batang_bawah").map((v) => v.id),
   );
 
   /**
@@ -110,16 +115,23 @@ export async function pratinjauImport(
     const kunci = `${r.blok}-${r.nomor}`;
     const bedengId = petaBedeng.get(kunci);
     const blokId = petaBlok.get(r.blok);
-    const klonId = r.klon ? petaKlon.get(r.klon.toLowerCase()) ?? null : null;
+    const klonDikenal = r.klon ? petaKlon.get(r.klon.toLowerCase()) ?? null : null;
+    const seedlingSalahTahap =
+      klonDikenal !== null &&
+      idBatangBawah.has(klonDikenal) &&
+      tahapDariStatus(r.status) === "sambung";
+    const klonId = seedlingSalahTahap ? null : klonDikenal;
     const baru = !bedengId && Boolean(blokId);
 
     const peringatan = !bedengId && !blokId
       ? `Blok "${r.blok}" tidak ada di master — baris dilewati.`
       : baru
         ? `Bedeng ${kunci} belum ada — AKAN DIBUAT BARU.`
-        : r.klon && klonId === null
-          ? `Klon "${r.klon}" tidak dikenal — akan dikosongkan.`
-          : undefined;
+        : seedlingSalahTahap
+          ? `"${r.klon}" varietas batang bawah, padahal status ${r.status} berarti sudah disambung — klon akan dikosongkan.`
+          : r.klon && klonId === null
+            ? `Klon "${r.klon}" tidak dikenal — akan dikosongkan.`
+            : undefined;
 
     return {
       ...r,
@@ -230,7 +242,7 @@ export async function commitImport(
       ? db
           .select({ id: masterVarietas.id })
           .from(masterVarietas)
-          .where(and(inArray(masterVarietas.id, idKlon), eq(masterVarietas.tipe, "entres")))
+          .where(inArray(masterVarietas.id, idKlon))
       : [],
   ]);
   const setBedeng = new Set(adaBedeng.map((r) => r.id));

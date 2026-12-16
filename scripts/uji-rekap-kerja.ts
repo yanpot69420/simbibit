@@ -18,7 +18,7 @@ async function main() {
   for (const q of [
     "mulai=2026-02-29", "mulai=2026-04-31", "mulai=0000-01-01", "mulai=2026-1-01",
     "mulai=", "mulai=2026-12-16", "selesai=2026-12-16", "mulai=2026-12-14&selesai=2026-12-01",
-    "jenis=lain", "jenis=", "blok=%3Cscript%3E", "mulai=2026-12-01&mulai=2026-12-02", "klon=1", "html=2",
+    "jenis=lain", "jenis=", "blok=%3Cscript%3E", "mulai=2026-12-01&mulai=2026-12-02", "klon=1", "html=2", "lampiran=ya",
   ]) assert.throws(() => parse(q), /tidak sah|tidak didukung/, q);
   console.log("PASS filter kalender nyata, urutan, masa depan, duplikat, jenis, blok, parameter");
   if (process.env.REKAP_UJI_FILTER === "1") return;

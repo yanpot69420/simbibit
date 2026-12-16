@@ -256,12 +256,18 @@ export function PratinjauLaporan({ data: d }: { data: DataLaporan }) {
 
       {/* Proyeksi + aktivitas + integritas */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Kartu judul="Proyeksi capaian (Lampiran B)">
+        <Kartu judul="Proyeksi capaian">
           <div className="space-y-1.5 text-sm">
-            <Baris k="Kapasitas sambung / minggu" v={`${angka(proy.kapasitasSambungMinggu)} bibit`} />
-            <Baris k="Jendela penyambungan" v={`${proy.jendelaMinggu} minggu`} />
-            <Baris k="Proyeksi tersambung" v={`${angka(proy.tersambungProyeksi)} bibit`} />
-            <Baris k={`× yield ${fpersen(proy.yieldPersen)} + stok siap salur`} v="" />
+            {proy.tetap ? (
+              <Baris k="Dasar" v="Angka tetap (Pengaturan)" />
+            ) : (
+              <>
+                <Baris k="Kapasitas sambung / minggu" v={`${angka(proy.kapasitasSambungMinggu)} bibit`} />
+                <Baris k="Jendela penyambungan" v={`${proy.jendelaMinggu} minggu`} />
+                <Baris k="Proyeksi tersambung" v={`${angka(proy.tersambungProyeksi)} bibit`} />
+                <Baris k={`× yield ${fpersen(proy.yieldPersen ?? null)} + stok siap salur`} v="" />
+              </>
+            )}
             <div className="my-1 border-t border-garis" />
             <Baris k="Proyeksi capaian s.d. Des 2026" v={`±${angka(proy.proyeksiCapaian)}`} tebal />
             <Baris k="Target kontrak" v={angka(proy.target)} />
@@ -272,7 +278,9 @@ export function PratinjauLaporan({ data: d }: { data: DataLaporan }) {
             />
           </div>
           <p className="mt-2 text-xs text-redup">
-            Pembatas capaian adalah kapasitas penyambungan, bukan armada (Lampiran B §19.4).
+            {proy.tetap
+              ? "Proyeksi adalah angka tetap yang ditetapkan manajemen di Master data → Pengaturan."
+              : "Pembatas capaian adalah kapasitas penyambungan, bukan armada (Lampiran B §19.4)."}
           </p>
         </Kartu>
 

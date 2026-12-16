@@ -498,7 +498,7 @@ export function TabelBedeng({
                   tempat ia justru lebih mudah dihubungkan dengan barisnya.
                 */}
                 <Th className="sticky top-0 z-10 bg-kertas">Bedeng</Th>
-                <Th className="sticky top-0 z-10 bg-kertas">Klon entres</Th>
+                <Th className="sticky top-0 z-10 bg-kertas">Klon / varietas</Th>
                 {/*
                   "Status" diganti "Tahap terjauh". Kolom ini memang hanya
                   menyebut tahap TERJAUH yang pernah dicapai bedeng, dan
@@ -563,7 +563,7 @@ export function TabelBedeng({
                         <div className="text-xs text-samar">{b.nomorKartu}</div>
                       )}
                     </Td>
-                    <Td label="Klon entres">{b.klon ?? "—"}</Td>
+                    <Td label="Klon / varietas">{b.klon ?? "—"}</Td>
                     <Td label="Tahap terjauh">
                       <Lencana nada={NADA_STATUS[b.status] ?? "netral"}>
                         {LABEL_STATUS[b.status]}

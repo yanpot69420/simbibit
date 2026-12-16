@@ -187,7 +187,7 @@ export default async function DetailBlok({
 
             <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs">
               <span className="text-redup">
-                Klon entres:{" "}
+                Klon / varietas:{" "}
                 <b className="font-medium text-tinta">
                   {klon.size === 0
                     ? "belum ada"

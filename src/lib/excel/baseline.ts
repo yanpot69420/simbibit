@@ -89,6 +89,9 @@ export async function bangunTemplate(): Promise<Buffer> {
   STATUS_VALID.forEach((s) => ref.addRow([s]));
   ref.addRow([]);
   ref.addRow([]);
+  ref.addRow(["Kolom Klon Entres: isi klon entres untuk bedeng yang disambung. Untuk bedeng"]);
+  ref.addRow(["SEEDLING (tidak disambung) isi varietas batang bawahnya, mis. F1 Hybrida."]);
+  ref.addRow([]);
   ref.addRow(["Arti kolom Tanggal mengikuti Status baris itu:"]);
   ref.addRow(["  kosong / semai / pemeliharaan_awal / siap_sambung  ->  tanggal SEMAI"]);
   ref.addRow(["  tersambung / pemeliharaan_pasca / seleksi / siap_salur / tersalur  ->  tanggal SAMBUNG selesai"]);

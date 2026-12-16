@@ -24,7 +24,7 @@ export function hariIniRekap(now = new Date()): string {
 }
 
 export function parseFilterRekap(q: URLSearchParams, hari = hariIniRekap()): FilterRekap {
-  const sah = new Set(["jenis", "mulai", "selesai", "blok", "html"]);
+  const sah = new Set(["jenis", "mulai", "selesai", "blok", "html", "lampiran"]);
   for (const k of q.keys()) {
     if (!sah.has(k)) throw new FilterRekapTidakSah(`Parameter ${k} tidak didukung.`);
     if (q.getAll(k).length !== 1) throw new FilterRekapTidakSah(`Parameter ${k} tidak sah (berulang).`);
@@ -44,7 +44,18 @@ export function parseFilterRekap(q: URLSearchParams, hari = hariIniRekap()): Fil
   const blok = q.get("blok") || null;
   if (blok !== null && !/^[A-Z0-9][A-Z0-9_-]{0,7}$/.test(blok)) throw new FilterRekapTidakSah("Kode blok tidak sah.");
   if (q.has("html") && q.get("html") !== "1") throw new FilterRekapTidakSah("Parameter html tidak sah.");
+  if (q.has("lampiran") && q.get("lampiran") !== "1") throw new FilterRekapTidakSah("Parameter lampiran tidak sah.");
   return { jenis, mulai, selesai, blok };
+}
+
+/**
+ * Opsi tampilan dokumen, terpisah dari filter data: lampiran rincian (baris
+ * harian, per bedeng, catatan sumber) hanya ikut bila diminta. Tanpa lampiran
+ * dokumen berisi ringkasan + rincian per klon, cukup untuk dibaca pimpinan.
+ */
+export type OpsiDokumenRekap = { lampiran: boolean };
+export function opsiDokumenRekap(q: URLSearchParams): OpsiDokumenRekap {
+  return { lampiran: q.get("lampiran") === "1" };
 }
 
 const nolKeadaan = () => Object.fromEntries(KEADAAN.map(k => [k, 0])) as Record<Keadaan, number>;
@@ -82,9 +93,15 @@ export async function susunRekapKerja(filter: FilterRekap, koneksi: typeof db = 
     // Subkueri terpisah untuk aliran dan kematian: tidak ada join pengganda kejadian.
     const beds = await tx.execute(sql`
       select b.id, b.nomor, bl.kode blok,
-        (select case when count(distinct coalesce(ct.klon_entres_id, -1)) = 1 then max(mv.nama) end
-         from catatan_tahap ct left join master_varietas mv on mv.id = ct.klon_entres_id
-         where ct.bedeng_id = b.id and ct.tahap = 'sambung' and ct.tanggal_aktivitas <= ${f.selesai}) klon,
+        coalesce(
+          (select case when count(distinct coalesce(ct.klon_entres_id, -1)) = 1 then max(mv.nama) end
+           from catatan_tahap ct left join master_varietas mv on mv.id = ct.klon_entres_id
+           where ct.bedeng_id = b.id and ct.tahap = 'sambung' and ct.tanggal_aktivitas <= ${f.selesai}),
+          -- Bedeng seedling (tanpa catatan sambung): varietasnya batang bawah bedeng itu sendiri, mis. F1 Hybrida.
+          (select mv.nama from master_varietas mv
+           where mv.id = b.klon_entres_id and mv.tipe = 'batang_bawah'
+             and not exists (select 1 from catatan_tahap ct where ct.bedeng_id = b.id and ct.tahap = 'sambung'))
+        ) klon,
         (select count(distinct coalesce(ct.klon_entres_id, -1)) > 1 from catatan_tahap ct
          where ct.bedeng_id = b.id and ct.tahap = 'sambung' and ct.tanggal_aktivitas <= ${f.selesai}) campur,
         coalesce((select sum(jumlah_masuk) from catatan_tahap where bedeng_id=b.id and tahap='semai' and tanggal_aktivitas between ${f.mulai} and ${f.selesai}),0)::int semai_periode,
@@ -167,13 +184,18 @@ export async function susunRekapKerja(filter: FilterRekap, koneksi: typeof db = 
         kematian: deaths.reduce((n, k) => n + k.jumlah, 0), kejadianKematian: deaths.length,
         baseline: logs.filter(l => l.sumber === 'baseline').length + deaths.filter(k => k.sumber === 'baseline').length };
     });
-    const perusahaan = await tx.execute(sql`select nilai from pengaturan where kunci='nama_kontraktor'`) as unknown as { nilai: string }[];
+    const setelan = await tx.execute(sql`
+      select kunci, nilai from pengaturan where kunci in ('nama_kontraktor', 'target_salur_kontrak', 'proyeksi_capaian')
+    `) as unknown as { kunci: string; nilai: string }[];
+    const nilaiSetelan = (k: string) => setelan.find(s => s.kunci === k)?.nilai ?? null;
+    const angkaSetelan = (k: string) => { const v = Number(nilaiSetelan(k)); return Number.isFinite(v) && v > 0 ? v : null; };
     const penandaTangan = await tx.execute(sql`
       select p.nama, p.jabatan, bl.kode blok from master_personel p left join blok bl on bl.id=p.blok_id
       where p.aktif and (p.jabatan='manager' or (p.jabatan='supervisor' ${f.blok === null ? sql`` : sql`and bl.kode=${f.blok}`}))
       order by p.jabatan, bl.urutan, bl.kode, p.id
     `) as unknown as { nama: string; jabatan: string; blok: string | null }[];
     return { filter: f, dibuatPada: now.toISOString(), daftarBlok, produksi, totalProduksi, catatan,
-      pemeliharaan, rincianKegiatan, rincianKematian, kontraktor: perusahaan[0]?.nilai ?? null, penandaTangan };
+      pemeliharaan, rincianKegiatan, rincianKematian, kontraktor: nilaiSetelan('nama_kontraktor'), penandaTangan,
+      target: angkaSetelan('target_salur_kontrak'), proyeksi: angkaSetelan('proyeksi_capaian') };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 }

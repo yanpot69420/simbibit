@@ -32,6 +32,7 @@ const JUMLAH_BEDENG = { A: 38, B: 38, C: 38, D: 38, E: 38, F: 38, G: 37, H: 37 }
 
 const PENGATURAN = [
   ["target_salur_kontrak", "2000000", "Target bibit tersalur s.d. Desember 2026. Penyebut KPI realisasi penyaluran."],
+  ["proyeksi_capaian", "2000000", "Proyeksi capaian s.d. Desember 2026 yang ditampilkan di dashboard dan laporan. Angka tetap, ditetapkan manajemen."],
   ["jumlah_penyambung", "60", "Tenaga penyambung aktif."],
   ["laju_sambung_per_orang", "300", "ASUMSI sambungan/orang/hari — perlu diverifikasi (PRD §17)."],
   ["hari_kerja_per_minggu", "6", "ASUMSI hari kerja penyambungan."],
