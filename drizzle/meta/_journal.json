@@ -36,6 +36,13 @@
       "when": 1797409532171,
       "tag": "0004_target_survival",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797409533171,
+      "tag": "0005_tenggat_kontrak",
+      "breakpoints": true
     }
   ]
 }

@@ -36,4 +36,8 @@ export const KUNCI_DIIZINKAN: Record<
   batas_kematian_bulanan: { label: "Batas laju kematian", jenis: "persen", satuan: "% per 30 hari" },
   // Peta bedeng & kurva populasi: bedeng ditandai bila survival-nya di bawah angka ini.
   target_survival: { label: "Target survival bedeng", jenis: "persen", satuan: "% hidup dari disemai" },
+  // Beranda & Kurva S pemeriksa: tenggat kontrak dan taksiran kapasitas armada.
+  batas_kontrak: { label: "Batas akhir penyaluran kontrak", jenis: "tanggal" },
+  mulai_salur: { label: "Awal rencana penyaluran (Kurva S)", jenis: "tanggal" },
+  siklus_trip_hari: { label: "Siklus satu trip truk", jenis: "desimal", satuan: "hari" },
 };
