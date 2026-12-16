@@ -68,11 +68,62 @@ export type AngkaProduksi = ReturnType<typeof nolProduksi>;
 export type BarisProduksi = AngkaProduksi & { blok: string; klon: string | null; janggal: string[] };
 export type BlokRekap = { id: number; kode: string; nama: string | null };
 export type CatatanRekap = { blok: string; bedeng: string; tanggal: string; sumber: string; catatan: string | null; selisih: boolean };
+/** Kolom boolean log_pemeliharaan. */
 export const KEGIATAN_REKAP = ['siram', 'pupuk', 'penyiangan', 'hama', 'pemangkasan'] as const;
 export type KegiatanRekap = typeof KEGIATAN_REKAP[number];
-export type RincianKegiatan = Record<KegiatanRekap, boolean> & { id: number; blok: string; tanggal: string; sumber: string; nomorForm: string | null; catatan: string | null };
+/**
+ * Kegiatan yang dilaporkan: kolom DB ditambah pengendalian penyakit, yang tidak
+ * punya kolom sendiri dan dikenali dari kata kunci di catatan (mis. "Dithane").
+ */
+export const KEGIATAN_LOG = ['siram', 'pupuk', 'penyiangan', 'hama', 'penyakit', 'pemangkasan'] as const;
+export type KegiatanLog = typeof KEGIATAN_LOG[number];
+/** Kegiatan berkala yang dipantau tanggal terakhirnya (siram harian tidak). */
+export const KEGIATAN_JADWAL = ['pupuk', 'penyiangan', 'hama', 'penyakit', 'pemangkasan'] as const;
+export type KegiatanJadwal = typeof KEGIATAN_JADWAL[number];
+export type RincianKegiatan = Record<KegiatanLog, boolean> & { id: number; blok: string; tanggal: string; sumber: string; nomorForm: string | null; catatan: string | null };
 export type RincianKematian = { id: number; blok: string; bedeng: string; tanggal: string; jumlah: number; sumber: string; penyebab: string | null };
-export type BarisPemeliharaan = Record<KegiatanRekap, number> & { blok: string; hariTercatat: number; hariTanpaCatatan: number; kematian: number; kejadianKematian: number; baseline: number };
+export type BarisPemeliharaan = Record<KegiatanLog, number> & {
+  blok: string; hariTercatat: number; hariTanpaCatatan: number; kematian: number; kejadianKematian: number; baseline: number;
+  /** Tanggal terakhir tiap kegiatan sampai cutoff, termasuk sebelum periode; null = belum pernah tercatat. */
+  terakhir: Record<KegiatanJadwal, string | null>;
+  /** Bibit hidup blok per cutoff (komposisi bedeng); penyebut laju kematian bersama kematian periode. */
+  hidupAkhir: number;
+};
+/** Ambang dari pengaturan. Selang null = kegiatan tidak dinilai terlambat. */
+export type JadwalPemeliharaan = {
+  selang: Record<KegiatanJadwal, number | null>;
+  kataKunciPenyakit: string[];
+  batasKematianBulanan: number | null;
+};
+
+export const KATA_KUNCI_PENYAKIT_BAWAAN = ['dithane', 'fungisida', 'penyakit', 'jamur'];
+export function kataKunciDari(nilai: string | null): string[] {
+  if (nilai === null) return KATA_KUNCI_PENYAKIT_BAWAAN;
+  const kata = nilai.split(',').map(k => k.trim().toLowerCase()).filter(k => k.length >= 3);
+  return kata.length ? kata : KATA_KUNCI_PENYAKIT_BAWAAN;
+}
+export function cocokKataKunci(catatan: string | null, kata: string[]): boolean {
+  if (!catatan) return false;
+  const c = catatan.toLowerCase();
+  return kata.some(k => c.includes(k));
+}
+
+/**
+ * Tindakan yang lazimnya menangani suatu penyebab kematian, untuk melihat apakah
+ * blok yang kehilangan bibit sudah ditangani. Dicocokkan dari teks penyebab;
+ * penyebab yang tidak dikenali tidak dipasangkan (bukan ditebak).
+ */
+const TINDAKAN_PENYEBAB: [RegExp, KegiatanLog][] = [
+  [/jamur|busuk|penyakit|layu|bercak|antraknos|cendawan/i, 'penyakit'],
+  [/hama|ulat|serangga|kutu|belalang|tikus|rayap|siput/i, 'hama'],
+  [/gulma/i, 'penyiangan'],
+  [/terhambat|kerdil|kuning|hara|pupuk/i, 'pupuk'],
+  [/kering|kekurangan air/i, 'siram'],
+];
+export function tindakanUntukPenyebab(penyebab: string | null): KegiatanLog | null {
+  if (!penyebab) return null;
+  return TINDAKAN_PENYEBAB.find(([re]) => re.test(penyebab))?.[1] ?? null;
+}
 export type DataRekapKerja = Awaited<ReturnType<typeof susunRekapKerja>>;
 
 /** Semua SELECT, termasuk formula komposisi lama, memakai snapshot MVCC yang sama. */
@@ -158,13 +209,48 @@ export async function susunRekapKerja(filter: FilterRekap, koneksi: typeof db = 
       where c.tanggal_aktivitas <= ${f.selesai} and (c.sumber_data='baseline' or c.selisih_belum_dijelaskan)
       ${batasBlok} order by bl.urutan, bl.kode, b.nomor, c.tanggal_aktivitas, c.id
     `) as unknown as CatatanRekap[];
-    const rincianKegiatan = await tx.execute(sql`
+    const setelan = await tx.execute(sql`
+      select kunci, nilai from pengaturan where kunci in ('nama_kontraktor', 'target_salur_kontrak', 'proyeksi_capaian',
+        'selang_pupuk_hari', 'selang_penyiangan_hari', 'selang_hama_hari', 'selang_penyakit_hari',
+        'kata_kunci_penyakit', 'batas_kematian_bulanan')
+    `) as unknown as { kunci: string; nilai: string }[];
+    const nilaiSetelan = (k: string) => setelan.find(s => s.kunci === k)?.nilai ?? null;
+    const angkaSetelan = (k: string) => { const v = Number(nilaiSetelan(k)?.replace(',', '.')); return Number.isFinite(v) && v > 0 ? v : null; };
+    const jadwal: JadwalPemeliharaan = {
+      selang: { pupuk: angkaSetelan('selang_pupuk_hari'), penyiangan: angkaSetelan('selang_penyiangan_hari'),
+        hama: angkaSetelan('selang_hama_hari'), penyakit: angkaSetelan('selang_penyakit_hari'), pemangkasan: null },
+      kataKunciPenyakit: kataKunciDari(nilaiSetelan('kata_kunci_penyakit')),
+      batasKematianBulanan: angkaSetelan('batas_kematian_bulanan'),
+    };
+    const rincianKegiatan = (await tx.execute(sql`
       select l.id, bl.kode blok, l.tanggal_aktivitas::text tanggal, l.sumber_data sumber,
         l.nomor_form "nomorForm", l.catatan, l.siram, l.pupuk, l.penyiangan, l.hama, l.pemangkasan
       from log_pemeliharaan l join blok bl on bl.id=l.blok_id
       where l.tanggal_aktivitas between ${f.mulai} and ${f.selesai} ${batasBlok}
       order by bl.urutan, bl.kode, l.tanggal_aktivitas, l.id
-    `) as unknown as RincianKegiatan[];
+    `) as unknown as Omit<RincianKegiatan, 'penyakit'>[])
+      .map(l => ({ ...l, penyakit: cocokKataKunci(l.catatan, jadwal.kataKunciPenyakit) }));
+    // Tanggal terakhir sampai cutoff, juga sebelum periode: "kapan terakhir dipupuk" tidak berhenti di tanggal mulai.
+    const terakhirDb = await tx.execute(sql`
+      select bl.kode blok,
+        max(l.tanggal_aktivitas) filter (where l.pupuk)::text pupuk,
+        max(l.tanggal_aktivitas) filter (where l.penyiangan)::text penyiangan,
+        max(l.tanggal_aktivitas) filter (where l.hama)::text hama,
+        max(l.tanggal_aktivitas) filter (where l.pemangkasan)::text pemangkasan
+      from log_pemeliharaan l join blok bl on bl.id=l.blok_id
+      where l.tanggal_aktivitas <= ${f.selesai} ${batasBlok}
+      group by bl.kode
+    `) as unknown as ({ blok: string } & Record<Exclude<KegiatanJadwal, 'penyakit'>, string | null>)[];
+    const catatanLog = await tx.execute(sql`
+      select bl.kode blok, l.tanggal_aktivitas::text tanggal, l.catatan
+      from log_pemeliharaan l join blok bl on bl.id=l.blok_id
+      where l.tanggal_aktivitas <= ${f.selesai} and l.catatan is not null ${batasBlok}
+    `) as unknown as { blok: string; tanggal: string; catatan: string }[];
+    const penyakitTerakhir = new Map<string, string>();
+    for (const c of catatanLog) {
+      if (!cocokKataKunci(c.catatan, jadwal.kataKunciPenyakit)) continue;
+      if ((penyakitTerakhir.get(c.blok) ?? '') < c.tanggal) penyakitTerakhir.set(c.blok, c.tanggal);
+    }
     const rincianKematian = await tx.execute(sql`
       select k.id, bl.kode blok, b.nomor bedeng, k.tanggal_aktivitas::text tanggal,
         k.jumlah, k.sumber_data sumber, k.penyebab
@@ -177,25 +263,24 @@ export async function susunRekapKerja(filter: FilterRekap, koneksi: typeof db = 
       const logs = rincianKegiatan.filter(l => l.blok === b.kode);
       const deaths = rincianKematian.filter(k => k.blok === b.kode);
       const hariTercatat = new Set(logs.map(l => l.tanggal)).size;
+      const t = terakhirDb.find(x => x.blok === b.kode);
       return { blok: b.kode, hariTercatat, hariTanpaCatatan: hariPeriode - hariTercatat,
         siram: logs.filter(l => l.siram).length, pupuk: logs.filter(l => l.pupuk).length,
         penyiangan: logs.filter(l => l.penyiangan).length, hama: logs.filter(l => l.hama).length,
-        pemangkasan: logs.filter(l => l.pemangkasan).length,
+        penyakit: logs.filter(l => l.penyakit).length, pemangkasan: logs.filter(l => l.pemangkasan).length,
         kematian: deaths.reduce((n, k) => n + k.jumlah, 0), kejadianKematian: deaths.length,
-        baseline: logs.filter(l => l.sumber === 'baseline').length + deaths.filter(k => k.sumber === 'baseline').length };
+        baseline: logs.filter(l => l.sumber === 'baseline').length + deaths.filter(k => k.sumber === 'baseline').length,
+        terakhir: { pupuk: t?.pupuk ?? null, penyiangan: t?.penyiangan ?? null, hama: t?.hama ?? null,
+          penyakit: penyakitTerakhir.get(b.kode) ?? null, pemangkasan: t?.pemangkasan ?? null },
+        hidupAkhir: produksi.filter(r => r.blok === b.kode).reduce((n, r) => n + r.hidup, 0) };
     });
-    const setelan = await tx.execute(sql`
-      select kunci, nilai from pengaturan where kunci in ('nama_kontraktor', 'target_salur_kontrak', 'proyeksi_capaian')
-    `) as unknown as { kunci: string; nilai: string }[];
-    const nilaiSetelan = (k: string) => setelan.find(s => s.kunci === k)?.nilai ?? null;
-    const angkaSetelan = (k: string) => { const v = Number(nilaiSetelan(k)); return Number.isFinite(v) && v > 0 ? v : null; };
     const penandaTangan = await tx.execute(sql`
       select p.nama, p.jabatan, bl.kode blok from master_personel p left join blok bl on bl.id=p.blok_id
       where p.aktif and (p.jabatan='manager' or (p.jabatan='supervisor' ${f.blok === null ? sql`` : sql`and bl.kode=${f.blok}`}))
       order by p.jabatan, bl.urutan, bl.kode, p.id
     `) as unknown as { nama: string; jabatan: string; blok: string | null }[];
     return { filter: f, dibuatPada: now.toISOString(), daftarBlok, produksi, totalProduksi, catatan,
-      pemeliharaan, rincianKegiatan, rincianKematian, kontraktor: nilaiSetelan('nama_kontraktor'), penandaTangan,
+      pemeliharaan, rincianKegiatan, rincianKematian, jadwal, kontraktor: nilaiSetelan('nama_kontraktor'), penandaTangan,
       target: angkaSetelan('target_salur_kontrak'), proyeksi: angkaSetelan('proyeksi_capaian') };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 }

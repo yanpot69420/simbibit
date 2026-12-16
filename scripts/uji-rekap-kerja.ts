@@ -21,6 +21,18 @@ async function main() {
     "jenis=lain", "jenis=", "blok=%3Cscript%3E", "mulai=2026-12-01&mulai=2026-12-02", "klon=1", "html=2", "lampiran=ya",
   ]) assert.throws(() => parse(q), /tidak sah|tidak didukung/, q);
   console.log("PASS filter kalender nyata, urutan, masa depan, duplikat, jenis, blok, parameter");
+  assert.deepEqual(modul.kataKunciDari(null), ["dithane", "fungisida", "penyakit", "jamur"]);
+  assert.deepEqual(modul.kataKunciDari(" Dithane , ab, Antracol "), ["dithane", "antracol"], "kata < 3 huruf dibuang");
+  assert.deepEqual(modul.kataKunciDari(" , "), ["dithane", "fungisida", "penyakit", "jamur"], "kosong kembali ke bawaan");
+  assert.equal(modul.cocokKataKunci("Pengendalian penyakit: semprot DITHANE", ["dithane"]), true);
+  assert.equal(modul.cocokKataKunci("Pengendalian hama: semprot Sevin", ["dithane", "penyakit"]), false);
+  assert.equal(modul.cocokKataKunci(null, ["dithane"]), false);
+  assert.equal(modul.tindakanUntukPenyebab("Penyakit jamur daun"), "penyakit");
+  assert.equal(modul.tindakanUntukPenyebab("Busuk akar"), "penyakit");
+  assert.equal(modul.tindakanUntukPenyebab("Pertumbuhan terhambat"), "pupuk");
+  assert.equal(modul.tindakanUntukPenyebab("Serangan ulat"), "hama");
+  assert.equal(modul.tindakanUntukPenyebab("Tersiram banjir"), null, "penyebab tak dikenal tidak ditebak");
+  console.log("PASS kata kunci penyakit dari catatan dan pemasangan penyebab → tindakan");
   if (process.env.REKAP_UJI_FILTER === "1") return;
   await ujiDatabase(modul);
 }
@@ -84,6 +96,7 @@ async function ujiDatabase(modul: typeof import("../src/lib/rekap-kerja")) {
         { blokId: bs[0].id, tanggalAktivitas: "2026-12-11", siram: true, penyiangan: true, hama: true, pemangkasan: true },
         { blokId: bs[1].id, tanggalAktivitas: "2026-12-11", pupuk: true },
         { blokId: bs[0].id, tanggalAktivitas: "2026-12-14", siram: true },
+        { blokId: bs[0].id, tanggalAktivitas: "2026-11-20", siram: true, catatan: "Semprot fungisida" },
       ]);
       await tx.insert(schema.perpindahanBibit).values({ tanggal: "2026-12-12", bedengAsalId: beds[0].id, bedengTujuanId: beds[1].id, jumlah: 10 });
       const [snap] = await tx.insert(schema.laporanSnapshot).values({ nomorLaporan: "UJI-REKAP-SENTINEL", periodeMulai: "2026-12-01", periodeSelesai: "2026-12-12", cutoffTanggal: "2026-12-12", data: { tetap: "snapshot lama tidak diubah" } }).returning();
@@ -133,13 +146,21 @@ async function ujiDatabase(modul: typeof import("../src/lib/rekap-kerja")) {
     const m = await modul.susunRekapKerja({ ...f, jenis: "pemeliharaan" }, koneksi);
     assert.ok(Array.isArray(m.pemeliharaan), "rekap pemeliharaan wajib tersedia");
     assert.deepEqual(m.pemeliharaan[0], { blok: "RKA", hariTercatat: 2, hariTanpaCatatan: 10,
-      siram: 2, pupuk: 1, penyiangan: 1, hama: 1, pemangkasan: 1, kematian: 12, kejadianKematian: 2, baseline: 2 });
+      siram: 2, pupuk: 1, penyiangan: 1, hama: 1, penyakit: 0, pemangkasan: 1, kematian: 12, kejadianKematian: 2, baseline: 2,
+      terakhir: { pupuk: "2026-12-10", penyiangan: "2026-12-11", hama: "2026-12-11", penyakit: "2026-11-20", pemangkasan: "2026-12-11" },
+      hidupAkhir: d.produksi.filter((r: { blok: string }) => r.blok === "RKA").reduce((a: number, r: { hidup: number }) => a + r.hidup, 0) });
     assert.equal(m.rincianKematian.length, 2);
     assert.equal(m.rincianKegiatan.length, 2);
     assert.equal(m.rincianKegiatan[0].sumber, "baseline");
     assert.equal(m.rincianKematian.reduce((n, r) => n + r.jumlah, 0), 12);
     const kosong = await modul.susunRekapKerja({ ...f, mulai: "2026-12-12", jenis: "pemeliharaan" }, koneksi);
     assert.equal(kosong.pemeliharaan[0].hariTercatat, 0);
+    assert.equal(m.pemeliharaan[0].terakhir.penyakit, "2026-11-20", "terakhir penyakit dari catatan, juga sebelum periode");
+    assert.equal(m.pemeliharaan[0].penyakit, 0, "log sebelum periode tidak dihitung di periode");
+    assert.equal(m.pemeliharaan[0].terakhir.pupuk, "2026-12-10");
+    assert.equal(m.pemeliharaan[0].terakhir.pemangkasan, "2026-12-11");
+    assert.equal(m.pemeliharaan[0].hidupAkhir, d.produksi.filter((r: { blok: string }) => r.blok === "RKA").reduce((a: number, r: { hidup: number }) => a + r.hidup, 0));
+    assert.equal(m.jadwal.selang.pemangkasan, null, "pemangkasan tidak dinilai terlambat");
     assert.equal(kosong.pemeliharaan[0].hariTanpaCatatan, 1);
     assert.equal(kosong.produksi[0].hidup, d.produksi[0].hidup, "mulai tidak mengubah stok cutoff");
     const { komposisiSemuaBedeng } = await import("../src/lib/komposisi-bedeng");

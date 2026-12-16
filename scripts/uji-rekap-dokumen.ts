@@ -21,7 +21,7 @@ async function main() {
     assert.match(h, /table-header-group/);
     assert.match(h, /@media screen\s*\{\s*body\s*\{\s*min-width:\s*297mm/, 'Pratinjau A4 landscape di layar kecil harus bergeser horizontal, bukan memecah setiap huruf tabel');
     assert.match(h, /Total/);
-    assert.match(h, /Ringkasan per blok/);
+    assert.match(h, /Ringkasan per blok|Jadwal dan kondisi per blok/);
     assert.match(h, /class="kpi"/, 'halaman pertama memuat angka utama');
     assert.match(h, /Manajer &lt;uji&gt;/);
     assert.doesNotMatch(h, /Nonaktif|Supervisor B/);
@@ -38,6 +38,10 @@ async function main() {
   assert.match(maintenance, /Catatan &lt;uji&gt;/);
   assert.doesNotMatch(maintenance, /Subtotal/, 'satu baris per blok: subtotal identik tidak diulang');
   assert.match(maintenance, /Kalender kegiatan/);
+  assert.match(maintenance, /Jadwal dan kondisi per blok/);
+  assert.match(maintenance, /Laju kematian/);
+  assert.match(maintenance, /Status penanganan/);
+  assert.match(maintenance, /Pemangkasan \(tidak dinilai\)/);
   assert.match(maintenance, /Kematian per penyebab/);
   assert.doesNotMatch(maintenance, /Rincian kematian per bedeng/, 'rincian per bedeng hanya di lampiran');
   assert.match(maintenance, /Lampiran rincian tidak disertakan/);

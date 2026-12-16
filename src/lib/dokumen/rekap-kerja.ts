@@ -12,8 +12,8 @@ import 'server-only';
 import { escapeHtml as e, GAYA_CETAK } from '@/lib/pdf';
 import { KEADAAN, LABEL_KEADAAN } from '@/lib/keadaan-bedeng';
 import {
-  KEGIATAN_REKAP, nolProduksi,
-  type AngkaProduksi, type BarisProduksi, type DataRekapKerja, type KegiatanRekap, type OpsiDokumenRekap,
+  KEGIATAN_JADWAL, KEGIATAN_LOG, nolProduksi, tindakanUntukPenyebab,
+  type AngkaProduksi, type BarisPemeliharaan, type BarisProduksi, type DataRekapKerja, type KegiatanJadwal, type KegiatanLog, type OpsiDokumenRekap,
 } from '@/lib/rekap-kerja';
 
 /* ---------------- format ---------------- */
@@ -29,11 +29,11 @@ const tanggal = (x: string) => e(new Intl.DateTimeFormat('id-ID', { timeZone: 'A
 const tanggalPendek = (x: string) => e(new Intl.DateTimeFormat('id-ID', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(`${x}T00:00:00Z`)));
 const bulanTahun = (ym: string) => e(new Intl.DateTimeFormat('id-ID', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(`${ym}-01T00:00:00Z`)));
 
-const LABEL_KEGIATAN: Record<KegiatanRekap, string> = {
-  siram: 'Siram', pupuk: 'Pupuk', penyiangan: 'Penyiangan', hama: 'Pengendalian hama', pemangkasan: 'Pemangkasan',
+const LABEL_KEGIATAN: Record<KegiatanLog, string> = {
+  siram: 'Siram', pupuk: 'Pupuk', penyiangan: 'Penyiangan', hama: 'Pengendalian hama', penyakit: 'Pengendalian penyakit', pemangkasan: 'Pemangkasan',
 };
 /** Kode kalender; siram tidak berkode karena hampir harian — ditandai warna sel. */
-const KODE_KEGIATAN: Partial<Record<KegiatanRekap, string>> = { pupuk: 'P', penyiangan: 'G', hama: 'H', pemangkasan: 'K' };
+const KODE_KEGIATAN: Record<KegiatanJadwal, string> = { pupuk: 'P', penyiangan: 'G', hama: 'H', penyakit: 'D', pemangkasan: 'K' };
 
 function table(headers: string[], body: string, kelas = 'rincian') {
   return `<table class="${kelas}"><thead><tr>${headers.map(h => `<th scope="col">${e(h)}</th>`).join('')}</tr></thead><tbody>${body || `<tr><td colspan="${headers.length}">Tidak ada catatan sesuai filter.</td></tr>`}</tbody></table>`;
@@ -134,37 +134,79 @@ function isiProduksi(d: DataRekapKerja) {
 
 /* ---------------- pemeliharaan ---------------- */
 
+const selisihHari = (dari: string, sampai: string) =>
+  Math.round((Date.parse(`${sampai}T00:00:00Z`) - Date.parse(`${dari}T00:00:00Z`)) / 86400000);
+
+/** Terlambat = kegiatan terakhir (sampai cutoff) lebih lama dari selang di pengaturan, atau belum pernah. */
+function terlambat(d: DataRekapKerja, r: BarisPemeliharaan, g: KegiatanJadwal) {
+  const selang = d.jadwal.selang[g];
+  if (selang === null) return false;
+  const t = r.terakhir[g];
+  return t === null || selisihHari(t, d.filter.selesai) > selang;
+}
+
+/** Laju kematian periode: kematian ÷ (hidup per cutoff + kematian periode). */
+const laju = (mati: number, hidupAkhir: number) => (mati + hidupAkhir > 0 ? mati / (mati + hidupAkhir) * 100 : 0);
+/** Batas bulanan disesuaikan panjang periode (per 30 hari). */
+const batasUntuk = (d: DataRekapKerja, hari: number) =>
+  d.jadwal.batasKematianBulanan === null ? null : d.jadwal.batasKematianBulanan * hari / 30;
+const fmtPersen = (x: number) => `${x.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%`;
+
+function hariTanpaSiram(d: DataRekapKerja, blok: string) {
+  const hari = new Map<string, boolean>();
+  for (const l of d.rincianKegiatan) if (l.blok === blok) hari.set(l.tanggal, (hari.get(l.tanggal) ?? false) || l.siram);
+  return [...hari.values()].filter(s => !s).length;
+}
+
+function selKegiatan(d: DataRekapKerja, r: BarisPemeliharaan, g: KegiatanJadwal) {
+  const t = r.terakhir[g];
+  const telat = terlambat(d, r, g);
+  const kapan = t === null ? 'belum pernah' : `${tanggalPendek(t)} · ${e(fmt(selisihHari(t, d.filter.selesai)))} hr`;
+  return `<td class="jadwal${telat ? ' telat' : ''}"><b>${r[g] ? `${e(fmt(r[g]))}×` : '–'}</b> <span class="kecil">${kapan}${telat ? ' · <b>terlambat</b>' : ''}</span></td>`;
+}
+
 function ringkasanPemeliharaan(d: DataRekapKerja) {
   const hari = hariDalam(d.filter.mulai, d.filter.selesai).length;
   const rows = d.pemeliharaan;
-  const jml = (f: (r: typeof rows[number]) => number) => rows.reduce((a, r) => a + f(r), 0);
+  const jml = (f: (r: BarisPemeliharaan) => number) => rows.reduce((a, r) => a + f(r), 0);
   const tercatat = jml(r => r.hariTercatat);
+  const tanpaSiram = rows.map(r => hariTanpaSiram(d, r.blok));
+  const mati = jml(r => r.kematian);
+  const lajuTotal = laju(mati, jml(r => r.hidupAkhir));
+  const batas = batasUntuk(d, hari);
+  const blokLewatBatas = rows.filter(r => batas !== null && laju(r.kematian, r.hidupAkhir) > batas);
+  const telatPer = KEGIATAN_JADWAL.map(g => [g, rows.filter(r => terlambat(d, r, g)).length] as const);
+  const blokTelat = rows.filter(r => KEGIATAN_JADWAL.some(g => terlambat(d, r, g))).length;
   const kpi = kartuAngka([
-    { label: 'Hari-blok tercatat', nilai: n(tercatat), ket: `${persen(tercatat, hari * rows.length)} dari ${n(hari * rows.length)} hari-blok` },
-    { label: 'Pemupukan', nilai: n(jml(r => r.pupuk)), ket: 'hari-blok' },
-    { label: 'Penyiangan', nilai: n(jml(r => r.penyiangan)), ket: 'hari-blok' },
-    { label: 'Pengendalian hama', nilai: n(jml(r => r.hama)), ket: 'hari-blok' },
-    { label: 'Kematian', nilai: n(jml(r => r.kematian)), ket: `${n(jml(r => r.kejadianKematian))} kejadian` },
+    { label: 'Blok terlambat jadwal', nilai: n(blokTelat), ket: blokTelat ? telatPer.filter(([, x]) => x).map(([g, x]) => `${e(LABEL_KEGIATAN[g].toLowerCase())} ${x}`).join(' · ') : `dari ${n(rows.length)} blok, semua dalam selang` },
+    { label: 'Laju kematian', nilai: e(fmtPersen(lajuTotal)), ket: batas === null ? 'batas belum diatur' : `batas ${e(fmtPersen(batas))} untuk ${n(hari)} hari · ${blokLewatBatas.length ? `<b>${n(blokLewatBatas.length)} blok melewati</b>` : 'tidak ada blok melewati'}` },
+    { label: 'Kematian', nilai: n(mati), ket: `${n(jml(r => r.kejadianKematian))} kejadian` },
+    { label: 'Hari tanpa siram', nilai: n(tanpaSiram.reduce((a, x) => a + x, 0)), ket: `dari ${n(tercatat)} hari-blok tercatat` },
+    { label: 'Hari tanpa catatan', nilai: n(jml(r => r.hariTanpaCatatan)), ket: 'belum diketahui, bukan tidak dilakukan' },
   ]);
-  const vals = (r: typeof rows[number]) => [r.hariTercatat, r.hariTanpaCatatan, ...KEGIATAN_REKAP.map(k => r[k]), r.kematian, r.kejadianKematian];
-  const sum = new Array<number>(9).fill(0);
   let body = '';
-  for (const r of rows) {
-    const v = vals(r); v.forEach((x, i) => sum[i] += x);
-    body += `<tr>${td(e(r.blok))}${v.map(num).join('')}</tr>`;
-  }
-  body += `<tr class="total"><th scope="row">Total (hari-blok)</th>${sum.map(num).join('')}</tr>`;
-  return kpi + `<h3>Ringkasan per blok</h3><p class="ket-tabel">Hitungan hari per blok. Hari tanpa catatan: kegiatan belum diketahui, bukan tidak dilakukan.</p>` +
-    table(['Blok', 'Hari tercatat', 'Hari tanpa catatan', ...KEGIATAN_REKAP.map(k => LABEL_KEGIATAN[k]), 'Kematian (bibit)', 'Kejadian kematian'], body);
+  rows.forEach((r, i) => {
+    const l = laju(r.kematian, r.hidupAkhir);
+    const lewat = batas !== null && l > batas;
+    body += `<tr>${td(e(r.blok))}<td class="angka">${n(r.hariTercatat)}${r.hariTanpaCatatan ? ` <span class="redup">(${n(r.hariTanpaCatatan)} tanpa catatan)</span>` : ''}</td>${num(tanpaSiram[i])}` +
+      KEGIATAN_JADWAL.map(g => selKegiatan(d, r, g)).join('') +
+      `${num(r.kematian)}<td class="angka${lewat ? ' telat' : ''}">${r.kematian ? e(fmtPersen(l)) : '–'}${lewat ? ' <b>!</b>' : ''}</td></tr>`;
+  });
+  body += `<tr class="total"><th scope="row">Total</th>${num(tercatat)}${num(tanpaSiram.reduce((a, x) => a + x, 0))}` +
+    telatPer.map(([g, x]) => d.jadwal.selang[g] === null ? td(jml(r => r[g]) ? `${n(jml(r => r[g]))}×` : '–', 'tengah') : td(x ? `${n(x)} blok terlambat` : 'semua sesuai', 'tengah')).join('') +
+    `${num(mati)}<td class="angka">${e(fmtPersen(lajuTotal))}</td></tr>`;
+  const kepala = KEGIATAN_JADWAL.map(g => d.jadwal.selang[g] === null ? `${LABEL_KEGIATAN[g]} (tidak dinilai)` : `${LABEL_KEGIATAN[g]} (≤ ${d.jadwal.selang[g]} hr)`);
+  return kpi + `<h3>Jadwal dan kondisi per blok</h3><p class="ket-tabel">Tiap kegiatan: jumlah hari dalam periode · tanggal terakhir sampai cutoff · jaraknya ke cutoff. <b>Terlambat</b> bila jarak melebihi selang di Pengaturan. Pengendalian penyakit dibaca dari kata kunci catatan (${e(d.jadwal.kataKunciPenyakit.join(', '))}). Laju kematian = kematian periode ÷ (hidup per cutoff + kematian periode).</p>` +
+    table(['Blok', 'Hari tercatat', 'Hari tanpa siram', ...kepala, 'Kematian (bibit)', 'Laju kematian'], body, 'rincian ringkas-pemeliharaan');
 }
 
 function kalenderKegiatan(d: DataRekapKerja) {
   const blok = blokTerpilih(d).map(b => b.kode);
-  const peta = new Map<string, Record<KegiatanRekap, boolean>>();
+  const peta = new Map<string, Record<KegiatanLog, boolean>>();
   for (const l of d.rincianKegiatan) {
     const k = `${l.blok}|${l.tanggal}`;
-    const v = peta.get(k) ?? { siram: false, pupuk: false, penyiangan: false, hama: false, pemangkasan: false };
-    for (const g of KEGIATAN_REKAP) v[g] ||= l[g];
+    const v = peta.get(k) ?? { siram: false, pupuk: false, penyiangan: false, hama: false, penyakit: false, pemangkasan: false };
+    for (const g of KEGIATAN_LOG) v[g] ||= l[g];
     peta.set(k, v);
   }
   const perBulan = new Map<string, string[]>();
@@ -178,29 +220,51 @@ function kalenderKegiatan(d: DataRekapKerja) {
     const isi = blok.map(b => `<tr><th scope="row" class="kal-blok">${e(b)}</th>${hari.map(h => {
       const v = peta.get(`${b}|${h}`);
       if (!v) return '<td class="kal-kosong">·</td>';
-      const kode = (Object.keys(KODE_KEGIATAN) as KegiatanRekap[]).filter(g => v[g]).map(g => KODE_KEGIATAN[g]).join('');
+      const kode = KEGIATAN_JADWAL.filter(g => v[g]).map(g => KODE_KEGIATAN[g]).join('');
       return `<td class="${v.siram ? 'kal-siram' : 'kal-ada'}">${kode}</td>`;
     }).join('')}</tr>`).join('');
     html += `<h4>${bulanTahun(ym)}</h4><table class="kalender"><thead>${kepala}</thead><tbody>${isi}</tbody></table>`;
   }
   return `<h3>Kalender kegiatan</h3>
-    <p class="ket-tabel legenda"><span class="kotak kal-siram"></span> disiram &nbsp; <span class="kotak kal-ada"></span> tercatat tanpa siram &nbsp; <span class="kotak kal-kosong"></span> tidak ada catatan (belum diketahui) &nbsp;·&nbsp; <b>P</b> pupuk &nbsp; <b>G</b> penyiangan gulma &nbsp; <b>H</b> pengendalian hama &nbsp; <b>K</b> pemangkasan</p>${html}`;
+    <p class="ket-tabel legenda"><span class="kotak kal-siram"></span> disiram &nbsp; <span class="kotak kal-ada"></span> tercatat, <b>tidak disiram</b> &nbsp; <span class="kotak kal-kosong"></span> tidak ada catatan (belum diketahui) &nbsp;·&nbsp; ${KEGIATAN_JADWAL.map(g => `<b>${KODE_KEGIATAN[g]}</b> ${e(LABEL_KEGIATAN[g].toLowerCase())}`).join(' &nbsp; ')}</p>${html}`;
+}
+
+function lajuMingguan(d: DataRekapKerja) {
+  const hari = hariDalam(d.filter.mulai, d.filter.selesai);
+  if (hari.length <= 7) return '';
+  const minggu: string[][] = [];
+  for (let i = 0; i < hari.length; i += 7) minggu.push(hari.slice(i, i + 7));
+  const rows = d.pemeliharaan;
+  const perSel = (blok: string | null, m: string[]) => d.rincianKematian
+    .filter(k => (blok === null || k.blok === blok) && k.tanggal >= m[0] && k.tanggal <= m[m.length - 1]).reduce((a, k) => a + k.jumlah, 0);
+  const sel = (mati: number, hidup: number, hariMinggu: number) => {
+    if (!mati) return '<td class="angka">–</td>';
+    const l = laju(mati, hidup); const b = batasUntuk(d, hariMinggu);
+    const lewat = b !== null && l > b;
+    return `<td class="angka${lewat ? ' telat' : ''}">${e(fmtPersen(l))}<span class="kecil">${e(fmt(mati))} bibit</span></td>`;
+  };
+  const hidupTotal = rows.reduce((a, r) => a + r.hidupAkhir + r.kematian, 0);
+  let body = rows.map(r => `<tr>${td(e(r.blok))}${minggu.map(m => sel(perSel(r.blok, m), r.hidupAkhir + r.kematian - perSel(r.blok, m), m.length)).join('')}</tr>`).join('');
+  body += `<tr class="total"><th scope="row">Total</th>${minggu.map(m => sel(perSel(null, m), hidupTotal - perSel(null, m), m.length)).join('')}</tr>`;
+  const b7 = batasUntuk(d, 7);
+  return `<h3>Laju kematian per minggu</h3><p class="ket-tabel">Kematian minggu itu ÷ (bibit hidup per cutoff + kematian periode).${b7 === null ? '' : ` Sel merah melewati batas ${e(fmtPersen(b7))} per 7 hari.`}</p>` +
+    table(['Blok', ...minggu.map(m => `${tanggalPendek(m[0])} – ${tanggalPendek(m[m.length - 1])}`)], body, 'rincian mingguan');
 }
 
 function catatanKegiatan(d: DataRekapKerja) {
-  const grup = new Map<string, { blok: string; tanggal: string }[]>();
+  const grup = new Map<string, { blok: string; tanggal: string; penyakit: boolean }[]>();
   for (const l of d.rincianKegiatan) {
     if (!l.catatan) continue;
-    grup.set(l.catatan, [...(grup.get(l.catatan) ?? []), { blok: l.blok, tanggal: l.tanggal }]);
+    grup.set(l.catatan, [...(grup.get(l.catatan) ?? []), { blok: l.blok, tanggal: l.tanggal, penyakit: l.penyakit }]);
   }
   if (grup.size === 0) return '';
   const body = [...grup.entries()].sort((a, b) => b[1].length - a[1].length).map(([teks, ada]) => {
     const perBlok = new Map<string, string[]>();
     for (const x of ada) perBlok.set(x.blok, [...(perBlok.get(x.blok) ?? []), x.tanggal]);
     const kapan = [...perBlok.entries()].map(([b, t]) => `<b>${e(b)}</b> ${t.map(tanggalPendek).join(', ')}`).join('; ');
-    return `<tr>${td(e(teks))}${num(ada.length)}${td(kapan)}</tr>`;
+    return `<tr><td>${e(teks)}${ada[0].penyakit ? ' <span class="label-d">D</span>' : ''}</td>${num(ada.length)}${td(kapan)}</tr>`;
   }).join('');
-  return `<h3>Catatan kegiatan</h3><p class="ket-tabel">Isi kolom catatan log pemeliharaan (mis. pengendalian penyakit), dikelompokkan per isi catatan.</p>` +
+  return `<h3>Catatan kegiatan</h3><p class="ket-tabel">Isi kolom catatan log pemeliharaan, dikelompokkan per isi. <span class="label-d">D</span> = dihitung sebagai pengendalian penyakit karena memuat kata kunci.</p>` +
     table(['Catatan', 'Hari-blok', 'Blok dan tanggal'], body, 'rincian catatan-kegiatan');
 }
 
@@ -212,9 +276,23 @@ function kematianPerPenyebab(d: DataRekapKerja) {
     v.kejadian++; v.jumlah += k.jumlah; v.blok.add(k.blok);
     grup.set(kunci, v);
   }
+  const penanganan = (penyebab: string, blok: Set<string>) => {
+    const g = tindakanUntukPenyebab(penyebab === 'Tidak tercatat' ? null : penyebab);
+    if (g === null) return [td('<span class="redup">tidak dipasangkan</span>'), td('–')];
+    const rows = d.pemeliharaan.filter(r => blok.has(r.blok));
+    if (g === 'siram') {
+      const kurang = rows.filter(r => hariTanpaSiram(d, r.blok) > 0).map(r => r.blok);
+      return [td(e(LABEL_KEGIATAN[g])), td(kurang.length ? `ada hari tanpa siram: <b>${e(kurang.join(', '))}</b>` : 'disiram setiap hari tercatat')];
+    }
+    const telat = rows.filter(r => terlambat(d, r, g)).map(r => r.blok);
+    const status = d.jadwal.selang[g] === null ? 'selang tidak diatur'
+      : telat.length ? `<span class="teks-telat">terlambat: <b>${e(telat.join(', '))}</b></span>` : `semua blok terdampak dalam selang ${n(d.jadwal.selang[g]!)} hari`;
+    return [td(e(LABEL_KEGIATAN[g])), td(status)];
+  };
   const body = [...grup.entries()].sort((a, b) => b[1].jumlah - a[1].jumlah)
-    .map(([p, v]) => `<tr>${td(e(p))}${num(v.kejadian)}${num(v.jumlah)}${td(e([...v.blok].join(', ')))}</tr>`).join('');
-  return `<h3>Kematian per penyebab</h3>` + table(['Penyebab', 'Kejadian', 'Jumlah (bibit)', 'Blok'], body);
+    .map(([p, v]) => `<tr>${td(e(p))}${num(v.kejadian)}${num(v.jumlah)}${td(e([...v.blok].join(', ')))}${penanganan(p, v.blok).join('')}</tr>`).join('');
+  return `<h3>Kematian per penyebab dan penanganannya</h3><p class="ket-tabel">Tindakan terkait dipasangkan dari teks penyebab (mis. jamur/busuk → pengendalian penyakit, terhambat → pemupukan). Status memakai tanggal terakhir sampai cutoff dan selang di Pengaturan.</p>` +
+    table(['Penyebab', 'Kejadian', 'Jumlah (bibit)', 'Blok terdampak', 'Tindakan terkait', 'Status penanganan'], body);
 }
 
 /* ---------------- bagian bersama ---------------- */
@@ -246,8 +324,8 @@ function lampiran(d: DataRekapKerja, opsi: OpsiDokumenRekap) {
   }
   let html = `<div class="lampiran"><h2 class="bagian">Lampiran rincian</h2>`;
   if (pemeliharaan) {
-    html += `<h3>Rincian kegiatan</h3>` + table(['Blok', 'Tanggal', ...KEGIATAN_REKAP.map(k => LABEL_KEGIATAN[k]), 'Sumber', 'Nomor form', 'Catatan'], d.rincianKegiatan.map(r =>
-      `<tr>${td(e(r.blok))}${td(tanggal(r.tanggal))}${KEGIATAN_REKAP.map(k => td(r[k] ? 'Ya' : '–', 'tengah')).join('')}${td(e(r.sumber))}${td(e(r.nomorForm ?? '—'))}${td(e(r.catatan ?? '—'))}</tr>`).join(''));
+    html += `<h3>Rincian kegiatan</h3>` + table(['Blok', 'Tanggal', ...KEGIATAN_LOG.map(k => LABEL_KEGIATAN[k]), 'Sumber', 'Nomor form', 'Catatan'], d.rincianKegiatan.map(r =>
+      `<tr>${td(e(r.blok))}${td(tanggal(r.tanggal))}${KEGIATAN_LOG.map(k => td(r[k] ? 'Ya' : '–', 'tengah')).join('')}${td(e(r.sumber))}${td(e(r.nomorForm ?? '—'))}${td(e(r.catatan ?? '—'))}</tr>`).join(''));
     html += `<h3>Rincian kematian per bedeng</h3>` + table(['Blok', 'Bedeng', 'Tanggal', 'Jumlah (bibit)', 'Sumber', 'Penyebab'], d.rincianKematian.map(r =>
       `<tr>${td(e(r.blok))}${td(e(r.bedeng))}${td(tanggal(r.tanggal))}${num(r.jumlah)}${td(e(r.sumber))}${td(e(r.penyebab ?? 'Tidak tercatat'))}</tr>`).join(''));
   }
@@ -265,7 +343,7 @@ export function rekapKerjaKeHtml(d: DataRekapKerja, opsi: OpsiDokumenRekap = { l
   const blok = f.blok === null ? 'Semua blok' : `Blok ${e(f.blok)}`;
   const ringkasan = f.jenis === 'produksi' ? ringkasanProduksi(d) : ringkasanPemeliharaan(d);
   const rincian = f.jenis === 'produksi' ? isiProduksi(d)
-    : `<h2 class="bagian">Rincian kegiatan &amp; kematian</h2>${kalenderKegiatan(d)}${catatanKegiatan(d)}${kematianPerPenyebab(d)}`;
+    : `<h2 class="bagian">Rincian kegiatan &amp; kematian</h2>${kalenderKegiatan(d)}${lajuMingguan(d)}${kematianPerPenyebab(d)}${catatanKegiatan(d)}`;
   const peringatan = d.produksi.flatMap(r => r.janggal.map(s => `<li>${e(r.blok)} / ${e(r.klon ?? 'Klon belum diketahui')}: ${e(s)}</li>`)).join('');
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rekap ${e(f.jenis)} — laporan kerja</title><style>${GAYA_CETAK}
     @page { size: A4 landscape; margin: 10mm 10mm 16mm; }
@@ -296,6 +374,13 @@ export function rekapKerjaKeHtml(d: DataRekapKerja, opsi: OpsiDokumenRekap = { l
     tr.subtotal th, tr.subtotal td { background:#e6ece7 !important; color:#000; font-weight:bold; }
     tr.total th, tr.total td { background:#d3e0d5 !important; color:#000; font-weight:bold; border-top:1.5px solid #2f5d3a; }
     tr.redup-baris td, .redup { color:#777; font-style:italic; }
+    .kecil { font-size:6.8pt; color:#555; font-weight:normal; } table.mingguan .kecil { display:block; }
+    td.jadwal, table.ringkas-pemeliharaan tr.total th { white-space:nowrap; }
+    table.rincian td.telat { background:#fbe3e0 !important; color:#8b1a10; } td.telat .kecil { color:#8b1a10; }
+    .teks-telat { color:#8b1a10; }
+    .label-d { display:inline-block; border:.6px solid #2f5d3a; color:#2f5d3a; font-size:6.5pt; font-weight:bold; padding:0 1mm; border-radius:.8mm; }
+    table.ringkas-pemeliharaan th, table.ringkas-pemeliharaan td { font-size:7.6pt; padding:.9mm 1.3mm; }
+    table.mingguan td.angka .kecil { text-align:right; }
     table.catatan-kegiatan td:first-child { width:28%; } table.catatan-kegiatan td:nth-child(2) { width:8%; }
     table.kalender { table-layout:fixed; margin:0 0 2mm; }
     table.kalender th, table.kalender td { border:.6px solid #b9c4bb; font-size:6.8pt; padding:.6mm 0; text-align:center; }

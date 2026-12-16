@@ -32,6 +32,12 @@ const JUMLAH_BEDENG = { A: 38, B: 38, C: 38, D: 38, E: 38, F: 38, G: 37, H: 37 }
 
 const PENGATURAN = [
   ["target_salur_kontrak", "2000000", "Target bibit tersalur s.d. Desember 2026. Penyebut KPI realisasi penyaluran."],
+  ["selang_pupuk_hari", "65", "Rekap pemeliharaan: blok terlambat pupuk bila pemupukan terakhir lebih dari sekian hari. Ritme lapangan ±60 hari."],
+  ["selang_penyiangan_hari", "35", "Rekap pemeliharaan: selang maksimum penyiangan. Ritme lapangan ±31 hari."],
+  ["selang_hama_hari", "35", "Rekap pemeliharaan: selang maksimum pengendalian hama. Ritme lapangan ±31 hari."],
+  ["selang_penyakit_hari", "35", "Rekap pemeliharaan: selang maksimum pengendalian penyakit (dibaca dari catatan). Ritme lapangan ±31 hari."],
+  ["kata_kunci_penyakit", "dithane, fungisida, penyakit, jamur", "Catatan log pemeliharaan yang memuat salah satu kata ini dihitung sebagai pengendalian penyakit."],
+  ["batas_kematian_bulanan", "3", "Rekap pemeliharaan: blok ditandai bila laju kematian melebihi persen ini per 30 hari."],
   ["proyeksi_capaian", "2000000", "Proyeksi capaian s.d. Desember 2026 yang ditampilkan di dashboard dan laporan. Angka tetap, ditetapkan manajemen."],
   ["jumlah_penyambung", "60", "Tenaga penyambung aktif."],
   ["laju_sambung_per_orang", "300", "ASUMSI sambungan/orang/hari — perlu diverifikasi (PRD §17)."],

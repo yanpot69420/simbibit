@@ -34,6 +34,15 @@ function sah(kunci: string, nilai: string): string | null {
       return `${def.label} harus angka antara 0 dan 1 (mis. 0.85).`;
     }
   }
+  if (def.jenis === "persen") {
+    const n = Number(v.replace(",", "."));
+    if (!/^\d+([.,]\d+)?$/.test(v) || n <= 0 || n > 100) {
+      return `${def.label} harus persen antara 0 dan 100 (mis. 3 atau 2,5).`;
+    }
+  }
+  if (def.jenis === "teks" && kunci === "kata_kunci_penyakit" && !v.split(",").some(x => x.trim().length >= 3)) {
+    return `${def.label} minimal satu kata kunci (3 huruf atau lebih).`;
+  }
   if (def.jenis === "tanggal" && !/^\d{4}-\d{2}-\d{2}$/.test(v)) {
     return `${def.label} harus format YYYY-MM-DD.`;
   }
