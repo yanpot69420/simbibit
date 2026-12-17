@@ -511,6 +511,11 @@ function lampiran(d: DataRekapKerja, opsi: OpsiDokumenRekap) {
 
 /* ---------------- dokumen ---------------- */
 
+/** Judul dokumen per jenis — dipakai judul halaman, <title> dan footer PDF. */
+export function judulRekap(jenis: DataRekapKerja['filter']['jenis']): string {
+  return jenis === 'produksi' ? 'Rekapitulasi Rekam Produksi Benih' : 'Rekap Pemeliharaan';
+}
+
 export function rekapKerjaKeHtml(d: DataRekapKerja, opsi: OpsiDokumenRekap = { lampiran: false }): string {
   const f = d.filter;
   const waktu = e(new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Makassar', dateStyle: 'long', timeStyle: 'short', hour12: false }).format(new Date(d.dibuatPada)));
@@ -519,7 +524,7 @@ export function rekapKerjaKeHtml(d: DataRekapKerja, opsi: OpsiDokumenRekap = { l
   const rincian = f.jenis === 'produksi' ? isiProduksi(d)
     : `<h2 class="bagian">Rincian kegiatan &amp; kematian</h2>${survivalBedeng(d)}${kalenderKegiatan(d)}${lajuMingguan(d)}${kematianPerPenyebab(d)}${catatanKegiatan(d)}`;
   const peringatan = d.produksi.flatMap(r => r.janggal.map(s => `<li>${e(r.blok)} / ${e(r.klon ?? 'Klon belum diketahui')}: ${e(s)}</li>`)).join('');
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rekap ${e(f.jenis)} — laporan kerja</title><style>${GAYA_CETAK}
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(judulRekap(f.jenis))} — laporan kerja</title><style>${GAYA_CETAK}
     @page { size: A4 landscape; margin: 10mm 10mm 16mm; }
     body { font-size:9pt; padding:8mm; color:#1b1f1c; }
     .kop { display:flex; justify-content:space-between; align-items:flex-end; text-align:left; border-bottom:2.5px solid #2f5d3a; padding-bottom:2mm; margin-bottom:3mm; }
@@ -588,7 +593,7 @@ export function rekapKerjaKeHtml(d: DataRekapKerja, opsi: OpsiDokumenRekap = { l
     <div class="kop"><div><div class="nama">${e(d.kontraktor ?? 'Nama perusahaan belum diatur')}</div>
       <div class="alamat">Persemaian Benih Kakao Sambung Pucuk — Desa Alebo, Kecamatan Konda, Konawe Selatan</div></div>
       <div class="kanan">Dibuat ${waktu} WITA</div></div>
-    <div class="judul"><h1>REKAP ${e(f.jenis.toUpperCase())}</h1><span class="status">LAPORAN KERJA — TIDAK TERKUNCI</span></div>
+    <div class="judul"><h1>${e(judulRekap(f.jenis).toUpperCase())}</h1><span class="status">LAPORAN KERJA — TIDAK TERKUNCI</span></div>
     <div class="meta">Periode <b>${tanggal(f.mulai)} – ${tanggal(f.selesai)}</b> · cutoff ${tanggal(f.selesai)} · <b>${blok}</b></div>
     <p class="catatan-kaki atas">Laporan kerja ini angka live: input atau koreksi historis dapat mengubah cetak ulang. Tidak bernomor resmi dan tidak menggantikan laporan mingguan yang terkunci. Sumber: catatan tahap, log pemeliharaan, kematian dan mutasi menurut tanggal aktivitas; baseline adalah rekonstruksi, bukan form asli.${d.penandaTangan.length === 0 ? ' Nama penanda tangan diisi tangan: personel aktif (manager/supervisor) belum tercatat di Master personel.' : ''}</p>
     ${ringkasan}

@@ -3,7 +3,7 @@ import { db } from '@/db';
 import { auditLog } from '@/db/schema';
 import type { Sesi } from '@/lib/auth';
 import { FilterRekapTidakSah, opsiDokumenRekap, parseFilterRekap, susunRekapKerja } from '@/lib/rekap-kerja';
-import { rekapKerjaKeHtml } from '@/lib/dokumen/rekap-kerja';
+import { judulRekap, rekapKerjaKeHtml } from '@/lib/dokumen/rekap-kerja';
 import { htmlKePdf } from '@/lib/pdf';
 
 /** Sesi diperiksa route sebelum masuk sini. Executor injectable untuk uji PostgreSQL nyata. */
@@ -19,7 +19,7 @@ export async function layaniCetakRekap(request: Request, sesi: Sesi, koneksi: ty
       ...headers, 'content-type': 'text/html; charset=utf-8',
       'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
     } });
-    const pdf = await htmlKePdf(html, { landscape: true, margin: '10mm', footer: `Rekap ${f.jenis} — LAPORAN KERJA — TIDAK TERKUNCI` });
+    const pdf = await htmlKePdf(html, { landscape: true, margin: '10mm', footer: `${judulRekap(f.jenis)} — LAPORAN KERJA — TIDAK TERKUNCI` });
     // Audit setelah render sukses, untuk seluruh peran. Tidak pernah menyentuh snapshot.
     await koneksi.insert(auditLog).values({ aksi: 'cetak', tabel: 'rekap_kerja', userId: sesi.userId,
       ringkasan: `Cetak rekap ${f.jenis} ${f.mulai}–${f.selesai}, blok ${f.blok ?? 'semua'}${opsi.lampiran ? ', dengan lampiran' : ''} (laporan kerja tidak terkunci)`,
