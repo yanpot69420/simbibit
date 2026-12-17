@@ -15,7 +15,7 @@ async function main() {
   const maintenance = mod.rekapKerjaKeHtml(fixture.maintenance);
   const maintenanceLampiran = mod.rekapKerjaKeHtml(fixture.maintenance, { lampiran: true });
   for (const h of [html, maintenance]) {
-    assert.match(h, /LAPORAN KERJA — TIDAK TERKUNCI/);
+    assert.match(h, /Laporan kerja ini angka live/);
     assert.match(h, /WITA/);
     assert.match(h, /A4 landscape/);
     assert.match(h, /table-header-group/);

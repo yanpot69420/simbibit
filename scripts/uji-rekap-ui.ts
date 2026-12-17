@@ -37,7 +37,7 @@ async function main() {
     assert.equal(q.get('selesai'), data.filter.selesai);
     const iframe = nodes.find(n => n.type === 'iframe')!;
     assert.equal(iframe.props.sandbox, '');
-    assert.match(String(iframe.props.srcDoc), /LAPORAN KERJA — TIDAK TERKUNCI/);
+    assert.match(String(iframe.props.srcDoc), /Laporan kerja ini angka live/);
     assert.match(String(iframe.props.srcDoc), /356/);
   }
   const page = await readFile('src/app/(app)/laporan/rekap/page.tsx', 'utf8');

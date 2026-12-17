@@ -189,7 +189,7 @@ async function ujiDatabase(modul: typeof import("../src/lib/rekap-kerja")) {
       assert.equal(preview.status, 200);
       assert.match(preview.headers.get("content-type")!, /text\/html/);
       assert.equal(preview.headers.get("cache-control"), "no-store");
-      assert.match(await preview.text(), /LAPORAN KERJA — TIDAK TERKUNCI/);
+      assert.match(await preview.text(), /Laporan kerja ini angka live/);
       const auditsBefore = await koneksi.select().from(schema.auditLog);
       assert.equal(auditsBefore.length, us.indexOf(u), "preview tidak mengaudit");
       const bad = await handler.layaniCetakRekap(new Request(`${base}&mulai=2026-04-31`), sesi, koneksi);

@@ -532,7 +532,6 @@ export function rekapKerjaKeHtml(d: DataRekapKerja, opsi: OpsiDokumenRekap = { l
     .kop .kanan { text-align:right; font-size:8.5pt; color:#444; }
     .judul { display:flex; align-items:center; gap:4mm; margin:0 0 1.5mm; }
     h1 { text-align:left; text-decoration:none; font-size:15pt; margin:0; letter-spacing:.5px; }
-    .status { border:1.2px solid #8a5a00; color:#8a5a00; padding:.6mm 2.5mm; font-size:7.5pt; font-weight:bold; border-radius:1mm; letter-spacing:.4px; }
     .meta { font-size:8.5pt; color:#333; margin-bottom:3mm; } .meta b { color:#000; }
     h2.bagian { font-size:12pt; text-align:left; color:#2f5d3a; border-bottom:1px solid #2f5d3a; padding-bottom:1mm; margin:5mm 0 3mm; break-after:avoid; page-break-after:avoid; }
     /* Hanya lampiran yang dipaksa mulai di halaman baru. Rincian menyambung
@@ -593,7 +592,7 @@ export function rekapKerjaKeHtml(d: DataRekapKerja, opsi: OpsiDokumenRekap = { l
     <div class="kop"><div><div class="nama">${e(d.kontraktor ?? 'Nama perusahaan belum diatur')}</div>
       <div class="alamat">Persemaian Benih Kakao Sambung Pucuk — Desa Alebo, Kecamatan Konda, Konawe Selatan</div></div>
       <div class="kanan">Dibuat ${waktu} WITA</div></div>
-    <div class="judul"><h1>${e(judulRekap(f.jenis).toUpperCase())}</h1><span class="status">LAPORAN KERJA — TIDAK TERKUNCI</span></div>
+    <div class="judul"><h1>${e(judulRekap(f.jenis).toUpperCase())}</h1></div>
     <div class="meta">Periode <b>${tanggal(f.mulai)} – ${tanggal(f.selesai)}</b> · cutoff ${tanggal(f.selesai)} · <b>${blok}</b></div>
     <p class="catatan-kaki atas">Laporan kerja ini angka live: input atau koreksi historis dapat mengubah cetak ulang. Tidak bernomor resmi dan tidak menggantikan laporan mingguan yang terkunci. Sumber: catatan tahap, log pemeliharaan, kematian dan mutasi menurut tanggal aktivitas; baseline adalah rekonstruksi, bukan form asli.${d.penandaTangan.length === 0 ? ' Nama penanda tangan diisi tangan: personel aktif (manager/supervisor) belum tercatat di Master personel.' : ''}</p>
     ${ringkasan}
