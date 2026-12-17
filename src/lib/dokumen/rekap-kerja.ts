@@ -156,7 +156,7 @@ function ringkasanProduksi(d: DataRekapKerja) {
   for (const { b, rows, s } of perBlok) {
     const klon = [...new Set(rows.map(r => r.klon).filter((k): k is string => k !== null))];
     body += `<tr>${td(e(b.kode))}${td(klon.length ? e(klon.join(', ')) : '<span class="redup">belum diketahui</span>')}` +
-      `<td class="angka">${n(s.bedeng)}${s.tanpaCatatan ? ` <span class="redup">(${n(s.tanpaCatatan)} tanpa catatan)</span>` : ''}</td>` +
+      `<td class="angka">${n(s.bedeng)}</td>` +
       depan.tampil.map(k => num(k.nilai(s))).join('') + selHidup(s, true) + selSurvival(s, true) +
       belakang.tampil.map(k => num(k.nilai(s))).join('') + '</tr>';
   }
