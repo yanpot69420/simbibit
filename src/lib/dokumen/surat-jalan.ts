@@ -94,6 +94,7 @@ export function suratJalanKeHtml(d: DataSuratJalan): string {
   </tr>
 </table>
 
+<div class="penutup">
 <p style="margin:3mm 0">Bibit di atas dimuat dalam keadaan baik untuk diserahkan kepada kelompok tani penerima.</p>
 
 <table class="ttd">
@@ -112,6 +113,7 @@ export function suratJalanKeHtml(d: DataSuratJalan): string {
     </td>
   </tr>
 </table>
+</div>
 
 <p class="catatan-kaki">Rangkap 3 — arsip persemaian, sopir, dan kelompok tani. Dihasilkan oleh SIMBIBIT.</p>
 </body></html>`;

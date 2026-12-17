@@ -104,9 +104,17 @@ export function escapeHtml(s: string | number | null | undefined): string {
     .replace(/'/g, "&#39;");
 }
 
-/** Gaya bersama semua dokumen cetak. */
+/**
+ * Gaya bersama semua dokumen cetak.
+ *
+ * `@page` sengaja TIDAK memuat margin. Margin halaman milik htmlKePdf (opsi
+ * `margin`, dan 18 mm di bawah bila ada footer). Margin di CSS @page menang
+ * atas opsi itu di Chromium — `margin: 0` yang dulu ada di sini membuat BAST,
+ * surat jalan, dan laporan mingguan tercetak menempel ke tepi kertas dan
+ * nomor halaman menimpa baris terakhir.
+ */
 export const GAYA_CETAK = `
-  @page { size: A4; margin: 0; }
+  @page { size: A4; }
   /* Dokumen cetak selalu terang. Tanpa ini, pratinjau HTML ikut mode gelap
      browser dan tampak berbeda dari hasil cetaknya. */
   :root { color-scheme: light; }
@@ -129,18 +137,20 @@ export const GAYA_CETAK = `
   .kanan { text-align: right; }
   table { width: 100%; border-collapse: collapse; }
   table.rincian { margin: 3mm 0; }
-  table.rincian th, table.rincian td { border: 1px solid #000; padding: 1.6mm 2mm; font-size: 10pt; }
+  table.rincian th, table.rincian td { border: 1px solid #000; padding: 1.2mm 2mm; font-size: 10pt; }
   table.rincian th { background: #ececec; text-align: center; font-weight: bold; }
   table.rincian td.angka { text-align: right; font-variant-numeric: tabular-nums; }
   table.pihak td { vertical-align: top; padding: .4mm 0; font-size: 10.5pt; }
-  /* Blok tanda tangan tidak boleh terbelah antar halaman — nama saksi yang
-     tercecer sendirian di halaman berikutnya membuat dokumen tampak cacat. */
   /* Blok tanda tangan tidak boleh terbelah antar halaman — nama saksi yang
      tercecer sendirian di halaman berikutnya membuat dokumen tampak cacat.
      Ketiga pihak diletakkan pada satu baris agar muat di satu halaman. */
   .ttd { width: 100%; margin-top: 5mm; page-break-inside: avoid; break-inside: avoid; }
   .ttd td { text-align: center; vertical-align: top; font-size: 10pt; padding: 0 3mm; }
-  .ttd .ruang { height: 20mm; }
+  .ttd .ruang { height: 17mm; }
+  /* Kalimat penutup ikut bersama tanda tangan. Bila isi terlalu panjang, yang
+     pindah ke halaman berikutnya adalah penutup + tanda tangan sekaligus —
+     halaman yang hanya berisi tanda tangan tanpa kalimat apa pun tidak sah dibaca. */
+  .penutup { break-inside: avoid; page-break-inside: avoid; }
   .ttd .nama { border-bottom: 1px solid #000; display: inline-block; min-width: 42mm; }
   .ttd .jabatan { font-size: 8.5pt; }
   .catatan-kaki { margin-top: 5mm; font-size: 8pt; color: #444; }

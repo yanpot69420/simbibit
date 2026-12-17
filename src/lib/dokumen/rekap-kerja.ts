@@ -22,6 +22,7 @@ const fmt = (x: number) => x.toLocaleString('id-ID');
 /** Angka nol ditulis "–" supaya angka yang berarti menonjol. */
 const n = (x: number) => (x === 0 ? '–' : e(fmt(x)));
 const td = (s: string, kelas = '') => `<td${kelas ? ` class="${kelas}"` : ''}>${s}</td>`;
+const fmtSatu = (x: number) => x.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const num = (x: number) => `<td class="angka">${n(x)}</td>`;
 const persen = (a: number, b: number) =>
   b > 0 ? `${(a / b * 100).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : '–';
@@ -71,65 +72,143 @@ const hanyaKosong = (r: BarisProduksi) =>
   r.klon === null && r.tanpaCatatan === r.bedeng && r.semaiKumulatif === 0 && r.sambungKumulatif === 0 &&
   r.kematianPeriode === 0 && r.hidup === 0 && r.tersalur === 0 && r.baseline === 0;
 
+type KolomAngka = { judul: string; nilai: (r: AngkaProduksi) => number };
+
+/**
+ * Kolom yang kosong di SEMUA baris tidak dicetak; namanya disebut di keterangan
+ * supaya pembaca tahu kolom itu ada dan nol, bukan lupa dihitung. Semua angka
+ * produksi ≥ 0, jadi total nol berarti setiap baris nol.
+ */
+function pisahKolom(kolom: KolomAngka[], total: AngkaProduksi) {
+  return {
+    tampil: kolom.filter(k => k.nilai(total) !== 0),
+    sembunyi: kolom.filter(k => k.nilai(total) === 0).map(k => k.judul),
+  };
+}
+const ketSembunyi = (s: string[]) =>
+  s.length ? ` Kolom yang nol di semua baris tidak dicetak: <b>${e(s.join(', '))}</b>.` : '';
+
+/** Batang mini di sel tabel: panjang relatif terhadap nilai terbesar di kolom itu. */
+function batangMini(nilai: number, maks: number) {
+  const w = maks > 0 && nilai > 0 ? Math.max(1, nilai / maks * 112) : 0;
+  return `<svg class="mini" viewBox="0 0 112 8" aria-hidden="true"><rect width="${w.toFixed(1)}" height="8" rx="1.5" fill="#2f5d3a"/></svg>`;
+}
+
+/**
+ * Skala survival mini: lintasan lo–100%, garis tegak = target, titik = nilai.
+ * Di bawah target digambar × (bukan hanya merah) agar terbaca di cetakan
+ * hitam-putih — sama dengan sebaran di rekap pemeliharaan.
+ */
+function skalaSurvival(p: number, target: number, lo: number, hi: number) {
+  const x = (v: number) => (4 + (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * 104).toFixed(1);
+  const titik = p < target
+    ? `<path d="M${+x(p) - 3},1l6,6m0,-6l-6,6" stroke="#a3231d" stroke-width="1.8"/>`
+    : `<circle cx="${x(p)}" cy="4" r="3.2" fill="#2f5d3a" stroke="#fff" stroke-width="1"/>`;
+  return `<svg class="mini" viewBox="0 0 112 8" aria-hidden="true"><line x1="4" x2="108" y1="4" y2="4" stroke="#c9d2cc" stroke-width="2"/>` +
+    `<line x1="${x(target)}" x2="${x(target)}" y1="0" y2="8" stroke="#111" stroke-width="1.2" stroke-dasharray="2 1.5"/>${titik}</svg>`;
+}
+
+const persenAngka = (a: number, b: number) => (b > 0 ? a / b * 100 : null);
+
 function ringkasanProduksi(d: DataRekapKerja) {
   const t = d.totalProduksi;
   const target = d.target ?? null;
   const proyeksi = d.proyeksi ?? null;
+  const tSv = d.targetSurvival;
   const kpi = kartuAngka([
     { label: 'Bibit hidup per cutoff', nilai: n(t.hidup), ket: `${n(t.bedeng - t.tanpaCatatan)} bedeng bercatatan` },
     { label: 'Siap salur', nilai: n(t.keadaan.siap_salur), ket: 'lolos seleksi' },
     { label: 'Kematian dalam periode', nilai: n(t.kematianPeriode), ket: `${n(d.rincianKematian.length)} kejadian` },
-    { label: 'Survival', nilai: persen(t.hidup, t.semaiKumulatif), ket: 'hidup ÷ semai kumulatif' },
-    { label: 'Tersalur', nilai: n(t.tersalur), ket: target ? `${persen(t.tersalur, target)} dari target ${e(fmt(target))}` : 'target belum diatur' },
+    { label: 'Survival', nilai: persen(t.hidupSemai, t.disemai), ket: `hidup ÷ disemai · target ${e(fmtSatu(tSv).replace(/,0$/, ''))}%` },
+    { label: 'Tersalur', nilai: t.tersalur ? n(t.tersalur) : '0', ket: target ? `${persen(t.tersalur, target)} dari target ${e(fmt(target))}` : 'target belum diatur' },
     ...(proyeksi ? [{ label: 'Proyeksi s.d. Des 2026', nilai: n(proyeksi), ket: 'angka tetap (pengaturan)' }] : []),
   ]);
-  let body = '';
-  for (const b of blokTerpilih(d)) {
+  const depan = pisahKolom([
+    { judul: 'Disemai', nilai: r => r.disemai },
+    { judul: 'Sambung kumulatif', nilai: r => r.sambungKumulatif },
+    { judul: 'Kematian dalam periode', nilai: r => r.kematianPeriode },
+  ], t);
+  const belakang = pisahKolom([
+    { judul: 'Siap salur', nilai: r => r.keadaan.siap_salur },
+    { judul: 'Tersalur', nilai: r => r.tersalur },
+    { judul: 'Bedeng selisih', nilai: r => r.selisih },
+  ], t);
+  const perBlok = blokTerpilih(d).map(b => {
     const rows = d.produksi.filter(r => r.blok === b.kode);
-    if (rows.length === 0) continue;
-    const s = jumlahkan(rows);
+    return { b, rows, s: jumlahkan(rows) };
+  }).filter(x => x.rows.length > 0);
+  const maksHidup = Math.max(0, ...perBlok.map(x => x.s.hidup));
+  const nilaiSv = perBlok.map(x => persenAngka(x.s.hidupSemai, x.s.disemai)).filter((v): v is number => v !== null);
+  // Skala titik (bukan batang), jadi boleh tidak berawal dari nol: rentang data + target, dibulatkan.
+  const lo = Math.max(0, Math.floor(Math.min(tSv, ...nilaiSv)) - 1);
+  const hi = Math.min(100, Math.ceil(Math.max(tSv, ...nilaiSv)) + 1);
+  // Batang di SAMPING angka, bukan di bawahnya: baris tetap satu tinggi teks dan
+  // tabel 11 blok muat di halaman pertama.
+  const selHidup = (s: AngkaProduksi, bar: boolean) =>
+    bar ? `<td class="angka"><div class="sel-mini">${batangMini(s.hidup, maksHidup)}<span>${n(s.hidup)}</span></div></td>` : num(s.hidup);
+  const selSurvival = (s: AngkaProduksi, skala: boolean) => {
+    const p = persenAngka(s.hidupSemai, s.disemai);
+    if (p === null) return '<td class="angka redup">tidak diketahui</td>';
+    const teks = `${e(fmtSatu(p))}%${p < tSv ? ' ×' : ''}`;
+    return `<td class="angka${p < tSv ? ' teks-telat' : ''}">${skala ? `<div class="sel-mini">${skalaSurvival(p, tSv, lo, hi)}<span>${teks}</span></div>` : teks}</td>`;
+  };
+  let body = '';
+  for (const { b, rows, s } of perBlok) {
     const klon = [...new Set(rows.map(r => r.klon).filter((k): k is string => k !== null))];
     body += `<tr>${td(e(b.kode))}${td(klon.length ? e(klon.join(', ')) : '<span class="redup">belum diketahui</span>')}` +
       `<td class="angka">${n(s.bedeng)}${s.tanpaCatatan ? ` <span class="redup">(${n(s.tanpaCatatan)} tanpa catatan)</span>` : ''}</td>` +
-      [s.semaiKumulatif, s.sambungKumulatif, s.kematianPeriode, s.hidup, s.keadaan.siap_salur, s.tersalur, s.selisih].map(num).join('') + '</tr>';
+      depan.tampil.map(k => num(k.nilai(s))).join('') + selHidup(s, true) + selSurvival(s, true) +
+      belakang.tampil.map(k => num(k.nilai(s))).join('') + '</tr>';
   }
   body += `<tr class="total"><th colspan="2" scope="row">Total</th><td class="angka">${n(t.bedeng)}</td>` +
-    [t.semaiKumulatif, t.sambungKumulatif, t.kematianPeriode, t.hidup, t.keadaan.siap_salur, t.tersalur, t.selisih].map(num).join('') + '</tr>';
-  return kpi + `<h3>Ringkasan per blok</h3>` +
-    table(['Blok', 'Klon / varietas', 'Bedeng', 'Semai kumulatif', 'Sambung kumulatif', 'Kematian dalam periode', 'Hidup bersih', 'Siap salur', 'Tersalur', 'Bedeng selisih'], body);
+    depan.tampil.map(k => num(k.nilai(t))).join('') + selHidup(t, false) + selSurvival(t, false) +
+    belakang.tampil.map(k => num(k.nilai(t))).join('') + '</tr>';
+  const kepala = ['Blok', 'Klon / varietas', 'Bedeng', ...depan.tampil.map(k => k.judul), 'Hidup bersih', 'Survival',
+    ...belakang.tampil.map(k => k.judul)];
+  return kpi + `<h3>Ringkasan per blok</h3><p class="ket-tabel">Disemai = Σ jumlah awal batch, hanya bedeng yang jumlah disemainya diketahui; survival = (disemai − kematian) ÷ disemai, basis yang sama dengan dashboard dan laporan mingguan. ` +
+    `Batang hidup bersih relatif terhadap blok terbesar. Skala survival ${lo}–${hi}%: garis putus = target ${e(fmtSatu(tSv).replace(/,0$/, ''))}%, × = di bawah target.` +
+    `${ketSembunyi([...depan.sembunyi, ...belakang.sembunyi])}</p>` +
+    table(kepala, body, 'rincian ringkas-produksi');
 }
 
 function tabelPerKlon(d: DataRekapKerja, stok: boolean) {
-  const headers = stok ? ['Blok', 'Klon / varietas', ...KEADAAN.map(k => LABEL_KEADAAN[k]), 'Hidup bersih', 'Tersalur', 'Bedeng tanpa catatan'] :
-    ['Blok', 'Klon / varietas', 'Bedeng', 'Semai dalam periode', 'Sambung dalam periode', 'Semai kumulatif', 'Sambung kumulatif', 'Kematian dalam periode', 'Bedeng selisih', 'Catatan baseline'];
-  const cells = (r: AngkaProduksi) => stok ? KEADAAN.map(k => num(r.keadaan[k])).join('') + num(r.hidup) + num(r.tersalur) + num(r.tanpaCatatan) :
-    [r.bedeng, r.semaiPeriode, r.sambungPeriode, r.semaiKumulatif, r.sambungKumulatif, r.kematianPeriode, r.selisih, r.baseline].map(num).join('');
+  const kolom: KolomAngka[] = stok
+    ? [...KEADAAN.map(k => ({ judul: LABEL_KEADAAN[k], nilai: (r: AngkaProduksi) => r.keadaan[k] })),
+      { judul: 'Hidup bersih', nilai: r => r.hidup }, { judul: 'Tersalur', nilai: r => r.tersalur }]
+    : [{ judul: 'Bedeng', nilai: r => r.bedeng }, { judul: 'Semai dalam periode', nilai: r => r.semaiPeriode },
+      { judul: 'Sambung dalam periode', nilai: r => r.sambungPeriode }, { judul: 'Disemai', nilai: r => r.disemai },
+      { judul: 'Sambung kumulatif', nilai: r => r.sambungKumulatif }, { judul: 'Kematian dalam periode', nilai: r => r.kematianPeriode },
+      { judul: 'Bedeng selisih', nilai: r => r.selisih }, { judul: 'Catatan baseline', nilai: r => r.baseline }];
+  const { tampil, sembunyi } = pisahKolom(kolom, d.totalProduksi);
+  const cells = (r: AngkaProduksi) => tampil.map(k => num(k.nilai(r))).join('');
   let body = '';
+  const tanpaCatatan: string[] = [];
   for (const b of blokTerpilih(d)) {
     const rows = d.produksi.filter(r => r.blok === b.kode);
     if (rows.length === 0) continue;
-    const tampil = rows.filter(r => !hanyaKosong(r));
-    for (const r of tampil) body += `<tr>${td(e(r.blok))}${td(e(r.klon ?? 'Klon belum diketahui'))}${cells(r)}</tr>`;
-    const kosong = jumlahkan(rows.filter(hanyaKosong)).bedeng;
-    if (tampil.length > 1) {
-      // Subtotal hanya bila menjumlahkan lebih dari satu baris berisi; satu baris saja tidak perlu diulang.
-      body += `<tr class="subtotal"><th colspan="2" scope="row">Subtotal ${e(b.kode)}</th>${cells(jumlahkan(rows))}</tr>`;
-    } else if (kosong > 0) {
-      body += `<tr class="redup-baris"><td>${e(b.kode)}</td><td colspan="${headers.length - 1}">${n(kosong)} bedeng tanpa catatan tahap</td></tr>`;
-    }
+    const isi = rows.filter(r => !hanyaKosong(r));
+    for (const r of isi) body += `<tr>${td(e(r.blok))}${td(e(r.klon ?? 'Klon belum diketahui'))}${cells(r)}</tr>`;
+    // Subtotal hanya bila menjumlahkan lebih dari satu baris berisi; satu baris saja tidak perlu diulang.
+    if (isi.length > 1) body += `<tr class="subtotal"><th colspan="2" scope="row">Subtotal ${e(b.kode)}</th>${cells(jumlahkan(rows))}</tr>`;
+    const kosong = jumlahkan(rows).tanpaCatatan;
+    if (kosong > 0) tanpaCatatan.push(`${e(b.kode)} ${e(fmt(kosong))}`);
   }
   body += `<tr class="total"><th colspan="2" scope="row">Total</th>${cells(d.totalProduksi)}</tr>`;
-  return table(headers, body);
+  return { html: table(['Blok', 'Klon / varietas', ...tampil.map(k => k.judul)], body), sembunyi, tanpaCatatan };
 }
 
 function isiProduksi(d: DataRekapKerja) {
+  const aliran = tabelPerKlon(d, false);
+  const stok = tabelPerKlon(d, true);
+  const totalTanpa = d.totalProduksi.tanpaCatatan;
   return `<h2 class="bagian">Rincian per klon / varietas</h2>
     <h3>Aliran periode dan capaian kumulatif</h3>
-    <p class="ket-tabel">Semai/sambung dalam periode adalah penjumlahan kejadian ${tanggal(d.filter.mulai)} – ${tanggal(d.filter.selesai)}. Kumulatif mencakup semua tanggal aktivitas sampai cutoff.</p>
-    ${tabelPerKlon(d, false)}
+    <p class="ket-tabel">Semai/sambung dalam periode adalah penjumlahan kejadian ${tanggal(d.filter.mulai)} – ${tanggal(d.filter.selesai)}. Disemai dan sambung kumulatif mencakup semua tanggal aktivitas sampai cutoff.${ketSembunyi(aliran.sembunyi)}</p>
+    ${aliran.html}
     <h3>Posisi stok sampai cutoff</h3>
-    <p class="ket-tabel">Kesiapan, monitoring dan seleksi memakai penilaian terbaru, bukan dijumlahkan. Hidup bersih memperhitungkan kematian/mutasi setelah milestone terakhir. Bedeng tanpa catatan belum diketahui, bukan stok nol.</p>
-    ${tabelPerKlon(d, true)}`;
+    <p class="ket-tabel">Kesiapan, monitoring dan seleksi memakai penilaian terbaru, bukan dijumlahkan. Hidup bersih memperhitungkan kematian/mutasi setelah milestone terakhir.${ketSembunyi(stok.sembunyi)}</p>
+    ${stok.html}
+    ${totalTanpa ? `<p class="ket-tabel"><b>${n(totalTanpa)} bedeng tanpa catatan tahap</b> — stoknya belum diketahui, bukan nol: ${stok.tanpaCatatan.join(' · ')}.</p>` : ''}`;
 }
 
 /* ---------------- pemeliharaan ---------------- */
@@ -184,20 +263,36 @@ function ringkasanPemeliharaan(d: DataRekapKerja) {
     { label: 'Hari tanpa siram', nilai: n(tanpaSiram.reduce((a, x) => a + x, 0)), ket: `dari ${n(tercatat)} hari-blok tercatat` },
     { label: 'Hari tanpa catatan', nilai: n(jml(r => r.hariTanpaCatatan)), ket: 'belum diketahui, bukan tidak dilakukan' },
   ]);
+  /*
+   * Kolom yang isinya sama untuk semua blok tidak membawa informasi per blok:
+   * dipindah ke satu kalimat keterangan. Kegiatan yang tidak dinilai dan belum
+   * pernah tercatat di blok mana pun ("belum pernah" berderet) juga begitu.
+   */
+  const hariSeragam = rows.length > 1 && rows.every(r => r.hariTercatat === rows[0].hariTercatat);
+  const totalTanpaSiram = tanpaSiram.reduce((a, x) => a + x, 0);
+  const kolomSiram = totalTanpaSiram > 0;
+  const kegiatanTampil = KEGIATAN_JADWAL.filter(g => d.jadwal.selang[g] !== null || rows.some(r => r.terakhir[g] !== null));
+  const kegiatanKosong = KEGIATAN_JADWAL.filter(g => !kegiatanTampil.includes(g));
+  const ket: string[] = [];
+  if (hariSeragam) ket.push(`Semua blok: <b>${n(rows[0].hariTercatat)} hari tercatat</b>${rows[0].hariTanpaCatatan ? ` dari ${n(hari)} hari (${n(rows[0].hariTanpaCatatan)} hari tanpa catatan, belum diketahui)` : ` dari ${n(hari)} hari`}.`);
+  if (!kolomSiram && tercatat > 0) ket.push('Setiap hari tercatat di semua blok disiram.');
+  if (kegiatanKosong.length) ket.push(`${e(kegiatanKosong.map(g => LABEL_KEGIATAN[g]).join(', '))}: belum pernah tercatat sampai cutoff dan tidak dinilai jadwalnya.`);
   let body = '';
   rows.forEach((r, i) => {
     const l = laju(r.kematian, r.hidupAkhir);
     const lewat = batas !== null && l > batas;
-    body += `<tr>${td(e(r.blok))}<td class="angka">${n(r.hariTercatat)}${r.hariTanpaCatatan ? ` <span class="redup">(${n(r.hariTanpaCatatan)} tanpa catatan)</span>` : ''}</td>${num(tanpaSiram[i])}` +
-      KEGIATAN_JADWAL.map(g => selKegiatan(d, r, g)).join('') +
+    body += `<tr>${td(e(r.blok))}` +
+      (hariSeragam ? '' : `<td class="angka">${n(r.hariTercatat)}${r.hariTanpaCatatan ? ` <span class="redup">(${n(r.hariTanpaCatatan)} tanpa catatan)</span>` : ''}</td>`) +
+      (kolomSiram ? num(tanpaSiram[i]) : '') +
+      kegiatanTampil.map(g => selKegiatan(d, r, g)).join('') +
       `${num(r.kematian)}<td class="angka${lewat ? ' telat' : ''}">${r.kematian ? e(fmtPersen(l)) : '–'}${lewat ? ' <b>!</b>' : ''}</td></tr>`;
   });
-  body += `<tr class="total"><th scope="row">Total</th>${num(tercatat)}${num(tanpaSiram.reduce((a, x) => a + x, 0))}` +
-    telatPer.map(([g, x]) => d.jadwal.selang[g] === null ? td(jml(r => r[g]) ? `${n(jml(r => r[g]))}×` : '–', 'tengah') : td(x ? `${n(x)} blok terlambat` : 'semua sesuai', 'tengah')).join('') +
+  body += `<tr class="total"><th scope="row">Total</th>${hariSeragam ? '' : num(tercatat)}${kolomSiram ? num(totalTanpaSiram) : ''}` +
+    telatPer.filter(([g]) => kegiatanTampil.includes(g)).map(([g, x]) => d.jadwal.selang[g] === null ? td(jml(r => r[g]) ? `${n(jml(r => r[g]))}×` : '–', 'tengah') : td(x ? `${n(x)} blok terlambat` : 'semua sesuai', 'tengah')).join('') +
     `${num(mati)}<td class="angka">${e(fmtPersen(lajuTotal))}</td></tr>`;
-  const kepala = KEGIATAN_JADWAL.map(g => d.jadwal.selang[g] === null ? `${LABEL_KEGIATAN[g]} (tidak dinilai)` : `${LABEL_KEGIATAN[g]} (≤ ${d.jadwal.selang[g]} hr)`);
-  return kpi + `<h3>Jadwal dan kondisi per blok</h3><p class="ket-tabel">Tiap kegiatan: jumlah hari dalam periode · tanggal terakhir sampai cutoff · jaraknya ke cutoff. <b>Terlambat</b> bila jarak melebihi selang di Pengaturan. Pengendalian penyakit dibaca dari kata kunci catatan (${e(d.jadwal.kataKunciPenyakit.join(', '))}). Laju kematian = kematian periode ÷ (hidup per cutoff + kematian periode).</p>` +
-    table(['Blok', 'Hari tercatat', 'Hari tanpa siram', ...kepala, 'Kematian (bibit)', 'Laju kematian'], body, 'rincian ringkas-pemeliharaan');
+  const kepala = kegiatanTampil.map(g => d.jadwal.selang[g] === null ? `${LABEL_KEGIATAN[g]} (tidak dinilai)` : `${LABEL_KEGIATAN[g]} (≤ ${d.jadwal.selang[g]} hr)`);
+  return kpi + `<h3>Jadwal dan kondisi per blok</h3><p class="ket-tabel">Tiap kegiatan: jumlah hari dalam periode · tanggal terakhir sampai cutoff · jaraknya ke cutoff. <b>Terlambat</b> bila jarak melebihi selang di Pengaturan. Pengendalian penyakit dibaca dari kata kunci catatan (${e(d.jadwal.kataKunciPenyakit.join(', '))}). Laju kematian = kematian periode ÷ (hidup per cutoff + kematian periode).${ket.length ? ` ${ket.join(' ')}` : ''}</p>` +
+    table(['Blok', ...(hariSeragam ? [] : ['Hari tercatat']), ...(kolomSiram ? ['Hari tanpa siram'] : []), ...kepala, 'Kematian (bibit)', 'Laju kematian'], body, 'rincian ringkas-pemeliharaan');
 }
 
 function kalenderKegiatan(d: DataRekapKerja) {
@@ -216,6 +311,11 @@ function kalenderKegiatan(d: DataRekapKerja) {
   }
   let html = '';
   for (const [ym, hari] of perBulan) {
+    if (!blok.some(b => hari.some(h => peta.has(`${b}|${h}`)))) {
+      // Sebulan penuh sel abu-abu tidak menambah informasi; satu kalimat cukup.
+      html += `<h4>${bulanTahun(ym)}</h4><p class="ket-tabel kal-hampa">${tanggalPendek(hari[0])} – ${tanggalPendek(hari[hari.length - 1])}: tidak ada catatan pemeliharaan di blok mana pun (belum diketahui, bukan tidak dilakukan).</p>`;
+      continue;
+    }
     const kepala = `<tr><th scope="col" class="kal-blok">Blok</th>${hari.map(h => `<th scope="col">${Number(h.slice(8))}</th>`).join('')}</tr>`;
     const isi = blok.map(b => `<tr><th scope="row" class="kal-blok">${e(b)}</th>${hari.map(h => {
       const v = peta.get(`${b}|${h}`);
@@ -295,7 +395,6 @@ function kematianPerPenyebab(d: DataRekapKerja) {
     table(['Penyebab', 'Kejadian', 'Jumlah (bibit)', 'Blok terdampak', 'Tindakan terkait', 'Status penanganan'], body);
 }
 
-const fmtSatu = (x: number) => x.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /**
  * Survival per bedeng sejak semai s.d. cutoff: sebaran per blok (satu titik
@@ -367,12 +466,25 @@ function catatanSelisih(d: DataRekapKerja) {
       `<tr>${td(e(r.blok))}${td(e(r.bedeng))}${td(tanggal(r.tanggal))}${td(e(r.sumber))}${td(e(r.catatan ?? '—'))}</tr>`).join(''));
 }
 
+const LABEL_JABATAN: Record<string, string> = { manager: 'Manager', supervisor: 'Supervisor' };
+
+/**
+ * Bila master personel belum berisi penanda tangan aktif, kolom tanda tangan
+ * tetap dicetak dengan nama kosong untuk diisi tangan — dokumen yang dibawa ke
+ * lapangan tetap bisa ditandatangani, bukan berisi kalimat "belum tersedia".
+ */
 function tandaTangan(d: DataRekapKerja) {
+  const kosong = d.penandaTangan.length === 0;
+  const daftar = kosong
+    ? [{ nama: '', jabatan: 'supervisor', blok: null }, { nama: '', jabatan: 'manager', blok: null }]
+    : d.penandaTangan;
   let html = '';
-  for (let i = 0; i < d.penandaTangan.length; i += 4) {
-    html += `<table class="ttd"><tr>${d.penandaTangan.slice(i, i + 4).map(p => `<td><div>${e(p.jabatan === 'manager' ? 'Mengetahui' : 'Diperiksa')}</div><div class="ruang"></div><div class="nama">${e(p.nama)}</div><div class="jabatan">${e(p.jabatan)}${p.blok ? ` — Blok ${e(p.blok)}` : ''}</div></td>`).join('')}</tr></table>`;
+  for (let i = 0; i < daftar.length; i += 4) {
+    html += `<table class="ttd"><tr>${daftar.slice(i, i + 4).map(p => `<td><div>${e(p.jabatan === 'manager' ? 'Mengetahui' : 'Diperiksa')}</div><div class="ruang"></div><div class="nama">${p.nama ? e(p.nama) : '&nbsp;'}</div><div class="jabatan">${e(LABEL_JABATAN[p.jabatan] ?? p.jabatan)}${p.blok ? ` — Blok ${e(p.blok)}` : ''}</div></td>`).join('')}</tr></table>`;
   }
-  return `<div class="blok-ttd">${html || '<p>Penanda tangan aktif belum tersedia di master; nama tidak diisi otomatis.</p>'}</div>`;
+  // Keterangan "nama diisi tangan" ada di catatan atas dokumen, bukan di sini:
+  // satu baris ekstra di blok ini cukup untuk mendorongnya ke halaman berikutnya.
+  return `<div class="blok-ttd">${html}</div>`;
 }
 
 function lampiran(d: DataRekapKerja, opsi: OpsiDokumenRekap) {
@@ -417,7 +529,11 @@ export function rekapKerjaKeHtml(d: DataRekapKerja, opsi: OpsiDokumenRekap = { l
     h1 { text-align:left; text-decoration:none; font-size:15pt; margin:0; letter-spacing:.5px; }
     .status { border:1.2px solid #8a5a00; color:#8a5a00; padding:.6mm 2.5mm; font-size:7.5pt; font-weight:bold; border-radius:1mm; letter-spacing:.4px; }
     .meta { font-size:8.5pt; color:#333; margin-bottom:3mm; } .meta b { color:#000; }
-    h2.bagian { font-size:12pt; text-align:left; color:#2f5d3a; border-bottom:1px solid #2f5d3a; padding-bottom:1mm; margin:0 0 3mm; break-before:page; page-break-before:always; }
+    h2.bagian { font-size:12pt; text-align:left; color:#2f5d3a; border-bottom:1px solid #2f5d3a; padding-bottom:1mm; margin:5mm 0 3mm; break-after:avoid; page-break-after:avoid; }
+    /* Hanya lampiran yang dipaksa mulai di halaman baru. Rincian menyambung
+       setelah tanda tangan: bila tanda tangan terdorong ke halaman 2, halaman itu
+       tidak tersisa kosong dengan satu blok tanda tangan saja. */
+    .lampiran h2.bagian { break-before:page; page-break-before:always; margin-top:0; }
     h3 { margin:4mm 0 1.5mm; font-size:10.5pt; color:#2f5d3a; } h4 { margin:3mm 0 1mm; font-size:9pt; }
     .ket-tabel { font-size:7.5pt; color:#555; margin:0 0 1.5mm; }
     h3, h4, .ket-tabel { break-after:avoid; page-break-after:avoid; }
@@ -449,12 +565,23 @@ export function rekapKerjaKeHtml(d: DataRekapKerja, opsi: OpsiDokumenRekap = { l
     table.kalender thead th { background:#2f5d3a; color:#fff; } table.kalender .kal-blok { width:9mm; background:#e6ece7; color:#000; }
     .kal-siram { background:#d5ead8; font-weight:bold; } .kal-ada { background:#fff4d6; font-weight:bold; } .kal-kosong { background:#f1f1f1; color:#999; }
     .legenda .kotak { display:inline-block; width:3mm; height:3mm; border:.6px solid #999; vertical-align:middle; }
-    .blok-ttd { break-inside:avoid; page-break-inside:avoid; margin-top:3mm; }
-    .ttd { table-layout:fixed; margin-top:2mm; } .ttd .ruang { height:16mm; }
+    .blok-ttd { break-inside:avoid; page-break-inside:avoid; margin-top:2mm; }
+    .blok-ttd .ket-tabel { margin:.5mm 0 0; break-after:auto; page-break-after:auto; }
+    .ttd { table-layout:fixed; margin-top:1mm; } .ttd .ruang { height:11mm; }
+    .ttd td { font-size:9pt; } .ttd .jabatan { font-size:8pt; }
+    .kal-hampa { border:.6px dashed #b9c4bb; background:#f6f6f6; padding:1.5mm 2mm; font-size:8pt; }
     .info-lampiran { margin-top:4mm; font-size:8pt; color:#555; border-left:3px solid #c8d3ca; padding-left:2mm; }
+    .sel-mini { display:flex; align-items:center; justify-content:flex-end; gap:2mm; }
+    .sel-mini span { min-width:15mm; text-align:right; }
+    svg.mini { display:block; width:24mm; height:1.8mm; flex:none; }
+    table.ringkas-produksi td.angka { white-space:nowrap; }
+    table.ringkas-produksi th, table.ringkas-produksi td { padding:.75mm 1.6mm; }
     svg.sebaran { display:block; width:100%; height:auto; max-height:62mm; margin:0 0 1mm; }
     table.terendah tr.di-bawah td { color:#8b1a10; }
-    .catatan-kaki { overflow-wrap:anywhere; font-size:7pt; color:#666; margin-top:3mm; border-top:.6px solid #ccc; padding-top:1.5mm; }
+    /* Catatan "angka live" diletakkan di bawah baris periode, bukan di akhir:
+       di akhir ia sering terdorong sendirian ke halaman berikutnya. */
+    .catatan-kaki.atas { margin:-1.5mm 0 2mm; border-top:none; padding-top:0; }
+    .catatan-kaki { overflow-wrap:anywhere; font-size:7pt; color:#666; margin-top:1.5mm; border-top:.6px solid #ccc; padding-top:1mm; }
     @media screen { body { min-width:297mm; } }
     @media print { body { padding:0; } }
     </style></head><body>
@@ -463,11 +590,11 @@ export function rekapKerjaKeHtml(d: DataRekapKerja, opsi: OpsiDokumenRekap = { l
       <div class="kanan">Dibuat ${waktu} WITA</div></div>
     <div class="judul"><h1>REKAP ${e(f.jenis.toUpperCase())}</h1><span class="status">LAPORAN KERJA — TIDAK TERKUNCI</span></div>
     <div class="meta">Periode <b>${tanggal(f.mulai)} – ${tanggal(f.selesai)}</b> · cutoff ${tanggal(f.selesai)} · <b>${blok}</b></div>
+    <p class="catatan-kaki atas">Laporan kerja ini angka live: input atau koreksi historis dapat mengubah cetak ulang. Tidak bernomor resmi dan tidak menggantikan laporan mingguan yang terkunci. Sumber: catatan tahap, log pemeliharaan, kematian dan mutasi menurut tanggal aktivitas; baseline adalah rekonstruksi, bukan form asli.${d.penandaTangan.length === 0 ? ' Nama penanda tangan diisi tangan: personel aktif (manager/supervisor) belum tercatat di Master personel.' : ''}</p>
     ${ringkasan}
     ${catatanSelisih(d)}
     ${peringatan ? `<h3>Peringatan data</h3><ul>${peringatan}</ul>` : ''}
     ${tandaTangan(d)}
-    <p class="catatan-kaki">Laporan kerja ini angka live: input atau koreksi historis dapat mengubah cetak ulang. Tidak bernomor resmi dan tidak menggantikan laporan mingguan yang terkunci. Sumber: catatan tahap, log pemeliharaan, kematian dan mutasi menurut tanggal aktivitas; baseline adalah rekonstruksi, bukan form asli.</p>
     ${rincian}
     ${lampiran(d, opsi)}
     </body></html>`;

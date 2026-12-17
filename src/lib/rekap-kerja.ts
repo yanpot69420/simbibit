@@ -64,7 +64,16 @@ const nolKeadaan = () => Object.fromEntries(KEADAAN.map(k => [k, 0])) as Record<
 export function nolProduksi() {
   return { bedeng: 0, tanpaCatatan: 0, semaiPeriode: 0, sambungPeriode: 0,
     semaiKumulatif: 0, sambungKumulatif: 0, kematianPeriode: 0, hidup: 0,
-    tersalur: 0, selisih: 0, baseline: 0, keadaan: nolKeadaan() };
+    tersalur: 0, selisih: 0, baseline: 0,
+    /*
+     * Basis survival yang SAMA dengan Dashboard pemeriksa, laporan mingguan dan
+     * halaman Blok: Σ batch.jumlah_awal per bedeng dan hidup = disemai − kematian,
+     * hanya untuk bedeng yang jumlah disemainya diketahui (survivalPerBedeng).
+     * Dulu rekap membagi hidup komposisi dengan Σ jumlah_masuk catatan semai —
+     * penyebut lain, sehingga rekap mencetak 88,2% sementara dashboard 87,6%.
+     */
+    disemai: 0, hidupSemai: 0, bedengSemai: 0,
+    keadaan: nolKeadaan() };
 }
 export type AngkaProduksi = ReturnType<typeof nolProduksi>;
 export type BarisProduksi = AngkaProduksi & { blok: string; klon: string | null; janggal: string[] };
@@ -172,6 +181,7 @@ export async function susunRekapKerja(filter: FilterRekap, koneksi: typeof db = 
       order by bl.urutan, bl.kode, b.nomor
     `) as unknown as { id: number; nomor: string; blok: string; klon: string | null; campur: boolean; semai_periode: number; semai_kumulatif: number; mati: number; baseline: number }[];
     const komposisi = await komposisiSemuaBedeng(f.selesai, tx);
+    const petaSurvival = await survivalPerBedeng({ cutoff: f.selesai, eksekutor: tx });
     const groups = new Map<string, BarisProduksi>();
     for (const b of beds) {
       const key = JSON.stringify([b.blok, b.klon]);
@@ -181,6 +191,8 @@ export async function susunRekapKerja(filter: FilterRekap, koneksi: typeof db = 
       r.bedeng++; r.tanpaCatatan += Number(k.keadaan === null);
       r.semaiPeriode += b.semai_periode;
       r.semaiKumulatif += b.semai_kumulatif;
+      const sv = petaSurvival.get(Number(b.id));
+      if (sv && sv.persen !== null) { r.disemai += sv.disemai!; r.hidupSemai += sv.hidup!; r.bedengSemai++; }
       r.kematianPeriode += b.mati; r.baseline += b.baseline;
       r.hidup += k.hidup ?? 0; r.tersalur += k.tersalur; r.selisih += Number(k.adaSelisih);
       for (const state of KEADAAN) r.keadaan[state] += k.keadaan?.[state] ?? 0;
@@ -287,7 +299,7 @@ export async function susunRekapKerja(filter: FilterRekap, koneksi: typeof db = 
     // Hanya untuk rekap pemeliharaan; bedeng tanpa jumlah disemai yang diketahui tidak ikut.
     let survival: SurvivalRekap[] = [];
     if (f.jenis === 'pemeliharaan') {
-      const peta = await survivalPerBedeng({ cutoff: f.selesai, eksekutor: tx });
+      const peta = petaSurvival;
       const utama = new Map((await tx.execute(sql`
         select distinct on (k.bedeng_id) k.bedeng_id id, trim(k.penyebab) penyebab
         from kematian_bibit k

@@ -88,7 +88,7 @@ ${b.status === "batal" ? '<div class="batal">BATAL</div>' : ""}
 
 <h1>BERITA ACARA SERAH TERIMA</h1>
 <h2>BIBIT KAKAO SAMBUNG PUCUK</h2>
-<p class="tengah" style="margin:0 0 7mm">Nomor: ${escapeHtml(b.nomor)}</p>
+<p class="tengah" style="margin:0 0 5mm">Nomor: ${escapeHtml(b.nomor)}</p>
 
 <p style="text-align:justify;margin:0 0 4mm">
   Pada hari ini <b>${HARI[tgl.getDay()]}</b> tanggal <b>${tanggalPanjang(b.tanggal)}</b>,
@@ -134,6 +134,7 @@ ${b.status === "batal" ? '<div class="batal">BATAL</div>' : ""}
 
 <p style="margin:0 0 3mm">Terbilang: <i>${escapeHtml(b.terbilang ?? terbilang(total))} batang</i></p>
 
+<div class="penutup">
 <p style="text-align:justify;margin:0 0 3mm">
   PIHAK KEDUA menyatakan telah menerima bibit tersebut di atas dalam keadaan baik dan
   sesuai jumlah, serta bersedia memelihara dan memanfaatkannya sebagaimana peruntukannya.
@@ -163,6 +164,7 @@ ${b.status === "batal" ? '<div class="batal">BATAL</div>' : ""}
     </td>
   </tr>
 </table>
+</div>
 
 ${
   b.status === "batal"

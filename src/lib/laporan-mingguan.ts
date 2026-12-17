@@ -35,6 +35,16 @@ import {
   type KomposisiPersemaian,
   type RekapKlonPersemaian,
 } from "./komposisi-bedeng";
+import {
+  kelengkapanData,
+  kurvaSalur,
+  statusData,
+  tenggatKontrak,
+  type StatusData,
+  type Tenggat,
+} from "./beranda";
+import { survivalPerBedeng, targetSurvival } from "./survival-bedeng";
+import type { DataKurvaSalur } from "@/components/kurva-salur";
 
 const ROMAWI = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 const num = (v: unknown) => Number(v ?? 0);
@@ -120,6 +130,36 @@ export type AktivitasPekan = {
   bastJumlah: number;
 };
 
+/** Angka satu pekan (Senin–Minggu) untuk tren 8 pekan di laporan. */
+export type TrenPekan = {
+  mulai: string;
+  selesai: string;
+  disambung: number;
+  berhasil: number;
+  lolosSeleksi: number;
+  kematian: number;
+  tersalur: number;
+};
+
+export type StatusDataLaporan = StatusData & {
+  /** Butir kelengkapan yang belum terpenuhi per cutoff (judul + akibatnya). */
+  belumLengkap: { judul: string; ket: string }[];
+};
+
+/** Hulu dan hilir rantai ketertelusuran yang tidak ada di corong. */
+export type TelusurLaporan = {
+  doJumlah: number;
+  doBibit: number;
+  bpsbLolos: number;
+  bpsbKunjungan: number;
+};
+
+export type SurvivalBedengLaporan = {
+  target: number;
+  bedengDiketahui: number;
+  diBawahTarget: number;
+};
+
 export type DataLaporan = {
   nomor: string;
   periodeMulai: string;
@@ -146,7 +186,69 @@ export type DataLaporan = {
    */
   komposisi?: KomposisiPersemaian;
   klonSambung?: RekapKlonPersemaian[];
+  /*
+   * Ditambahkan bersama Kurva S dan tren 8 pekan. Sama seperti dua bidang di
+   * atas: OPSIONAL selamanya, karena snapshot lama tidak memuatnya dan tidak
+   * dihitung ulang. Penyaji menampilkan bagian lama bila bidangnya tidak ada.
+   */
+  tenggat?: Tenggat;
+  kurva?: DataKurvaSalur;
+  statusData?: StatusDataLaporan;
+  tren?: TrenPekan[];
+  telusur?: TelusurLaporan;
+  survivalBedeng?: SurvivalBedengLaporan;
 };
+
+/** Delapan pekan berurutan yang berakhir di pekan laporan (pekan laporan terakhir). */
+async function trenDelapanPekan(periodeMulai: string): Promise<TrenPekan[]> {
+  const rows = await db.execute(sql`
+    with w as (
+      select (${periodeMulai}::date - 7 * i) mulai, (${periodeMulai}::date - 7 * i + 6) selesai
+      from generate_series(0, 7) i
+    )
+    select w.mulai::text mulai, w.selesai::text selesai,
+      (select coalesce(sum(jumlah_disambung),0) from catatan_tahap
+        where tahap='sambung' and tanggal_aktivitas between w.mulai and w.selesai)::int disambung,
+      (select coalesce(sum(jumlah_berhasil),0) from catatan_tahap
+        where tahap='monitoring' and tanggal_aktivitas between w.mulai and w.selesai)::int berhasil,
+      (select coalesce(sum(jumlah_layak),0) from catatan_tahap
+        where tahap='seleksi' and tanggal_aktivitas between w.mulai and w.selesai)::int lolos,
+      (select coalesce(sum(jumlah),0) from kematian_bibit
+        where tanggal_aktivitas between w.mulai and w.selesai)::int kematian,
+      (select coalesce(sum(total_jumlah),0) from bast
+        where status='terbit' and tanggal between w.mulai and w.selesai)::int tersalur
+    from w order by w.mulai
+  `);
+  return (rows as unknown as Record<string, unknown>[]).map((r) => ({
+    mulai: String(r.mulai),
+    selesai: String(r.selesai),
+    disambung: num(r.disambung),
+    berhasil: num(r.berhasil),
+    lolosSeleksi: num(r.lolos),
+    kematian: num(r.kematian),
+    tersalur: num(r.tersalur),
+  }));
+}
+
+async function telusurSampai(cutoff: string): Promise<TelusurLaporan> {
+  const rows = await db.execute(sql`
+    select
+      (select count(*) from penerimaan_benih where tanggal_terima <= ${cutoff})::int do_jumlah,
+      (select coalesce(sum(jumlah_diterima),0) from penerimaan_benih
+        where tanggal_terima <= ${cutoff})::int do_bibit,
+      (select coalesce(sum(bpsb_jumlah_lolos),0) from catatan_tahap
+        where tahap='seleksi' and bpsb_tanggal <= ${cutoff})::int bpsb_lolos,
+      (select count(distinct (bpsb_tanggal, coalesce(bpsb_petugas,''))) from catatan_tahap
+        where tahap='seleksi' and bpsb_tanggal <= ${cutoff})::int bpsb_kunjungan
+  `);
+  const r = (rows[0] ?? {}) as Record<string, unknown>;
+  return {
+    doJumlah: num(r.do_jumlah),
+    doBibit: num(r.do_bibit),
+    bpsbLolos: num(r.bpsb_lolos),
+    bpsbKunjungan: num(r.bpsb_kunjungan),
+  };
+}
 
 async function aktivitasPekan(mulai: string, selesai: string): Promise<AktivitasPekan> {
   const p = await db.execute(sql`
@@ -194,7 +296,7 @@ export async function susunDataLaporan(
   const cutoff = periodeSelesai;
   const setelan = await ambilSetelan();
 
-  const [cor, sr, sv, real, akt, integ, komp, klon] = await Promise.all([
+  const [cor, sr, sv, real, akt, integ, komp, klon, tren, telusur, status, petaSv, tSv] = await Promise.all([
     corong(cutoff),
     successRate(cutoff),
     survivalRate(cutoff),
@@ -205,8 +307,22 @@ export async function susunDataLaporan(
     // lain: laporan pekan lalu harus menyebut keadaan pekan lalu.
     komposisiPersemaian(cutoff),
     rekapKlonPersemaian(cutoff),
+    trenDelapanPekan(periodeMulai),
+    telusurSampai(cutoff),
+    statusData(cutoff),
+    survivalPerBedeng({ cutoff }),
+    targetSurvival(),
   ]);
   const proy = hitungProyeksi(setelan);
+  // Tenggat dihitung terhadap cutoff, bukan tanggal cetak: laporan pekan lalu
+  // menyebut sisa hari dan deviasi pada pekan itu. Angka sama dengan dashboard
+  // pemeriksa (target alokasi, tersalur dari corong).
+  const tenggat = await tenggatKontrak(cutoff, { target: real.target, tersalur: cor.tersalur });
+  const [kurva, kelengkapan] = await Promise.all([
+    kurvaSalur(tenggat),
+    kelengkapanData(cutoff, real.target),
+  ]);
+  const svDiketahui = [...petaSv.values()].filter((s) => s.persen !== null);
 
   const [mgr] = await db
     .select({ nama: masterPersonel.nama })
@@ -231,6 +347,19 @@ export async function susunDataLaporan(
     integritas: integ,
     komposisi: komp,
     klonSambung: klon,
+    tenggat,
+    kurva,
+    statusData: {
+      ...status,
+      belumLengkap: kelengkapan.filter((k) => !k.ok).map((k) => ({ judul: k.judul, ket: k.ket })),
+    },
+    tren,
+    telusur,
+    survivalBedeng: {
+      target: tSv,
+      bedengDiketahui: svDiketahui.length,
+      diBawahTarget: svDiketahui.filter((s) => s.persen! < tSv).length,
+    },
   };
 }
 

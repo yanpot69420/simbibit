@@ -298,6 +298,10 @@ export type ButirKelengkapan = {
   href: string;
 };
 
+/**
+ * `hariIni` juga menjadi batas tanggal: laporan mingguan memanggilnya dengan
+ * cutoff, supaya snapshot pekan lalu menyebut kelengkapan pada pekan itu.
+ */
 export async function kelengkapanData(
   hariIni: string,
   targetKontrak: number,
@@ -308,14 +312,16 @@ export async function kelengkapanData(
       (select count(distinct bedeng_id)::int from catatan_tahap
         where tahap = 'sambung' and tanggal_aktivitas <= ${jatuhTempo})          sambung_tempo,
       (select count(distinct bedeng_id)::int from catatan_tahap
-        where tahap = 'monitoring')                                              monitoring,
+        where tahap = 'monitoring' and tanggal_aktivitas <= ${hariIni})         monitoring,
       (select count(*)::int from kelompok_tani where aktif)                      kelompok,
       (select coalesce(sum(target_alokasi),0)::bigint from kelompok_tani where aktif) alokasi,
-      (select count(*)::int from penerimaan_benih)                               do_benih,
+      (select count(*)::int from penerimaan_benih
+        where tanggal_terima <= ${hariIni})                                      do_benih,
       (select count(distinct bedeng_id)::int from catatan_tahap
-        where tahap = 'seleksi')                                                 seleksi,
+        where tahap = 'seleksi' and tanggal_aktivitas <= ${hariIni})            seleksi,
       (select count(distinct bedeng_id)::int from catatan_tahap
-        where tahap = 'seleksi' and bpsb_tanggal is not null)                    berlabel,
+        where tahap = 'seleksi' and bpsb_tanggal is not null
+          and bpsb_tanggal <= ${hariIni})                                        berlabel,
       (select count(*)::int from bedeng b where b.aktif and b.status <> 'kosong'
         and not exists (select 1 from catatan_tahap ct where ct.bedeng_id = b.id)) tanpa_catatan,
       (select count(distinct bedeng_id)::int from catatan_tahap)                 tercatat,
@@ -413,17 +419,21 @@ export type StatusData = {
   catatanForm: number;
 };
 
-export async function statusData(): Promise<StatusData> {
+/** `cutoff` (tanggal aktivitas) dipakai laporan mingguan; tanpa cutoff = keadaan kini. */
+export async function statusData(cutoff?: string): Promise<StatusData> {
+  const ta = cutoff ? sql`where tanggal_aktivitas <= ${cutoff}` : sql``;
+  const dan = cutoff ? sql`and tanggal_aktivitas <= ${cutoff}` : sql``;
   const rows = await db.execute(sql`
     select
       greatest(
-        (select max(tanggal_aktivitas) from catatan_tahap),
-        (select max(tanggal_aktivitas) from log_pemeliharaan),
-        (select max(tanggal_aktivitas) from kematian_bibit),
-        (select max(tanggal) from bast where status = 'terbit')
+        (select max(tanggal_aktivitas) from catatan_tahap ${ta}),
+        (select max(tanggal_aktivitas) from log_pemeliharaan ${ta}),
+        (select max(tanggal_aktivitas) from kematian_bibit ${ta}),
+        (select max(tanggal) from bast where status = 'terbit'
+          ${cutoff ? sql`and tanggal <= ${cutoff}` : sql``})
       )::text terakhir,
-      (select count(*)::int from catatan_tahap where sumber_data = 'baseline') baseline,
-      (select count(*)::int from catatan_tahap where sumber_data = 'form')     form
+      (select count(*)::int from catatan_tahap where sumber_data = 'baseline' ${dan}) baseline,
+      (select count(*)::int from catatan_tahap where sumber_data = 'form' ${dan})     form
   `);
   const r = rows[0] as { terakhir: string | null; baseline: number; form: number } | undefined;
   return {
